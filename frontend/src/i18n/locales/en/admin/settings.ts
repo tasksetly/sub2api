@@ -38,7 +38,7 @@ export default {
         description: 'Block IP addresses or networks from pages, registration, login, tickets, and model APIs. Deleting a user adds their recorded signup IP and enables this list. Save this section separately. Disable the switch or remove rules and save to unblock.',
         enabled: 'Enable site-wide IP blacklist',
         currentIP: 'IP identified for this request:',
-        proxyHint: 'Saving cannot block your current IP or its network. Behind a reverse proxy, configure server.trusted_proxies and verify the address above first. Site-wide blocking trusts only that proxy chain, ignoring unverified compatibility forwarding headers.',
+        proxyHint: 'You cannot block your current IP or its network. The current IP, registration IP and site-wide blacklist use the same address as the audit log. When trusting forwarded headers, allow only trusted proxies to reach the origin and ensure they overwrite incoming client IP headers.',
         rules: 'Blocked IP / CIDR (one per line)',
         placeholder: '203.0.113.10\n198.51.100.0/24\n2001:db8::/32',
         rulesHint: 'Supports IPv4, IPv6, and CIDR, up to {max} rules. Addresses are normalized and deduplicated on save.',

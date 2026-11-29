@@ -3,7 +3,7 @@ package admin
 import (
 	"net/http"
 
-	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
+	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
@@ -24,7 +24,7 @@ func (h *SettingHandler) GetGlobalIPBlacklistSettings(c *gin.Context) {
 	}
 	response.Success(c, globalIPBlacklistResponse{
 		GlobalIPBlacklistSettings: settings,
-		CurrentIP:                 ip.GetTrustedClientIP(c),
+		CurrentIP:                 middleware.SecurityClientIP(c),
 		MaxRules:                  service.GlobalIPBlacklistMaxRules,
 	})
 }
@@ -40,7 +40,7 @@ func (h *SettingHandler) UpdateGlobalIPBlacklistSettings(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
-	currentIP := ip.GetTrustedClientIP(c)
+	currentIP := middleware.SecurityClientIP(c)
 	settings, err := h.settingService.SetGlobalIPBlacklistSettings(c.Request.Context(), &service.GlobalIPBlacklistSettings{
 		Enabled: *req.Enabled, Rules: *req.Rules, Version: req.Version,
 	}, currentIP)
