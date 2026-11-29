@@ -237,6 +237,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | 日期 | 功能 | 说明 | 主要文件 | Commit |
 |------|------|------|----------|--------|
+| 2026-11-29 | 易支付下单 IP 解析 | 易支付订单和 `/mapi.php` 的 `clientip` 使用与使用记录相同的 IP 解析方式，其他渠道不变。 | `backend/internal/handler/payment_handler.go`<br>`backend/internal/service/payment_order.go`<br>`backend/internal/service/payment_service.go` | 79036e445 |
 | 2026-11-28 | API 报错附加提示可配置 | 站点设置可修改网关 JSON 和流式错误末尾的提示语，未配置或留空时沿用原文。 | `backend/internal/server/middleware/api_error_details.go`<br>`frontend/src/views/admin/SettingsView.vue` | e1cbc7ef5 |
 | 2026-11-28 | 上游供应商余额汇总 | 上游管理展示全部供应商最近同步的余额合计，不受搜索、状态筛选或分页影响。 | `backend/internal/repository/upstream_provider_repo.go`<br>`frontend/src/views/admin/UpstreamProvidersView.vue` | fb1ef4118 |
 | 2026-11-27 | 分组禁用与恢复 | 禁用分组不在用户可选分组和在售订阅套餐中展示，用户创建/换绑 API Key 时不能绑定；已绑定 Key 的代理请求由现有鉴权拦截，重新启用后恢复可见和使用。 | `backend/internal/service/api_key_service.go`<br>`backend/internal/service/payment_config_plans.go`<br>`backend/internal/service/api_key_group_visibility_test.go` | ffc25c892 |
