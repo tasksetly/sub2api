@@ -91,6 +91,9 @@ func (s *PaymentService) CreateOrder(ctx context.Context, req CreateOrderRequest
 	if err := s.validateSelectedCreateOrderInstance(ctx, req, sel); err != nil {
 		return nil, err
 	}
+	if sel != nil && sel.ProviderKey == string(payment.TypeEasyPay) && req.EasyPayClientIP != "" {
+		req.ClientIP = req.EasyPayClientIP
+	}
 	selectedCurrency := payment.DefaultPaymentCurrency
 	if sel != nil {
 		selectedCurrency = paymentProviderConfigCurrency(sel.ProviderKey, sel.Config)

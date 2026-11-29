@@ -76,6 +76,7 @@ type CreateOrderRequest struct {
 	PaymentType     string
 	OpenID          string
 	ClientIP        string
+	EasyPayClientIP string
 	IsMobile        bool
 	IsWeChatBrowser bool
 	SrcHost         string
