@@ -1,7 +1,7 @@
 <template>
   <div
-    :class="compact ? 'flex h-3 min-w-12 flex-[1_1_10rem] overflow-hidden rounded-sm' : 'mt-4 flex gap-1 overflow-x-auto py-1'"
-    :style="compact ? compactStyle : undefined"
+    :class="compact ? 'flex h-3 min-w-12 flex-[1_1_10rem] overflow-hidden rounded-sm' : 'mt-4 flex min-w-0 py-1'"
+    :style="stripStyle"
     :role="compact ? 'img' : 'group'"
     :aria-label="compact ? compactLabel : t('intelligenceTest.history')"
   >
@@ -11,8 +11,8 @@
       :key="item.id"
       :type="compact ? undefined : 'button'"
       :class="[
-        'flex-1',
-        compact ? 'min-w-0' : 'h-8 min-w-3 max-w-10 rounded-sm transition-opacity hover:opacity-70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
+        'min-w-0 flex-1',
+        !compact && 'h-8 max-w-10 rounded-sm p-0 transition-opacity hover:opacity-70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
         candyStatusColor(item.status)
       ]"
       :title="runLabel(item)"
@@ -33,7 +33,7 @@ const props = defineProps<{ items: IntelligenceTestItem[]; compact?: boolean }>(
 const emit = defineEmits<{ select: [item: IntelligenceTestItem] }>()
 const { t, locale } = useI18n()
 const orderedItems = computed(() => [...props.items].reverse())
-const compactStyle = computed(() => ({
+const stripStyle = computed(() => ({
   columnGap: `clamp(0px, calc(100% / ${Math.max(1, props.items.length)} - 2px), 2px)`,
 }))
 const compactLabel = computed(() => `${t('intelligenceTest.history')}: ${orderedItems.value.map(item => t(candyStatusKey(item.status))).join(', ')}`)
