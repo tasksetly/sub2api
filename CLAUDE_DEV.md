@@ -237,6 +237,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | 日期 | 功能 | 说明 | 主要文件 | Commit |
 |------|------|------|----------|--------|
+| 2026-11-30 | 充值快捷金额新增挡位 | 快捷支付在 10/20/50/100/150 基础上新增 200、500、1000、2000 挡位。 | `frontend/src/views/user/PaymentView.vue` | 5c89e79de |
 | 2026-11-29 | 注册与全站封禁统一客户端 IP | 注册记录、全站黑名单匹配及防误封校验复用用户操作日志的 IP 解析。 | `backend/internal/server/middleware/global_ip_blacklist.go`、`backend/internal/handler/admin/setting_handler_ip_blacklist.go`、`backend/internal/handler/admin/user_handler.go` | 6519815d3 |
 | 2026-11-29 | 智商测试历史色条自适应宽度 | 糖果测试历史按分组压缩在一行，无需横向滚动，保留单次结果详情入口。 | `frontend/src/components/intelligenceTest/CandyHistoryStrip.vue` | 55fdfcc41 |
 | 2026-11-29 | 易支付下单 IP 解析 | 易支付订单和 `/mapi.php` 的 `clientip` 使用与使用记录相同的 IP 解析方式，其他渠道不变。 | `backend/internal/handler/payment_handler.go`<br>`backend/internal/service/payment_order.go`<br>`backend/internal/service/payment_service.go` | 79036e445 |
