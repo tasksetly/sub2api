@@ -227,6 +227,11 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 	if len(accounts) == 0 {
 		return nil, ErrNoAvailableAccounts
 	}
+	// 智能路由：排除探测异常的账号（全部异常时保持原样兜底），粘性与模型路由层随之生效。
+	smartRouting := smartRoutingForGroup(groupID)
+	if smartRouting != nil {
+		accounts = smartRoutingFilterAccounts(smartRouting, accounts, func(a Account) int64 { return a.ID })
+	}
 	ctx = s.withWindowCostPrefetch(ctx, accounts)
 	ctx = s.withRPMPrefetch(ctx, accounts)
 
@@ -733,6 +738,32 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 					loadInfo: loadInfo,
 				})
 			}
+		}
+
+		// 智能路由：同一优先级内按「评分 × 空闲度」排序（加权随机或最优优先），依次尝试抢槽。
+		if smartRouting != nil && len(available) > 0 {
+			order := smartRoutingOrder(len(available),
+				func(i int) int { return available[i].account.Priority },
+				func(i int) float64 {
+					return smartRoutingWeight(smartRouting.score(available[i].account.ID), available[i].loadInfo.LoadRate)
+				},
+				smartRouting.cfg.SelectionMode)
+			for _, i := range order {
+				selected := available[i]
+				result, err := s.tryAcquireAccountSlot(ctx, selected.account.ID, selected.account.Concurrency)
+				if err != nil || !result.Acquired {
+					continue
+				}
+				if !s.checkAndRegisterSession(ctx, selected.account, sessionHash) {
+					result.ReleaseFunc()
+					continue
+				}
+				if sessionHash != "" && s.cache != nil {
+					_ = s.bindGatewayStickySessionDuringSelection(ctx, groupID, sessionHash, selected.account.ID)
+				}
+				return s.newSelectionResult(ctx, selected.account, true, result.ReleaseFunc, nil)
+			}
+			available = nil
 		}
 
 		// 分层过滤选择：优先级 →（可选）最早重置 → 负载率 → LRU

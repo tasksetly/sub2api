@@ -38,6 +38,7 @@ type AdminHandlers struct {
 	ScheduledTest          *admin.ScheduledTestHandler
 	Fingerprint            *admin.FingerprintHandler
 	IntelligenceTest       *admin.IntelligenceTestHandler
+	SmartRouting           *admin.SmartRoutingHandler
 	Channel                *admin.ChannelHandler
 	ChannelMonitor         *admin.ChannelMonitorHandler
 	ChannelMonitorTemplate *admin.ChannelMonitorRequestTemplateHandler

@@ -137,6 +137,7 @@ func provideCleanup(
 	promptAudit *securityaudit.PromptService,
 	pluginManager *service.PluginManager,
 	fingerprintRunner *service.FingerprintRunnerService,
+	smartRouting *service.SmartRoutingService,
 ) func() {
 	return func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -372,6 +373,12 @@ func provideCleanup(
 			{"FingerprintRunnerService", func() error {
 				if fingerprintRunner != nil {
 					fingerprintRunner.Stop()
+				}
+				return nil
+			}},
+			{"SmartRoutingService", func() error {
+				if smartRouting != nil {
+					smartRouting.Stop()
 				}
 				return nil
 			}},

@@ -734,6 +734,21 @@ func ProvideIntelligenceTestService(
 	return svc
 }
 
+// ProvideSmartRoutingService creates and starts the smart routing prober/scorer.
+func ProvideSmartRoutingService(
+	repo SmartRoutingRepository,
+	settingRepo SettingRepository,
+	accountRepo AccountRepository,
+	accountTest *AccountTestService,
+	cfg *config.Config,
+	lockCache LeaderLockCache,
+	db *sql.DB,
+) *SmartRoutingService {
+	svc := NewSmartRoutingService(repo, settingRepo, accountRepo, accountTest, cfg, lockCache, db)
+	svc.Start()
+	return svc
+}
+
 // ProvideOpsScheduledReportService creates and starts OpsScheduledReportService.
 func ProvideOpsScheduledReportService(
 	opsService *OpsService,
@@ -1045,6 +1060,7 @@ var ProviderSet = wire.NewSet(
 	ProvideFingerprintQuota,
 	ProvideFingerprintRunnerService,
 	ProvideIntelligenceTestService,
+	ProvideSmartRoutingService,
 	NewGroupCapacityService,
 	NewChannelService,
 	wire.Bind(new(ChannelCacheInvalidator), new(*ChannelService)),

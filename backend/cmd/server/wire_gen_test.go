@@ -107,6 +107,7 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 		nil, // promptAudit
 		nil, // pluginManager
 		nil, // fingerprintRunner
+		nil, // smartRouting
 	)
 
 	require.NotPanics(t, func() {

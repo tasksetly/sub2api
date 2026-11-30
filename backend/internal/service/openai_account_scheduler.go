@@ -148,6 +148,7 @@ type openAIAccountLoadPlan struct {
 	topK                      int
 	loadSkew                  float64
 	includeOverflowFallback   bool
+	smart                     *smartRoutingSnapshot
 }
 
 type openAIAccountLoadSelectionAttempt struct {
@@ -535,6 +536,11 @@ func (s *defaultOpenAIAccountScheduler) selectBySessionHash(
 		clearBinding()
 		return nil, false, nil
 	}
+	// 智能路由：探测异常的账号不再沿用粘性绑定。
+	if smartRoutingForGroup(req.GroupID).isAbnormal(accountID, time.Now()) {
+		clearBinding()
+		return nil, false, nil
+	}
 	if !s.isAccountRequestCompatible(ctx, account, req) {
 		return nil, false, nil
 	}
@@ -865,6 +871,11 @@ func (s *defaultOpenAIAccountScheduler) buildOpenAIAccountLoadPlan(
 	filtered []*Account,
 	loadMap map[int64]*AccountLoadInfo,
 ) openAIAccountLoadPlan {
+	// 智能路由：排除探测异常的账号（全部异常时保持原样兜底）。
+	smart := smartRoutingForGroup(req.GroupID)
+	if smart != nil {
+		filtered = smartRoutingFilterAccounts(smart, filtered, func(a *Account) int64 { return a.ID })
+	}
 	allCandidates := make([]openAIAccountCandidateScore, 0, len(filtered))
 	for _, account := range filtered {
 		loadInfo, loadKnown := loadMap[account.ID]
@@ -904,6 +915,7 @@ func (s *defaultOpenAIAccountScheduler) buildOpenAIAccountLoadPlan(
 		candidates:                candidates,
 		staleSnapshotCompactRetry: staleSnapshotCompactRetry,
 		candidateCount:            len(candidates),
+		smart:                     smart,
 	}
 	if len(candidates) == 0 {
 		plan.selectionOrder = s.buildOpenAISelectionOrder(req, plan)
@@ -1059,6 +1071,9 @@ func (s *defaultOpenAIAccountScheduler) buildOpenAISelectionOrder(
 	plan openAIAccountLoadPlan,
 ) []openAIAccountCandidateScore {
 	buildSelectionOrder := func(pool []openAIAccountCandidateScore) []openAIAccountCandidateScore {
+		if plan.smart != nil {
+			return buildSmartRoutingOpenAISelectionOrder(pool, req, plan.smart)
+		}
 		if len(pool) == 0 || plan.topK <= 0 {
 			return nil
 		}
@@ -1129,6 +1144,45 @@ func (s *defaultOpenAIAccountScheduler) buildOpenAISelectionOrder(
 	}
 
 	return buildSelectionOrder(plan.candidates)
+}
+
+// buildSmartRoutingOpenAISelectionOrder 按优先级分层、层内按「智能评分 × 空闲度」排序全部候选；
+// 加权粘性模式下仍把粘性账号放在最前面以保住上下文缓存。
+func buildSmartRoutingOpenAISelectionOrder(
+	pool []openAIAccountCandidateScore,
+	req OpenAIAccountScheduleRequest,
+	smart *smartRoutingSnapshot,
+) []openAIAccountCandidateScore {
+	if len(pool) == 0 {
+		return nil
+	}
+	order := smartRoutingOrder(len(pool),
+		func(i int) int { return pool[i].priority },
+		func(i int) float64 {
+			return smartRoutingWeight(smart.score(pool[i].account.ID), pool[i].loadInfo.LoadRate)
+		},
+		smart.cfg.SelectionMode)
+	out := make([]openAIAccountCandidateScore, 0, len(pool))
+	for _, i := range order {
+		out = append(out, pool[i])
+	}
+	if req.StickyWeighted {
+		for _, stickyID := range []int64{req.StickyPreviousAccountID, req.StickyAccountID} {
+			if stickyID <= 0 {
+				continue
+			}
+			for i, candidate := range out {
+				if candidate.account != nil && candidate.account.ID == stickyID {
+					if i > 0 {
+						moved := append([]openAIAccountCandidateScore{candidate}, out[:i]...)
+						out = append(moved, out[i+1:]...)
+					}
+					return out
+				}
+			}
+		}
+	}
+	return out
 }
 
 func sortOpenAICompactRetryCandidates(pool []openAIAccountCandidateScore) []openAIAccountCandidateScore {
@@ -2082,6 +2136,11 @@ func (s *OpenAIGatewayService) getOpenAIAccountScheduler(ctx context.Context) Op
 	if !s.isOpenAIAdvancedSchedulerEnabled(ctx) {
 		return nil
 	}
+	return s.ensureOpenAIAccountScheduler()
+}
+
+// ensureOpenAIAccountScheduler 懒加载评分调度器（不检查高级调度开关）。
+func (s *OpenAIGatewayService) ensureOpenAIAccountScheduler() OpenAIAccountScheduler {
 	s.openaiSchedulerOnce.Do(func() {
 		if s.openaiAccountStats == nil {
 			s.openaiAccountStats = newOpenAIAccountRuntimeStats()
@@ -2372,6 +2431,10 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerOnce(
 		guardianParentAccountID = s.resolveOpenAIGuardianParentAccountID(ctx, groupID)
 	}
 	scheduler := s.getOpenAIAccountScheduler(ctx)
+	if scheduler == nil && smartRoutingForGroup(groupID) != nil {
+		// 分组开启智能路由时，即使未开高级调度也走评分调度器。
+		scheduler = s.ensureOpenAIAccountScheduler()
+	}
 	if scheduler == nil {
 		decision.Layer = openAIAccountScheduleLayerLoadBalance
 		if selection, hit, err := s.selectLegacyAccountByPreviousResponse(ctx, groupID, previousResponseID, sessionHash, requestedModel, excludedIDs, requiredTransport, requiredCapability, requiredImageCapability, requireCompact, platform); err != nil {

@@ -124,6 +124,9 @@ func RegisterAdminRoutes(
 		// SVG 能力测试
 		registerIntelligenceTestRoutes(admin, h)
 
+		// 智能路由
+		registerSmartRoutingRoutes(admin, h)
+
 		// 渠道管理
 		registerChannelRoutes(admin, h)
 
@@ -829,6 +832,17 @@ func registerFingerprintRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	// Nested under accounts
 	admin.GET("/accounts/:id/fingerprint-plans", h.Admin.Fingerprint.ListByAccount)
 	admin.GET("/accounts/:id/fingerprint-overview", h.Admin.Fingerprint.Overview)
+}
+
+func registerSmartRoutingRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+	smart := admin.Group("/smart-routing")
+	{
+		smart.GET("/config", h.Admin.SmartRouting.GetConfig)
+		smart.PUT("/config", h.Admin.SmartRouting.UpdateConfig)
+		smart.POST("/scores/batch", h.Admin.SmartRouting.BatchScores)
+		smart.GET("/accounts/:id/probes", h.Admin.SmartRouting.ListProbeResults)
+		smart.POST("/accounts/:id/probe", h.Admin.SmartRouting.ProbeNow)
+	}
 }
 
 func registerIntelligenceTestRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
