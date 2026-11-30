@@ -237,6 +237,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | 日期 | 功能 | 说明 | 主要文件 | Commit |
 |------|------|------|----------|--------|
+| 2026-11-30 | 智能路由后端（账号评分） | 全局配置启用分组、加权/最优优先分配、各平台探测模型列表；定时探测按模型顺序回退（仅模型不存在才换下一个并写入模型冷却），连续失败标记异常、期满重测；汇总探测成功率/延迟、真实请求上游错误率/首字延迟与上游成本倍率得出评分；网关与 OpenAI 调度在启用分组内排除异常账号并按评分×空闲度分配；新增迁移 268 与 `/admin/smart-routing/*`；仅静态检查，未编译/运行测试 | `backend/internal/service/smart_routing.go`<br>`backend/internal/service/smart_routing_service.go`<br>`backend/internal/repository/smart_routing_repo.go`<br>`backend/internal/service/gateway_scheduling.go`<br>`backend/internal/service/openai_account_scheduler.go`<br>`backend/migrations/268_smart_routing.sql` | cbb795ce8 |
 | 2026-11-30 | 充值快捷金额新增挡位 | 快捷支付在 10/20/50/100/150 基础上新增 200、500、1000、2000 挡位。 | `frontend/src/views/user/PaymentView.vue` | 5c89e79de |
 | 2026-11-29 | 注册与全站封禁统一客户端 IP | 注册记录、全站黑名单匹配及防误封校验复用用户操作日志的 IP 解析。 | `backend/internal/server/middleware/global_ip_blacklist.go`、`backend/internal/handler/admin/setting_handler_ip_blacklist.go`、`backend/internal/handler/admin/user_handler.go` | 6519815d3 |
 | 2026-11-29 | 智商测试历史色条自适应宽度 | 糖果测试历史按分组压缩在一行，无需横向滚动，保留单次结果详情入口。 | `frontend/src/components/intelligenceTest/CandyHistoryStrip.vue` | 55fdfcc41 |
