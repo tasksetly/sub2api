@@ -55,7 +55,7 @@
               ></div>
               <AmountInput
                 v-model="amount"
-                :amounts="[10, 20, 50, 100, 150]"
+                :amounts="[10, 20, 50, 100, 150, 200, 500, 1000, 2000]"
                 :min="globalMinAmount"
                 :max="globalMaxAmount"
                 :bonus-tiers="rechargeBonusTiers"
