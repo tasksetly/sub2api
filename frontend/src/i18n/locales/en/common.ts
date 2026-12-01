@@ -228,6 +228,7 @@ export default {
     channelMonitor: 'Channel Monitor',
     channelStatus: 'Channel Status',
     intelligenceTest: 'Model Intelligence Tests',
+    smartRouting: 'Smart Routing',
     riskControl: 'Risk Control',
     securityAudit: 'Security Audit',
     contentModeration: 'Content Moderation',

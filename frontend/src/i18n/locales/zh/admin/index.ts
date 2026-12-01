@@ -7,6 +7,7 @@ import settings from './settings'
 import audit from './audit'
 import promptAudit from './promptAudit'
 import plugins from './plugins'
+import smartRouting from './smartRouting'
 
 // 在 admin locale 最终合并处保留分组表单字段，避免旧缓存模块覆盖后缺少翻译键。
 const groups = {
@@ -28,5 +29,6 @@ export default {
   ...audit,
   ...promptAudit,
   ...plugins,
+  ...smartRouting,
   groups,
 }

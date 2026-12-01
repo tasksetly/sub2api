@@ -7,6 +7,7 @@ import settings from './settings'
 import audit from './audit'
 import promptAudit from './promptAudit'
 import plugins from './plugins'
+import smartRouting from './smartRouting'
 
 // Keep group form keys available at the final admin merge boundary. This
 // prevents a partially cached locale module from dropping fields that are
@@ -30,5 +31,6 @@ export default {
   ...audit,
   ...promptAudit,
   ...plugins,
+  ...smartRouting,
   groups,
 }

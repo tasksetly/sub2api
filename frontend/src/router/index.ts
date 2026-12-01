@@ -617,6 +617,17 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/smart-routing',
+    name: 'AdminSmartRouting',
+    component: () => import('@/views/admin/SmartRoutingView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Smart Routing',
+      titleKey: 'nav.smartRouting'
+    }
+  },
+  {
     path: '/admin/plugins',
     name: 'AdminPlugins',
     component: () => import('@/views/admin/PluginsView.vue'),

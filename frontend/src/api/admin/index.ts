@@ -29,6 +29,7 @@ import apiKeysAPI from './apiKeys'
 import scheduledTestsAPI from './scheduledTests'
 import fingerprintAPI from './fingerprint'
 import intelligenceTestAPI from './intelligenceTest'
+import smartRoutingAPI from './smartRouting'
 import backupAPI from './backup'
 import tlsFingerprintProfileAPI from './tlsFingerprintProfile'
 import channelsAPI from './channels'
@@ -71,6 +72,7 @@ export const adminAPI = {
   scheduledTests: scheduledTestsAPI,
   fingerprint: fingerprintAPI,
   intelligenceTest: intelligenceTestAPI,
+  smartRouting: smartRoutingAPI,
   backup: backupAPI,
   tlsFingerprintProfiles: tlsFingerprintProfileAPI,
   channels: channelsAPI,
@@ -111,6 +113,7 @@ export {
   scheduledTestsAPI,
   fingerprintAPI,
   intelligenceTestAPI,
+  smartRoutingAPI,
   backupAPI,
   tlsFingerprintProfileAPI,
   channelsAPI,

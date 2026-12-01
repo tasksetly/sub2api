@@ -338,6 +338,13 @@
               <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out" :class="[row.schedulable ? 'translate-x-4' : 'translate-x-0']" />
             </button>
           </template>
+          <template #cell-smart_score="{ row }">
+            <AccountSmartScoreCell
+              :score="smartScoresByAccountId[String(row.id)] ?? null"
+              :loading="smartScoresLoading"
+              @open="openSmartScore(row)"
+            />
+          </template>
           <template #cell-today_stats="{ row }">
             <AccountTodayStatsCell
               :stats="todayStatsByAccountId[String(row.id)] ?? null"
@@ -552,6 +559,13 @@
       @close="showBulkEdit = false"
       @updated="handleBulkUpdated"
     />
+    <AccountSmartScoreDialog
+      :show="smartScoreAccount !== null"
+      :account="smartScoreAccount"
+      :score="smartScoreAccount ? smartScoresByAccountId[String(smartScoreAccount.id)] ?? null : null"
+      @close="smartScoreAccount = null"
+      @probed="refreshSmartScores"
+    />
     <TempUnschedStatusModal :show="showTempUnsched" :account="tempUnschedAcc" @close="showTempUnsched = false" @reset="handleTempUnschedReset" />
     <ConfirmDialog :show="showDeleteDialog" :title="t('admin.accounts.deleteAccount')" :message="t('admin.accounts.deleteConfirm', { name: deletingAcc?.name })" :confirm-text="t('common.delete')" :cancel-text="t('common.cancel')" :danger="true" @confirm="confirmDelete" @cancel="showDeleteDialog = false" />
     <ConfirmDialog :show="showCreateShadowDialog" :title="t('admin.accounts.createSparkShadow')" :message="t('admin.accounts.createSparkShadowConfirm', { name: creatingShadowAcc?.name })" @confirm="confirmCreateSparkShadow" @cancel="showCreateShadowDialog = false" />
@@ -603,6 +617,9 @@ import type { SelectOption } from '@/components/common/Select.vue'
 import AccountStatusIndicator from '@/components/account/AccountStatusIndicator.vue'
 import AccountUsageCell from '@/components/account/AccountUsageCell.vue'
 import AccountTodayStatsCell from '@/components/account/AccountTodayStatsCell.vue'
+import AccountSmartScoreCell from '@/components/account/AccountSmartScoreCell.vue'
+import AccountSmartScoreDialog from '@/components/account/AccountSmartScoreDialog.vue'
+import type { AccountSmartScore } from '@/api/admin/smartRouting'
 import AccountGroupsCell from '@/components/account/AccountGroupsCell.vue'
 import AccountCapacityCell from '@/components/account/AccountCapacityCell.vue'
 import UpstreamBillingRateCell from '@/components/account/UpstreamBillingRateCell.vue'
@@ -982,7 +999,38 @@ const queueBatchedUsage = (account: Account, options?: { force?: boolean }) => {
   }, 0)
 }
 
+// 智能路由评分：随今日统计一起刷新，列隐藏时不请求。
+const smartScoresByAccountId = ref<Record<string, AccountSmartScore>>({})
+const smartScoresLoading = ref(false)
+const smartScoreAccount = ref<Account | null>(null)
+let smartScoresReqSeq = 0
+
+const refreshSmartScores = async () => {
+  if (hiddenColumns.has('smart_score')) return
+  const accountIDs = accounts.value.map(account => account.id)
+  const reqSeq = ++smartScoresReqSeq
+  if (accountIDs.length === 0) {
+    smartScoresByAccountId.value = {}
+    return
+  }
+  smartScoresLoading.value = true
+  try {
+    const scores = await adminAPI.smartRouting.getBatchScores(accountIDs)
+    if (reqSeq !== smartScoresReqSeq) return
+    smartScoresByAccountId.value = scores
+  } catch (error) {
+    console.error('Failed to load smart routing scores:', error)
+  } finally {
+    if (reqSeq === smartScoresReqSeq) smartScoresLoading.value = false
+  }
+}
+
+const openSmartScore = (account: Account) => {
+  smartScoreAccount.value = account
+}
+
 const refreshTodayStatsBatch = async () => {
+  void refreshSmartScores()
   // Why this checks both columns:
   // - today_stats column shows dedicated today's metrics.
   // - usage column also embeds today's stats for Key/Bedrock rows.
@@ -1174,6 +1222,9 @@ const toggleColumn = (key: string) => {
     refreshTodayStatsBatch().catch((error) => {
       console.error('Failed to load account today stats after showing column:', error)
     })
+  }
+  if (key === 'smart_score' && wasHidden) {
+    void refreshSmartScores()
   }
   if (key === 'scheduler_score') {
     // The server only returns scheduler scores when this column is visible, so reload the current page immediately.
@@ -1937,6 +1988,7 @@ const allColumns = computed(() => {
     { key: 'capacity', label: t('admin.accounts.columns.capacity'), sortable: false },
     { key: 'status', label: t('admin.accounts.columns.status'), sortable: true },
     { key: 'intelligence_status', label: t('admin.accounts.columns.intelligenceStatus'), sortable: false },
+    { key: 'smart_score', label: t('admin.smartRouting.column'), sortable: false },
     { key: 'fingerprint_status', label: t('admin.accounts.columns.fingerprintStatus'), sortable: false },
     { key: 'schedulable', label: t('admin.accounts.columns.schedulable'), sortable: true },
     { key: 'today_stats', label: t('admin.accounts.columns.todayStats'), sortable: false }

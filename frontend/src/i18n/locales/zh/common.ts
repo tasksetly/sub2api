@@ -228,6 +228,7 @@ export default {
     channelMonitor: '渠道监控',
     channelStatus: '渠道状态',
     intelligenceTest: '模型智商测试',
+    smartRouting: '智能路由',
     riskControl: '风控中心',
     securityAudit: '安全审计',
     contentModeration: '内容审计',
