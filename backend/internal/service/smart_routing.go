@@ -293,6 +293,12 @@ func smartRoutingForGroup(groupID *int64) *smartRoutingSnapshot {
 	return snap
 }
 
+// smartRoutingEnabledAnywhere 报告智能路由是否已开启且至少启用了一个分组。
+func smartRoutingEnabledAnywhere() bool {
+	snap := smartRoutingState.Load()
+	return snap != nil && snap.cfg.Enabled && len(snap.groups) > 0
+}
+
 func (s *smartRoutingSnapshot) isAbnormal(accountID int64, now time.Time) bool {
 	if s == nil {
 		return false

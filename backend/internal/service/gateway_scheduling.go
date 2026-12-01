@@ -161,17 +161,36 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 			derefGroupID(groupID), groupPlatform, requestedModel, shortSessionHash(sessionHash), stickyAccountID, cfg.LoadBatchEnabled, s.concurrencyService != nil)
 	}
 
+	// 智能路由：探测异常的账号在各层候选过滤之后再排除；排除后无候选时用异常账号兜底。
+	smartRouting := smartRoutingForGroup(groupID)
+
 	if s.concurrencyService == nil || !cfg.LoadBatchEnabled {
 		// 复制排除列表，用于会话限制拒绝时的重试
 		localExcluded := make(map[int64]struct{})
 		for k, v := range excludedIDs {
 			localExcluded[k] = v
 		}
+		legacySmart := smartRouting
+		var skippedAbnormal []int64
 
 		for {
 			account, err := s.SelectAccountForModelWithExclusions(ctx, groupID, sessionHash, requestedModel, localExcluded)
 			if err != nil {
+				if len(skippedAbnormal) > 0 {
+					// 非异常账号都不可用：放回被跳过的异常账号兜底。
+					for _, id := range skippedAbnormal {
+						delete(localExcluded, id)
+					}
+					skippedAbnormal = nil
+					legacySmart = nil
+					continue
+				}
 				return nil, err
+			}
+			if legacySmart.isAbnormal(account.ID, time.Now()) {
+				localExcluded[account.ID] = struct{}{}
+				skippedAbnormal = append(skippedAbnormal, account.ID)
+				continue
 			}
 
 			result, err := s.tryAcquireAccountSlot(ctx, account.ID, account.Concurrency)
@@ -226,11 +245,6 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 	}
 	if len(accounts) == 0 {
 		return nil, ErrNoAvailableAccounts
-	}
-	// 智能路由：排除探测异常的账号（全部异常时保持原样兜底），粘性与模型路由层随之生效。
-	smartRouting := smartRoutingForGroup(groupID)
-	if smartRouting != nil {
-		accounts = smartRoutingFilterAccounts(smartRouting, accounts, func(a Account) int64 { return a.ID })
 	}
 	ctx = s.withWindowCostPrefetch(ctx, accounts)
 	ctx = s.withRPMPrefetch(ctx, accounts)
@@ -333,6 +347,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 			}
 			routingCandidates = append(routingCandidates, account)
 		}
+		routingCandidates = smartRoutingFilterAccounts(smartRouting, routingCandidates, func(a *Account) int64 { return a.ID })
 
 		if s.debugModelRoutingEnabled() {
 			logger.LegacyPrintf("service.gateway", "[ModelRoutingDebug] routed candidates: group_id=%v model=%s routed=%d candidates=%d filtered(excluded=%d missing=%d unsched=%d platform=%d model_scope=%d model_mapping=%d channel_restricted=%d window_cost=%d)",
@@ -532,7 +547,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 			account, ok := accountByID[accountID]
 			if ok {
 				// 检查账户是否需要清理粘性会话绑定
-				clearSticky := shouldClearStickySession(account, requestedModel)
+				clearSticky := shouldClearStickySession(account, requestedModel) || smartRouting.isAbnormal(accountID, time.Now())
 				if clearSticky {
 					slog.Debug("sticky.layer1_5_no_routing_clear",
 						"account_id", accountID,
@@ -709,6 +724,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 		}
 		return nil, ErrNoAvailableAccounts
 	}
+	candidates = smartRoutingFilterAccounts(smartRouting, candidates, func(a *Account) int64 { return a.ID })
 
 	accountLoads := make([]AccountWithConcurrency, 0, len(candidates))
 	for _, acc := range candidates {

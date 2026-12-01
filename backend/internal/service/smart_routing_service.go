@@ -52,8 +52,9 @@ type SmartRoutingService struct {
 	startOnce sync.Once
 	stopOnce  sync.Once
 
-	manualMu   sync.Mutex
-	manualRuns map[int64]struct{}
+	// probing 记录正在探测的账号，手动探测与定时探测互斥，避免并发覆盖失败计数。
+	probingMu sync.Mutex
+	probing   map[int64]struct{}
 }
 
 func NewSmartRoutingService(
@@ -75,7 +76,7 @@ func NewSmartRoutingService(
 		db:          db,
 		instanceID:  uuid.NewString(),
 		stopCh:      make(chan struct{}),
-		manualRuns:  map[int64]struct{}{},
+		probing:     map[int64]struct{}{},
 	}
 }
 
@@ -205,20 +206,12 @@ func (s *SmartRoutingService) ProbeAccountNow(ctx context.Context, accountID int
 	if err != nil {
 		return err
 	}
-	s.manualMu.Lock()
-	if _, running := s.manualRuns[accountID]; running {
-		s.manualMu.Unlock()
+	if !s.beginProbe(accountID) {
 		return ErrSmartRoutingProbeRunning
 	}
-	s.manualRuns[accountID] = struct{}{}
-	s.manualMu.Unlock()
 
 	go func() {
-		defer func() {
-			s.manualMu.Lock()
-			delete(s.manualRuns, accountID)
-			s.manualMu.Unlock()
-		}()
+		defer s.endProbe(accountID)
 		bg, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
 		cfg, err := s.GetConfig(bg)
@@ -238,6 +231,22 @@ func (s *SmartRoutingService) ProbeAccountNow(ctx context.Context, accountID int
 		s.refreshSnapshot(bg)
 	}()
 	return nil
+}
+
+func (s *SmartRoutingService) beginProbe(accountID int64) bool {
+	s.probingMu.Lock()
+	defer s.probingMu.Unlock()
+	if _, running := s.probing[accountID]; running {
+		return false
+	}
+	s.probing[accountID] = struct{}{}
+	return true
+}
+
+func (s *SmartRoutingService) endProbe(accountID int64) {
+	s.probingMu.Lock()
+	delete(s.probing, accountID)
+	s.probingMu.Unlock()
 }
 
 // ---------------------------------------------------------------------------
@@ -335,11 +344,16 @@ func (s *SmartRoutingService) probeDue(ctx context.Context, cfg SmartRoutingConf
 		if ctx.Err() != nil {
 			break
 		}
+		// 正在手动探测的账号本轮跳过。
+		if !s.beginProbe(acc.ID) {
+			continue
+		}
 		sem <- struct{}{}
 		wg.Add(1)
 		go func(a *Account, st *AccountSmartScore) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer s.endProbe(a.ID)
 			s.probeAccount(ctx, cfg, a, st)
 		}(acc, state)
 	}
@@ -406,7 +420,7 @@ func (s *SmartRoutingService) probeAccount(ctx context.Context, cfg SmartRouting
 			break
 		}
 		attempt.Error = truncateSmartError(res.ErrorMessage)
-		if res.ErrorCode == 429 {
+		if smartProbeTransientCode(res.ErrorCode) {
 			attempt.Outcome = "rate_limited"
 			result.Attempts = append(result.Attempts, attempt)
 			result.ErrorCode = res.ErrorCode
@@ -418,7 +432,7 @@ func (s *SmartRoutingService) probeAccount(ctx context.Context, cfg SmartRouting
 			attempt.Outcome = "unsupported"
 			result.Attempts = append(result.Attempts, attempt)
 			state.UnsupportedModels[model] = now.Add(time.Duration(cfg.UnsupportedModelTTLH) * time.Hour)
-			s.markModelUnavailable(ctx, account, model)
+			s.markModelUnavailable(ctx, account, model, time.Duration(cfg.UnsupportedModelTTLH)*time.Hour)
 			continue
 		}
 		attempt.Outcome = "failed"
@@ -444,7 +458,7 @@ func (s *SmartRoutingService) probeAccount(ctx context.Context, cfg SmartRouting
 		next := finished.Add(time.Duration(cfg.ProbeIntervalMinutes) * time.Minute)
 		state.NextProbeAt = &next
 	case outcomeRateLimited:
-		// 限流不计入失败，稍后重试；保留原有异常状态。
+		// 限流/上游过载不计入失败，稍后重试；保留原有异常状态。
 		if prev != nil {
 			state.AbnormalUntil = prev.AbnormalUntil
 		}
@@ -479,7 +493,7 @@ func (s *SmartRoutingService) probeAccount(ctx context.Context, cfg SmartRouting
 }
 
 // markModelUnavailable 复用现有的账号模型级冷却，让真实请求也直接避开该账号。
-func (s *SmartRoutingService) markModelUnavailable(ctx context.Context, account *Account, model string) {
+func (s *SmartRoutingService) markModelUnavailable(ctx context.Context, account *Account, model string, ttl time.Duration) {
 	if s.accountRepo == nil {
 		return
 	}
@@ -487,10 +501,19 @@ func (s *SmartRoutingService) markModelUnavailable(ctx context.Context, account 
 	if key == "" {
 		return
 	}
-	resetAt := time.Now().Add(upstreamModelNotFoundCooldown)
+	resetAt := time.Now().Add(ttl)
 	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, key, resetAt, upstreamModelNotFoundReason); err != nil {
 		logger.LegacyPrintf(smartRoutingLogScope, "[SmartRouting] account=%d model=%s set model cooldown: %v", account.ID, model, err)
 	}
+}
+
+// smartProbeTransientCode 判断是否为限流或上游整体过载：不算账号失败，避免整组被误判为异常。
+func smartProbeTransientCode(code int) bool {
+	switch code {
+	case 429, 503, 529:
+		return true
+	}
+	return false
 }
 
 func smartProbeAnswerOK(response, expected string) bool {
@@ -735,7 +758,7 @@ func (s *SmartRoutingService) scoreAccounts(ctx context.Context, cfg SmartRoutin
 			liveWeight := 1 - cfg.ProbeWeight
 			quality = (probeWeight*(*probeScore) + liveWeight*(*liveScore)) / (probeWeight + liveWeight)
 			row.ProbeWeight = probeWeight / (probeWeight + liveWeight)
-		case probeScore != nil:
+		case probeScore != nil && probeWeight > 0:
 			quality = *probeScore
 			row.ProbeWeight = 1
 		case liveScore != nil:

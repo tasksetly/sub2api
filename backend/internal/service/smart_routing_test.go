@@ -95,3 +95,19 @@ func TestSmartProbeAnswerOK(t *testing.T) {
 	require.True(t, smartProbeAnswerOK("anything", ""))
 	require.False(t, smartProbeAnswerOK("3", "2"))
 }
+
+func TestSmartProbeTransientCode(t *testing.T) {
+	for _, code := range []int{429, 503, 529} {
+		require.True(t, smartProbeTransientCode(code), code)
+	}
+	for _, code := range []int{0, 400, 401, 500, 502, 504} {
+		require.False(t, smartProbeTransientCode(code), code)
+	}
+}
+
+func TestSmartRoutingAbnormalOnNilSnapshot(t *testing.T) {
+	var snap *smartRoutingSnapshot
+	require.False(t, snap.isAbnormal(1, time.Now()))
+	items := []Account{{ID: 1}}
+	require.Equal(t, items, smartRoutingFilterAccounts(snap, items, func(a Account) int64 { return a.ID }))
+}

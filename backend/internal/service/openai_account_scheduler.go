@@ -2139,6 +2139,20 @@ func (s *OpenAIGatewayService) getOpenAIAccountScheduler(ctx context.Context) Op
 	return s.ensureOpenAIAccountScheduler()
 }
 
+// reportingOpenAIAccountScheduler 用于结果上报/指标：智能路由开启时即使未开高级调度也返回评分调度器。
+func (s *OpenAIGatewayService) reportingOpenAIAccountScheduler() OpenAIAccountScheduler {
+	if s == nil {
+		return nil
+	}
+	if scheduler := s.getOpenAIAccountScheduler(context.Background()); scheduler != nil {
+		return scheduler
+	}
+	if smartRoutingEnabledAnywhere() {
+		return s.ensureOpenAIAccountScheduler()
+	}
+	return nil
+}
+
 // ensureOpenAIAccountScheduler 懒加载评分调度器（不检查高级调度开关）。
 func (s *OpenAIGatewayService) ensureOpenAIAccountScheduler() OpenAIAccountScheduler {
 	s.openaiSchedulerOnce.Do(func() {
@@ -2635,7 +2649,7 @@ func (s *OpenAIGatewayService) ReportOpenAIAccountScheduleResult(account *Accoun
 		s.openaiOAuth429RetryStartedAt.Delete(accountID)
 		s.clearOpenAIAccountModelTransientState(accountID, normalizeOpenAIAccountModelTransientModel(model))
 	}
-	scheduler := s.getOpenAIAccountScheduler(context.Background())
+	scheduler := s.reportingOpenAIAccountScheduler()
 	if scheduler == nil {
 		return healthTripped
 	}
@@ -2653,7 +2667,7 @@ func (s *OpenAIGatewayService) ObserveOpenAIAccountHealthFailure(ctx context.Con
 }
 
 func (s *OpenAIGatewayService) RecordOpenAIAccountSwitch() {
-	scheduler := s.getOpenAIAccountScheduler(context.Background())
+	scheduler := s.reportingOpenAIAccountScheduler()
 	if scheduler == nil {
 		return
 	}
@@ -2661,7 +2675,7 @@ func (s *OpenAIGatewayService) RecordOpenAIAccountSwitch() {
 }
 
 func (s *OpenAIGatewayService) SnapshotOpenAIAccountSchedulerMetrics() OpenAIAccountSchedulerMetricsSnapshot {
-	scheduler := s.getOpenAIAccountScheduler(context.Background())
+	scheduler := s.reportingOpenAIAccountScheduler()
 	if scheduler == nil {
 		return OpenAIAccountSchedulerMetricsSnapshot{}
 	}
