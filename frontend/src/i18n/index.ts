@@ -69,6 +69,13 @@ export async function setLocale(locale: string): Promise<void> {
   localStorage.setItem(LOCALE_KEY, locale)
   document.documentElement.setAttribute('lang', locale)
 
+  const description = locale === 'zh'
+    ? '通过统一网关调用已接入的 AI 服务，并在一个控制台管理 API 密钥、用量和账单。'
+    : 'Route AI API requests through one gateway. Manage models, API keys, usage limits, and billing from a single dashboard with Sub2API.'
+  document.querySelector<HTMLMetaElement>('meta[name="description"]')?.setAttribute('content', description)
+  document.querySelector<HTMLMetaElement>('meta[property="og:description"]')?.setAttribute('content', description)
+  document.querySelector<HTMLMetaElement>('meta[name="twitter:description"]')?.setAttribute('content', description)
+
   // 同步更新浏览器页签标题，使其跟随语言切换
   const { resolveRouteDocumentTitle } = await import('@/router/title')
   const { default: router } = await import('@/router')

@@ -5,6 +5,7 @@ export default {
   },
   // Home Page
   home: {
+    seoTitle: 'Unified AI API Gateway',
     viewDocs: 'View Documentation',
     docs: 'Docs',
     quickstart: 'Quickstart',
@@ -22,33 +23,50 @@ export default {
       subscriptionToApi: 'Codex CLI API Access',
       stickySession: 'View available model catalog',
       realtimeBilling: 'View model and channel pricing'
+    createAccount: 'Create an account',
     },
     // Pain points section
     painPoints: {
-      title: 'Sound Familiar?',
+      title: 'Common AI API workflow challenges',
       items: {
         expensive: {
-          title: 'High Subscription Costs',
-          desc: 'Paying for multiple AI subscriptions that add up every month'
+          title: 'Fragmented provider access',
+          desc: 'Managing separate credentials and billing across AI providers'
         },
         complex: {
-          title: 'Account Chaos',
-          desc: 'Managing scattered accounts and API keys across different platforms'
+          title: 'Scattered API keys',
+          desc: 'Keeping track of keys and access across different platforms'
         },
         unstable: {
-          title: 'Service Interruptions',
-          desc: 'Single accounts hitting rate limits and disrupting your workflow'
+          title: 'Hard-to-manage limits',
+          desc: 'Understanding provider limits and keeping requests moving'
         },
         noControl: {
-          title: 'No Usage Control',
-          desc: "Can't track where your money goes or limit team member usage"
+          title: 'Limited usage visibility',
+          desc: 'Reviewing spend and managing team usage across providers'
         }
       }
     },
     // Solutions section
     solutions: {
-      title: 'We Solve These Problems',
-      subtitle: 'Three simple steps to stress-free AI access'
+      title: 'Simplify your AI API workflow',
+      subtitle: 'Bring supported providers, keys, and usage controls together in one place'
+    },
+    howItWorks: {
+      title: 'Get started in three steps',
+      steps: {
+        account: { title: 'Create your account', description: 'Register and review the providers and access available to you.' },
+        key: { title: 'Create an API key', description: 'Set up a key and the usage limits available for your account.' },
+        integrate: { title: 'Connect your app', description: 'Use the documented API endpoint and supported model identifiers in your client.' }
+      }
+    },
+    fit: {
+      title: 'Who is Sub2API for?',
+      description: 'For developers and teams that want to manage access to configured AI providers through a unified API gateway.'
+    },
+    pricing: {
+      title: 'How pricing works',
+      description: 'Available plans, model rates, and billing options are shown in your account. Review the applicable pricing before making a purchase.'
     },
     features: {
       unifiedGateway: 'Connect your client',
@@ -60,7 +78,7 @@ export default {
     },
     // Comparison section
     comparison: {
-      title: 'Why Choose Us?',
+      title: 'Manage AI API access in one place',
       headers: {
         feature: 'Comparison',
         official: 'Official Subscriptions',
@@ -70,7 +88,7 @@ export default {
         pricing: {
           feature: 'Pricing',
           official: 'Fixed monthly fee, pay even if unused',
-          us: 'Pay only for what you use'
+          us: 'Usage-based billing, subject to your plan and provider pricing'
         },
         models: {
           feature: 'Model Selection',
@@ -95,8 +113,8 @@ export default {
       }
     },
     providers: {
-      title: 'Supported AI Models',
-      description: 'One API, Multiple Choices',
+      title: 'Connect to supported AI providers',
+      description: 'A unified API for the providers enabled on your account',
       supported: 'Supported',
       soon: 'Soon',
       claude: 'Claude',

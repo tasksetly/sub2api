@@ -5,6 +5,7 @@ export default {
   },
   // Home Page
   home: {
+    seoTitle: '统一 AI API 网关',
     viewDocs: '查看文档',
     docs: '文档',
     quickstart: '快速开始',
@@ -14,6 +15,7 @@ export default {
     dashboard: '控制台',
     login: '登录',
     getStarted: '注册并开始使用',
+    createAccount: '创建账户',
     goToDashboard: '进入控制台',
     // 新增：面向用户的价值主张
     heroSubtitle: '面向 AI 编程工具与兼容客户端的 API 接入服务。',
@@ -49,6 +51,22 @@ export default {
     solutions: {
       title: '我们帮你解决',
       subtitle: '简单三步，开始省心使用 AI'
+    },
+    howItWorks: {
+      title: '三步开始使用',
+      steps: {
+        account: { title: '创建账户', description: '注册后查看当前账户可用的服务商和访问权限。' },
+        key: { title: '创建 API 密钥', description: '创建密钥并设置账户可用的用量限制。' },
+        integrate: { title: '接入应用', description: '在客户端使用文档中的 API 地址和受支持的模型标识。' }
+      }
+    },
+    fit: {
+      title: 'Sub2API 适合谁？',
+      description: '适合希望通过统一 API 网关管理已配置 AI 服务访问权限的开发者和团队。'
+    },
+    pricing: {
+      title: '计费说明',
+      description: '可用套餐、模型费率和计费方式以账户页面显示为准。购买前请先查看适用价格。'
     },
     features: {
       unifiedGateway: '接入你的客户端',

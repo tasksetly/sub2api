@@ -1,6 +1,6 @@
 <template>
   <!-- Custom Home Content: Full Page Mode -->
-  <div v-if="hasHomeContent" class="min-h-screen">
+  <div v-if="homeContent" class="min-h-screen">
     <!-- iframe mode -->
     <iframe
       v-if="isHomeContentUrl"
@@ -10,116 +10,6 @@
     ></iframe>
     <!-- HTML mode - SECURITY: homeContent is admin-only setting, XSS risk is acceptable -->
     <div v-else v-html="homeContent"></div>
-  </div>
-
-  <!-- Compact Home Page -->
-  <div
-    v-else-if="compactHomeEnabled"
-    data-testid="compact-home"
-    class="flex min-h-screen flex-col bg-gray-50 text-gray-900 dark:bg-dark-950 dark:text-white"
-  >
-    <header class="border-b border-gray-200 px-4 py-4 sm:px-6 dark:border-dark-800">
-      <nav class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 sm:gap-4">
-        <div class="flex min-w-0 flex-1 items-center gap-3">
-          <img
-            :src="siteLogo || '/logo.svg'"
-            alt="Logo"
-            class="h-9 w-9 shrink-0 rounded-lg object-contain"
-          />
-          <span class="min-w-0 truncate text-base font-semibold">{{ siteName }}</span>
-        </div>
-        <div class="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
-          <LocaleSwitcher />
-          <a
-            v-if="docUrl"
-            :href="docUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:text-dark-400 dark:hover:bg-dark-800"
-            :title="t('home.viewDocs')"
-          >
-            <Icon name="book" size="md" />
-          </a>
-          <router-link
-            v-if="showModelPlazaEntry"
-            to="/model-plaza"
-            class="flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white"
-            :title="t('nav.modelPlaza')"
-          >
-            <Icon name="grid" size="md" />
-            <span class="hidden sm:inline">{{ t('nav.modelPlaza') }}</span>
-          </router-link>
-          <router-link
-            to="/pelican-test"
-            class="flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white"
-            :title="t('nav.intelligenceTest')"
-          >
-            <Icon name="sparkles" size="md" />
-            <span class="hidden sm:inline">{{ t('nav.intelligenceTest') }}</span>
-          </router-link>
-          <button
-            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:text-dark-400 dark:hover:bg-dark-800"
-            :title="isDark ? t('home.switchToLight') : t('home.switchToDark')"
-            @click="toggleTheme"
-          >
-            <Icon v-if="isDark" name="sun" size="md" />
-            <Icon v-else name="moon" size="md" />
-          </button>
-          <router-link
-            :to="isAuthenticated ? dashboardPath : '/login'"
-            class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
-          >
-            {{ isAuthenticated ? t('home.dashboard') : t('home.login') }}
-          </router-link>
-        </div>
-      </nav>
-    </header>
-
-    <main class="flex min-w-0 flex-1 items-center justify-center px-4 py-16 sm:px-6">
-      <div class="min-w-0 max-w-2xl text-center">
-        <img
-          data-testid="home-content-logo"
-          :src="siteLogo || '/logo.svg'"
-          alt="Logo"
-          class="mx-auto mb-6 h-20 w-20 rounded-2xl object-contain"
-        />
-        <h1 class="[overflow-wrap:anywhere] text-3xl font-bold md:text-4xl">{{ siteName }}</h1>
-        <p class="mt-4 whitespace-pre-wrap [overflow-wrap:anywhere] text-base text-gray-600 dark:text-dark-300">{{ siteSubtitle }}</p>
-        <p class="mt-4 text-sm leading-relaxed text-gray-600 dark:text-dark-300">{{ t('home.heroDescription') }}</p>
-        <router-link
-          :to="isAuthenticated ? dashboardPath : '/login'"
-          class="mt-8 inline-flex min-h-10 items-center justify-center rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-primary-700"
-        >
-          {{ isAuthenticated ? t('home.goToDashboard') : t('home.login') }}
-        </router-link>
-        <div class="mt-5 flex flex-wrap justify-center gap-4 text-sm">
-          <router-link v-if="showModelPlazaEntry" to="/model-plaza" class="font-medium text-primary-600 underline underline-offset-4 dark:text-primary-400">
-            {{ t('home.browseModels') }}
-          </router-link>
-          <a v-if="docUrl" :href="docUrl" class="font-medium text-primary-600 underline underline-offset-4 dark:text-primary-400">
-            {{ t('home.quickstart') }}
-          </a>
-        </div>
-      </div>
-    </main>
-
-    <footer class="min-w-0 border-t border-gray-200 px-4 py-5 text-center text-sm text-gray-500 [overflow-wrap:anywhere] sm:px-6 dark:border-dark-800 dark:text-dark-400">
-      <div class="mb-3 space-y-1">
-        <p><span class="font-medium">{{ t('home.footer.refundPolicyTitle') }}:</span> {{ t('home.footer.refundPolicy') }}</p>
-        <p><span class="font-medium">{{ t('home.footer.privacyStatementTitle') }}:</span> {{ t('home.footer.privacyStatement') }}</p>
-      </div>
-      <div v-if="legalDocuments.length" class="mb-3 flex flex-wrap justify-center gap-4">
-        <router-link
-          v-for="doc in legalDocuments"
-          :key="doc.id"
-          :to="{ name: 'LegalDocument', params: { documentId: doc.id } }"
-          class="text-sm text-gray-500 underline underline-offset-4 hover:text-gray-700 dark:text-dark-400 dark:hover:text-white"
-        >
-          {{ doc.title }}
-        </router-link>
-      </div>
-      &copy; {{ currentYear }} {{ siteName }}
-    </footer>
   </div>
 
   <!-- Default Home Page -->
@@ -150,11 +40,11 @@
     <header class="relative z-20 px-6 py-4">
       <nav class="mx-auto flex max-w-6xl items-center justify-between">
         <!-- Logo -->
-        <div class="flex items-center">
+        <router-link to="/home" class="flex items-center" :aria-label="siteName">
           <div class="h-10 w-10 overflow-hidden rounded-xl shadow-md">
-            <img :src="siteLogo || '/logo.svg'" alt="Logo" class="h-full w-full object-contain" />
+            <img :src="siteLogo || '/logo.png'" alt="Logo" class="h-full w-full object-contain" />
           </div>
-        </div>
+        </router-link>
 
         <!-- Nav Actions -->
         <div class="flex items-center gap-3">
@@ -172,25 +62,6 @@
           >
             <Icon name="book" size="md" />
           </a>
-
-          <!-- Model Plaza Link -->
-          <router-link
-            v-if="showModelPlazaEntry"
-            to="/model-plaza"
-            class="inline-flex items-center gap-1.5 rounded-lg p-2 text-sm text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white"
-            :title="t('nav.modelPlaza')"
-          >
-            <Icon name="grid" size="md" />
-            <span class="hidden sm:inline">{{ t('nav.modelPlaza') }}</span>
-          </router-link>
-          <router-link
-            to="/pelican-test"
-            class="inline-flex items-center gap-1.5 rounded-lg p-2 text-sm text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white"
-            :title="t('nav.intelligenceTest')"
-          >
-            <Icon name="sparkles" size="md" />
-            <span class="hidden sm:inline">{{ t('nav.intelligenceTest') }}</span>
-          </router-link>
 
           <!-- Theme Toggle -->
           <button
@@ -229,6 +100,13 @@
             </svg>
           </router-link>
           <router-link
+            v-else-if="registrationEnabled"
+            to="/register"
+            class="inline-flex items-center rounded-full bg-gray-900 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-gray-800 dark:bg-gray-800 dark:hover:bg-gray-700"
+          >
+            {{ t('home.createAccount') }}
+          </router-link>
+          <router-link
             v-else
             to="/login"
             class="inline-flex items-center rounded-full bg-gray-900 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-gray-800 dark:bg-gray-800 dark:hover:bg-gray-700"
@@ -255,25 +133,15 @@
               {{ siteSubtitle }}
             </p>
 
-            <p class="mb-6 text-base leading-relaxed text-gray-600 dark:text-dark-300">{{ t('home.heroDescription') }}</p>
-
             <!-- CTA Button -->
             <div>
               <router-link
-                :to="primaryDestination"
+                :to="isAuthenticated ? dashboardPath : registrationEnabled ? '/register' : '/login'"
                 class="btn btn-primary px-8 py-3 text-base shadow-lg shadow-primary-500/30"
               >
-                {{ isAuthenticated ? t('home.goToDashboard') : t('home.getStarted') }}
+                {{ isAuthenticated ? t('home.goToDashboard') : registrationEnabled ? t('home.getStarted') : t('home.login') }}
                 <Icon name="arrowRight" size="md" class="ml-2" :stroke-width="2" />
               </router-link>
-            </div>
-            <div class="mt-5 flex flex-wrap justify-center gap-4 text-sm lg:justify-start">
-              <router-link v-if="showModelPlazaEntry" to="/model-plaza" class="font-medium text-primary-600 underline underline-offset-4 dark:text-primary-400">
-                {{ t('home.browseModels') }}
-              </router-link>
-              <a v-if="docUrl" :href="docUrl" class="font-medium text-primary-600 underline underline-offset-4 dark:text-primary-400">
-                {{ t('home.quickstart') }}
-              </a>
             </div>
           </div>
 
@@ -288,7 +156,7 @@
                     <span class="btn-minimize"></span>
                     <span class="btn-maximize"></span>
                   </div>
-                  <span class="terminal-title">{{ t('home.quickstart') }}</span>
+                  <span class="terminal-title">terminal</span>
                 </div>
                 <!-- Terminal content -->
                 <div class="terminal-body">
@@ -314,6 +182,30 @@
             </div>
           </div>
         </div>
+
+        <section class="mb-12 rounded-2xl border border-gray-200/60 bg-white/70 p-6 shadow-sm backdrop-blur-sm dark:border-dark-700/60 dark:bg-dark-800/70 md:p-8" aria-labelledby="how-it-works-title">
+          <h2 id="how-it-works-title" class="mb-6 text-center text-2xl font-bold text-gray-900 dark:text-white">{{ t('home.howItWorks.title') }}</h2>
+          <ol class="grid gap-6 text-sm text-gray-600 dark:text-dark-300 md:grid-cols-3">
+            <li v-for="(step, index) in howItWorksSteps" :key="step.title" class="flex gap-4">
+              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-100 font-semibold text-primary-700 dark:bg-primary-900/40 dark:text-primary-300">{{ index + 1 }}</span>
+              <div>
+                <h3 class="mb-1 font-semibold text-gray-900 dark:text-white">{{ step.title }}</h3>
+                <p>{{ step.description }}</p>
+              </div>
+            </li>
+          </ol>
+        </section>
+
+        <section class="mb-12 grid gap-6 md:grid-cols-2" :aria-label="t('home.fit.title')">
+          <div class="rounded-2xl border border-gray-200/60 bg-white/70 p-6 dark:border-dark-700/60 dark:bg-dark-800/70">
+            <h2 class="mb-3 text-lg font-semibold text-gray-900 dark:text-white">{{ t('home.fit.title') }}</h2>
+            <p class="text-sm leading-relaxed text-gray-600 dark:text-dark-300">{{ t('home.fit.description') }}</p>
+          </div>
+          <div class="rounded-2xl border border-gray-200/60 bg-white/70 p-6 dark:border-dark-700/60 dark:bg-dark-800/70">
+            <h2 class="mb-3 text-lg font-semibold text-gray-900 dark:text-white">{{ t('home.pricing.title') }}</h2>
+            <p class="text-sm leading-relaxed text-gray-600 dark:text-dark-300">{{ t('home.pricing.description') }}</p>
+          </div>
+        </section>
 
         <!-- Feature Tags - Centered -->
         <div class="mb-12 flex flex-wrap items-center justify-center gap-4 md:gap-6">
@@ -421,6 +313,93 @@
           </div>
         </div>
 
+        <!-- Supported Providers -->
+        <div class="mb-8 text-center">
+          <h2 class="mb-3 text-2xl font-bold text-gray-900 dark:text-white">
+            {{ t('home.providers.title') }}
+          </h2>
+          <p class="text-sm text-gray-600 dark:text-dark-400">
+            {{ t('home.providers.description') }}
+          </p>
+        </div>
+
+        <div class="mb-16 flex flex-wrap items-center justify-center gap-4">
+          <!-- Claude - Supported -->
+          <div
+            class="flex items-center gap-2 rounded-xl border border-primary-200 bg-white/60 px-5 py-3 ring-1 ring-primary-500/20 backdrop-blur-sm dark:border-primary-800 dark:bg-dark-800/60"
+          >
+            <div
+              class="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-orange-400 to-orange-500"
+            >
+              <span class="text-xs font-bold text-white">C</span>
+            </div>
+            <span class="text-sm font-medium text-gray-700 dark:text-dark-200">{{ t('home.providers.claude') }}</span>
+            <span
+              class="rounded bg-primary-100 px-1.5 py-0.5 text-[10px] font-medium text-primary-600 dark:bg-primary-900/30 dark:text-primary-400"
+              >{{ t('home.providers.supported') }}</span
+            >
+          </div>
+          <!-- GPT - Supported -->
+          <div
+            class="flex items-center gap-2 rounded-xl border border-primary-200 bg-white/60 px-5 py-3 ring-1 ring-primary-500/20 backdrop-blur-sm dark:border-primary-800 dark:bg-dark-800/60"
+          >
+            <div
+              class="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-green-500 to-green-600"
+            >
+              <span class="text-xs font-bold text-white">G</span>
+            </div>
+            <span class="text-sm font-medium text-gray-700 dark:text-dark-200">GPT</span>
+            <span
+              class="rounded bg-primary-100 px-1.5 py-0.5 text-[10px] font-medium text-primary-600 dark:bg-primary-900/30 dark:text-primary-400"
+              >{{ t('home.providers.supported') }}</span
+            >
+          </div>
+          <!-- Gemini - Supported -->
+          <div
+            class="flex items-center gap-2 rounded-xl border border-primary-200 bg-white/60 px-5 py-3 ring-1 ring-primary-500/20 backdrop-blur-sm dark:border-primary-800 dark:bg-dark-800/60"
+          >
+            <div
+              class="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-blue-600"
+            >
+              <span class="text-xs font-bold text-white">G</span>
+            </div>
+            <span class="text-sm font-medium text-gray-700 dark:text-dark-200">{{ t('home.providers.gemini') }}</span>
+            <span
+              class="rounded bg-primary-100 px-1.5 py-0.5 text-[10px] font-medium text-primary-600 dark:bg-primary-900/30 dark:text-primary-400"
+              >{{ t('home.providers.supported') }}</span
+            >
+          </div>
+          <!-- Antigravity - Supported -->
+          <div
+            class="flex items-center gap-2 rounded-xl border border-primary-200 bg-white/60 px-5 py-3 ring-1 ring-primary-500/20 backdrop-blur-sm dark:border-primary-800 dark:bg-dark-800/60"
+          >
+            <div
+              class="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-rose-500 to-pink-600"
+            >
+              <span class="text-xs font-bold text-white">A</span>
+            </div>
+            <span class="text-sm font-medium text-gray-700 dark:text-dark-200">{{ t('home.providers.antigravity') }}</span>
+            <span
+              class="rounded bg-primary-100 px-1.5 py-0.5 text-[10px] font-medium text-primary-600 dark:bg-primary-900/30 dark:text-primary-400"
+              >{{ t('home.providers.supported') }}</span
+            >
+          </div>
+          <!-- More - Coming Soon -->
+          <div
+            class="flex items-center gap-2 rounded-xl border border-gray-200/50 bg-white/40 px-5 py-3 opacity-60 backdrop-blur-sm dark:border-dark-700/50 dark:bg-dark-800/40"
+          >
+            <div
+              class="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-gray-500 to-gray-600"
+            >
+              <span class="text-xs font-bold text-white">+</span>
+            </div>
+            <span class="text-sm font-medium text-gray-700 dark:text-dark-200">{{ t('home.providers.more') }}</span>
+            <span
+              class="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 dark:bg-dark-700 dark:text-dark-400"
+              >{{ t('home.providers.soon') }}</span
+            >
+          </div>
+        </div>
       </div>
     </main>
 
@@ -429,22 +408,10 @@
       <div
         class="mx-auto flex max-w-6xl flex-col items-center justify-center gap-4 text-center sm:flex-row sm:text-left"
       >
-        <div class="text-sm text-gray-500 dark:text-dark-400">
-          <p><span class="font-medium">{{ t('home.footer.refundPolicyTitle') }}:</span> {{ t('home.footer.refundPolicy') }}</p>
-          <p><span class="font-medium">{{ t('home.footer.privacyStatementTitle') }}:</span> {{ t('home.footer.privacyStatement') }}</p>
-        </div>
         <p class="text-sm text-gray-500 dark:text-dark-400">
           &copy; {{ currentYear }} {{ siteName }}. {{ t('home.footer.allRightsReserved') }}
         </p>
-        <div class="flex flex-wrap items-center justify-center gap-4">
-          <router-link
-            v-for="doc in legalDocuments"
-            :key="doc.id"
-            :to="{ name: 'LegalDocument', params: { documentId: doc.id } }"
-            class="text-sm text-gray-500 underline underline-offset-4 hover:text-gray-700 dark:text-dark-400 dark:hover:text-white"
-          >
-            {{ doc.title }}
-          </router-link>
+        <div class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 sm:justify-start">
           <a
             v-if="docUrl"
             :href="docUrl"
@@ -454,13 +421,11 @@
           >
             {{ t('home.docs') }}
           </a>
-          <a
-            href="https://t.me/Tasksetly"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="text-sm text-gray-500 transition-colors hover:text-gray-700 dark:text-dark-400 dark:hover:text-white"
-          >
-            {{ t('nav.telegramGroup') }}
+          <router-link to="/legal/admin-compliance" class="text-sm text-gray-500 transition-colors hover:text-gray-700 dark:text-dark-400 dark:hover:text-white">
+            {{ t('home.footer.legal') }}
+          </router-link>
+          <a v-if="contactInfo" :href="contactHref" class="text-sm text-gray-500 transition-colors hover:text-gray-700 dark:text-dark-400 dark:hover:text-white">
+            {{ t('home.footer.contact') }}
           </a>
         </div>
       </div>
@@ -474,13 +439,8 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore, useAppStore } from '@/stores'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import Icon from '@/components/icons/Icon.vue'
-import {
-  getHomeDocsUrl,
-  getHomePrimaryDestination,
-  resolveHomeSubtitle,
-} from '@/utils/landing'
+import { resolveHomeSubtitle, getHomeDocsUrl } from '@/utils/landing'
 import { sanitizeUrl } from '@/utils/url'
-import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 
 const { t, locale } = useI18n()
 
@@ -490,28 +450,27 @@ const appStore = useAppStore()
 // Site settings - directly from appStore (already initialized from injected config)
 const siteName = computed(() => appStore.cachedPublicSettings?.site_name || appStore.siteName || 'Sub2API')
 const siteLogo = computed(() => sanitizeUrl(appStore.cachedPublicSettings?.site_logo || appStore.siteLogo || '', { allowRelative: true, allowDataUrl: true }))
-const siteSubtitle = computed(() =>
-  resolveHomeSubtitle(
-    appStore.cachedPublicSettings?.site_subtitle || 'API access for AI coding tools',
-    String(locale.value),
-    t('home.heroSubtitle'),
-  ),
-)
-const docUrl = computed(() =>
-  sanitizeUrl(
-    getHomeDocsUrl(appStore.cachedPublicSettings?.doc_url || appStore.docUrl || ''),
-    { allowRelative: true },
-  ),
-)
-const legalDocuments = computed(() =>
-  (appStore.cachedPublicSettings?.login_agreement_documents ?? []).filter(
-    (doc) => doc.id.trim() && doc.title.trim() && doc.content_md.trim() && doc.id !== 'admin-compliance',
-  ),
-)
+const siteSubtitle = computed(() => resolveHomeSubtitle(
+  appStore.cachedPublicSettings?.site_subtitle || 'API access for AI coding tools',
+  String(locale.value),
+  t('home.heroSubtitle'),
+))
+const docUrl = computed(() => sanitizeUrl(
+  getHomeDocsUrl(appStore.cachedPublicSettings?.doc_url || appStore.docUrl || ''),
+  { allowRelative: true },
+))
+const contactInfo = computed(() => appStore.contactInfo.trim())
+const registrationEnabled = computed(() => appStore.cachedPublicSettings?.registration_enabled !== false)
+const contactHref = computed(() => {
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactInfo.value)) return `mailto:${contactInfo.value}`
+  return sanitizeUrl(contactInfo.value)
+})
+const howItWorksSteps = computed(() => [
+  { title: t('home.howItWorks.steps.account.title'), description: t('home.howItWorks.steps.account.description') },
+  { title: t('home.howItWorks.steps.key.title'), description: t('home.howItWorks.steps.key.description') },
+  { title: t('home.howItWorks.steps.integrate.title'), description: t('home.howItWorks.steps.integrate.description') },
+])
 const homeContent = computed(() => appStore.cachedPublicSettings?.home_content || '')
-const hasHomeContent = computed(() => homeContent.value.trim().length > 0)
-const compactHomeEnabled = computed(() => appStore.cachedPublicSettings?.compact_home_enabled === true)
-const modelPlazaEnabled = computed(() => isFeatureFlagEnabled(FeatureFlags.modelPlaza))
 
 // Check if homeContent is a URL (for iframe display)
 const isHomeContentUrl = computed(() => {
@@ -524,17 +483,8 @@ const isDark = ref(document.documentElement.classList.contains('dark'))
 
 // Auth state
 const isAuthenticated = computed(() => authStore.isAuthenticated)
-const modelPlazaRequiresAuth = computed(
-  () => appStore.cachedPublicSettings?.model_plaza_require_auth === true,
-)
-const showModelPlazaEntry = computed(
-  () => modelPlazaEnabled.value && (isAuthenticated.value || !modelPlazaRequiresAuth.value),
-)
 const isAdmin = computed(() => authStore.isAdmin)
 const dashboardPath = computed(() => isAdmin.value ? '/admin/dashboard' : '/dashboard')
-const primaryDestination = computed(() =>
-  getHomePrimaryDestination(isAuthenticated.value, dashboardPath.value),
-)
 const userInitial = computed(() => {
   const user = authStore.user
   if (!user || !user.email) return ''

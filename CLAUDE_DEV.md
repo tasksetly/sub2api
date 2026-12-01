@@ -237,6 +237,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | 日期 | 功能 | 说明 | 主要文件 | Commit |
 |------|------|------|----------|--------|
+| 2026-12-02 | 首页文案与 SEO 国际化 | 更新首页英文标题及中英文落地页内容，增加首页浏览器标题翻译，并适配 API 快速开始文案；仅静态检查，未构建/运行测试 | `frontend/src/views/HomeView.vue`<br>`frontend/src/i18n/index.ts`<br>`frontend/src/i18n/locales/en/landing.ts`<br>`frontend/src/i18n/locales/zh/landing.ts`<br>`frontend/src/router/title.ts` | 待填 |
 | 2026-12-01 | 智能路由评分调整 | 成本分改按最低倍率比例并统一 OpenAI OAuth 调度倍率口径；单账号模型的延迟分给中间值；加权分配新增集中度参数，最优优先只看评分；答案按完整词匹配；满载账号跳过探测；仅静态检查，未编译/构建/运行测试 | `backend/internal/service/smart_routing.go`<br>`backend/internal/service/smart_routing_service.go`<br>`frontend/src/views/admin/SmartRoutingView.vue` | fb16bc650 |
 | 2026-12-01 | 智能路由前端 | 账号列表新增智能评分列（颜色分级、异常标记），点击查看各项得分、探测记录并可立即探测；新增 `/admin/smart-routing` 设置页配置开关、启用分组、分配方式、各平台探测模型、探测参数与权重；仅静态检查，未构建/运行测试 | `frontend/src/views/admin/SmartRoutingView.vue`<br>`frontend/src/components/account/AccountSmartScoreCell.vue`<br>`frontend/src/components/account/AccountSmartScoreDialog.vue`<br>`frontend/src/api/admin/smartRouting.ts`<br>`frontend/src/views/admin/AccountsView.vue` | 06c17e55e |
 | 2026-12-01 | 智能路由审查修复 | 异常账号改在候选过滤后排除并可兜底；探测 503/529 视为临时错误；旧选号路径与 previous_response_id 续接也排除异常账号；手动/定时探测按账号互斥；修正过期探测分、模型冷却时长与 OpenAI 结果上报；仅静态检查，未编译/运行测试 | `backend/internal/service/gateway_scheduling.go`<br>`backend/internal/service/smart_routing_service.go`<br>`backend/internal/service/openai_account_scheduler.go`<br>`backend/internal/service/openai_ws_forwarder_support.go` | 9dc837461 |
