@@ -31,10 +31,24 @@ func TestSmartRoutingOrderWeightedKeepsTiersAndAllCandidates(t *testing.T) {
 	}
 }
 
-func TestSmartRoutingWeightUsesIdleness(t *testing.T) {
-	require.InDelta(t, 0.9, smartRoutingWeight(0.9, 0), 1e-9)
-	require.InDelta(t, 0.45, smartRoutingWeight(0.9, 50), 1e-9)
-	require.InDelta(t, 0.01, smartRoutingWeight(0.9, 100), 1e-9)
+func TestSmartRoutingWeightUsesIdlenessAndExponent(t *testing.T) {
+	require.InDelta(t, 0.9, smartRoutingWeight(0.9, 0, 1), 1e-9)
+	require.InDelta(t, 0.45, smartRoutingWeight(0.9, 50, 1), 1e-9)
+	require.InDelta(t, 0.81, smartRoutingWeight(0.9, 0, 2), 1e-9)
+	require.InDelta(t, 0.01, smartRoutingWeight(0.9, 100, 2), 1e-9)
+}
+
+func TestSmartRoutingSelectionWeightBestModeIgnoresLoad(t *testing.T) {
+	snap := &smartRoutingSnapshot{
+		cfg:    SmartRoutingConfig{SelectionMode: SmartRoutingModeBest, ScoreExponent: 2},
+		scores: map[int64]float64{1: 0.9, 2: 0.6},
+	}
+	require.Greater(t, snap.selectionWeight(1, 90), snap.selectionWeight(2, 0))
+	require.Greater(t, snap.selectionWeight(1, 0), snap.selectionWeight(1, 50))
+
+	snap.cfg.SelectionMode = SmartRoutingModeWeighted
+	require.Less(t, snap.selectionWeight(1, 90), snap.selectionWeight(2, 0))
+	require.InDelta(t, 0.25, snap.selectionWeight(99, 0), 1e-9, "unscored accounts default to 0.5")
 }
 
 func TestSmartRoutingConfigNormalize(t *testing.T) {
@@ -44,7 +58,10 @@ func TestSmartRoutingConfigNormalize(t *testing.T) {
 		PlatformModels: map[string][]string{"anthropic": {" opus ", "", "opus", "sonnet"}, "gemini": {" "}},
 		ProbeWeight:    2,
 		CostWeight:     -1,
+		ScoreExponent:  9,
 	}.Normalize()
+	require.Equal(t, 5.0, cfg.ScoreExponent)
+	require.Equal(t, 2.0, SmartRoutingConfig{}.Normalize().ScoreExponent)
 	require.Equal(t, []int64{3, 5}, cfg.GroupIDs)
 	require.Equal(t, SmartRoutingModeWeighted, cfg.SelectionMode)
 	require.Equal(t, []string{"opus", "sonnet"}, cfg.PlatformModels["anthropic"])
@@ -92,8 +109,17 @@ func TestSmartProbeModelUnavailable(t *testing.T) {
 
 func TestSmartProbeAnswerOK(t *testing.T) {
 	require.True(t, smartProbeAnswerOK("The answer is 2.", "2"))
+	require.True(t, smartProbeAnswerOK("2", "2"))
+	require.True(t, smartProbeAnswerOK("答案是 2", "2"))
+	require.True(t, smartProbeAnswerOK("答案是2。", "2"))
+	require.False(t, smartProbeAnswerOK("x2", "2"))
+	require.True(t, smartProbeAnswerOK("`2`", "2"))
+	require.True(t, smartProbeAnswerOK("12 or 2", "2"))
 	require.True(t, smartProbeAnswerOK("anything", ""))
 	require.False(t, smartProbeAnswerOK("3", "2"))
+	require.False(t, smartProbeAnswerOK("12", "2"))
+	require.False(t, smartProbeAnswerOK("3.2", "2"))
+	require.False(t, smartProbeAnswerOK("2.5", "2"))
 }
 
 func TestSmartProbeTransientCode(t *testing.T) {

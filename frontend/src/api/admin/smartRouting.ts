@@ -18,6 +18,7 @@ export interface SmartRoutingConfig {
   unsupported_model_ttl_hours: number
   probe_weight: number
   cost_weight: number
+  score_exponent: number
   live_window_minutes: number
   live_min_samples: number
 }

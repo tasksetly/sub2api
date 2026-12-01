@@ -740,11 +740,14 @@ func ProvideSmartRoutingService(
 	settingRepo SettingRepository,
 	accountRepo AccountRepository,
 	accountTest *AccountTestService,
+	concurrency *ConcurrencyService,
+	openAIGateway *OpenAIGatewayService,
 	cfg *config.Config,
 	lockCache LeaderLockCache,
 	db *sql.DB,
 ) *SmartRoutingService {
 	svc := NewSmartRoutingService(repo, settingRepo, accountRepo, accountTest, cfg, lockCache, db)
+	svc.SetRuntimeDeps(concurrency, openAIGateway)
 	svc.Start()
 	return svc
 }

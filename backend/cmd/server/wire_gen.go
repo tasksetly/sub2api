@@ -286,7 +286,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	intelligenceTestService := service.ProvideIntelligenceTestService(intelligenceTestRepository, apiKeyRepository, accountRepository, accountTestService, gatewayService, db)
 	intelligenceTestHandler := admin.NewIntelligenceTestHandler(intelligenceTestService)
 	smartRoutingRepository := repository.NewSmartRoutingRepository(db)
-	smartRoutingService := service.ProvideSmartRoutingService(smartRoutingRepository, settingRepository, accountRepository, accountTestService, configConfig, leaderLockCache, db)
+	smartRoutingService := service.ProvideSmartRoutingService(smartRoutingRepository, settingRepository, accountRepository, accountTestService, concurrencyService, openAIGatewayService, configConfig, leaderLockCache, db)
 	smartRoutingHandler := admin.NewSmartRoutingHandler(smartRoutingService)
 	channelHandler := admin.NewChannelHandler(channelService, billingService, pricingService)
 	channelMonitorHandler := admin.NewChannelMonitorHandler(channelMonitorService)

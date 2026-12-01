@@ -118,6 +118,11 @@
               <input v-model.number="form.cost_weight" type="range" min="0" max="1" step="0.05" class="w-full" />
               <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.smartRouting.config.costWeightHint') }}</p>
             </div>
+            <div v-if="form.selection_mode === 'weighted'">
+              <label class="input-label">{{ t('admin.smartRouting.config.scoreExponent') }}</label>
+              <input v-model.number="form.score_exponent" type="number" min="1" max="5" step="0.5" class="input" />
+              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.smartRouting.config.scoreExponentHint') }}</p>
+            </div>
             <div v-for="field in scoreNumberFields" :key="field.key">
               <label class="input-label">{{ field.label }}</label>
               <input v-model.number="form[field.key]" type="number" min="1" class="input" />
@@ -175,6 +180,7 @@ const form = reactive<SmartRoutingConfig>({
   unsupported_model_ttl_hours: 24,
   probe_weight: 0.7,
   cost_weight: 0.3,
+  score_exponent: 2,
   live_window_minutes: 30,
   live_min_samples: 20
 })

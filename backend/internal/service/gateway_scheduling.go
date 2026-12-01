@@ -761,7 +761,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 			order := smartRoutingOrder(len(available),
 				func(i int) int { return available[i].account.Priority },
 				func(i int) float64 {
-					return smartRoutingWeight(smartRouting.score(available[i].account.ID), available[i].loadInfo.LoadRate)
+					return smartRouting.selectionWeight(available[i].account.ID, available[i].loadInfo.LoadRate)
 				},
 				smartRouting.cfg.SelectionMode)
 			for _, i := range order {

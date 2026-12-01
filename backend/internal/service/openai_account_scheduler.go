@@ -1159,7 +1159,7 @@ func buildSmartRoutingOpenAISelectionOrder(
 	order := smartRoutingOrder(len(pool),
 		func(i int) int { return pool[i].priority },
 		func(i int) float64 {
-			return smartRoutingWeight(smart.score(pool[i].account.ID), pool[i].loadInfo.LoadRate)
+			return smart.selectionWeight(pool[i].account.ID, pool[i].loadInfo.LoadRate)
 		},
 		smart.cfg.SelectionMode)
 	out := make([]openAIAccountCandidateScore, 0, len(pool))

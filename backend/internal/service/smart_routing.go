@@ -42,6 +42,8 @@ type SmartRoutingConfig struct {
 	// 评分
 	ProbeWeight       float64 `json:"probe_weight"`
 	CostWeight        float64 `json:"cost_weight"`
+	// ScoreExponent 是加权分配的集中度：权重 = 评分^N × 空闲度，N 越大流量越集中到高分账号。
+	ScoreExponent float64 `json:"score_exponent"`
 	LiveWindowMinutes int     `json:"live_window_minutes"`
 	LiveMinSamples    int     `json:"live_min_samples"`
 }
@@ -61,6 +63,7 @@ func DefaultSmartRoutingConfig() SmartRoutingConfig {
 		UnsupportedModelTTLH: 24,
 		ProbeWeight:          0.7,
 		CostWeight:           0.3,
+		ScoreExponent:        2,
 		LiveWindowMinutes:    30,
 		LiveMinSamples:       20,
 	}
@@ -143,6 +146,10 @@ func (c SmartRoutingConfig) Normalize() SmartRoutingConfig {
 	c.UnsupportedModelTTLH = smartClampInt(c.UnsupportedModelTTLH, 1, 30*24, def.UnsupportedModelTTLH)
 	c.ProbeWeight = smartClampWeight(c.ProbeWeight, def.ProbeWeight)
 	c.CostWeight = smartClampWeight(c.CostWeight, def.CostWeight)
+	if math.IsNaN(c.ScoreExponent) || math.IsInf(c.ScoreExponent, 0) || c.ScoreExponent <= 0 {
+		c.ScoreExponent = def.ScoreExponent
+	}
+	c.ScoreExponent = math.Min(math.Max(c.ScoreExponent, 1), 5)
 	c.LiveWindowMinutes = smartClampInt(c.LiveWindowMinutes, 5, 24*60, def.LiveWindowMinutes)
 	c.LiveMinSamples = smartClampInt(c.LiveMinSamples, 1, 10000, def.LiveMinSamples)
 	return c
@@ -336,14 +343,28 @@ func smartRoutingFilterAccounts[T any](snap *smartRoutingSnapshot, items []T, id
 	return kept
 }
 
-// smartRoutingWeight 是选号权重：评分 × 空闲度，保底一个很小的正数避免完全饿死。
-func smartRoutingWeight(score float64, loadRate int) float64 {
+// smartRoutingWeight 是加权分配的权重：评分^exponent × 空闲度，保底一个很小的正数避免完全饿死。
+func smartRoutingWeight(score float64, loadRate int, exponent float64) float64 {
+	if exponent < 1 {
+		exponent = 1
+	}
 	idle := 1 - clamp01(float64(loadRate)/100.0)
-	w := clamp01(score) * idle
+	w := math.Pow(clamp01(score), exponent) * idle
 	if w < 0.01 {
 		w = 0.01
 	}
 	return w
+}
+
+// selectionWeight 返回账号的排序权重：
+// best 模式只看评分（同分时空闲的略优先），有空槽就先用高分账号；
+// weighted 模式为评分^N × 空闲度。
+func (s *smartRoutingSnapshot) selectionWeight(accountID int64, loadRate int) float64 {
+	score := s.score(accountID)
+	if s.cfg.SelectionMode == SmartRoutingModeBest {
+		return score + 0.001*(1-clamp01(float64(loadRate)/100.0))
+	}
+	return smartRoutingWeight(score, loadRate, s.cfg.ScoreExponent)
 }
 
 // smartRoutingOrder 返回候选下标的尝试顺序：先按优先级（数值小优先）分层，

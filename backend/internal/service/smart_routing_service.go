@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/robfig/cron/v3"
@@ -41,6 +43,9 @@ type SmartRoutingService struct {
 	settingRepo SettingRepository
 	accountRepo AccountRepository
 	accountTest *AccountTestService
+	// 可选依赖：并发服务用于跳过满载账号的探测；OpenAI 网关用于读取 OAuth 调度倍率。
+	concurrency   *ConcurrencyService
+	openAIGateway *OpenAIGatewayService
 
 	cfg        *config.Config
 	lockCache  LeaderLockCache
@@ -78,6 +83,15 @@ func NewSmartRoutingService(
 		stopCh:      make(chan struct{}),
 		probing:     map[int64]struct{}{},
 	}
+}
+
+// SetRuntimeDeps 注入可选的运行时依赖（装配时调用）。
+func (s *SmartRoutingService) SetRuntimeDeps(concurrency *ConcurrencyService, openAIGateway *OpenAIGatewayService) {
+	if s == nil {
+		return
+	}
+	s.concurrency = concurrency
+	s.openAIGateway = openAIGateway
 }
 
 // Start 启动：每个实例每 30 秒刷新快照；每分钟一次的探测/评分由分布式锁保证单实例执行。
@@ -329,6 +343,7 @@ func (s *SmartRoutingService) probeDue(ctx context.Context, cfg SmartRoutingConf
 		logger.LegacyPrintf(smartRoutingLogScope, "[SmartRouting] load probe states: %v", err)
 		return
 	}
+	loads := s.loadRates(ctx, accounts)
 	now := time.Now()
 	sem := make(chan struct{}, cfg.ProbeConcurrency)
 	var wg sync.WaitGroup
@@ -339,6 +354,11 @@ func (s *SmartRoutingService) probeDue(ctx context.Context, cfg SmartRoutingConf
 		}
 		// 限流、过载、临时不可调度的账号先不探测，避免把限流误判成账号异常。
 		if !acc.IsSchedulable() {
+			continue
+		}
+		// 满载账号本轮不探测：探测不占并发槽位，满载时再发请求可能超出上游并发上限；
+		// 满载说明有真实流量，请求分会有数据。
+		if info, ok := loads[acc.ID]; ok && info != nil && info.LoadRate >= 100 {
 			continue
 		}
 		if ctx.Err() != nil {
@@ -358,6 +378,23 @@ func (s *SmartRoutingService) probeDue(ctx context.Context, cfg SmartRoutingConf
 		}(acc, state)
 	}
 	wg.Wait()
+}
+
+// loadRates 批量读取账号当前负载；并发服务不可用或出错时返回空表（不跳过任何账号）。
+func (s *SmartRoutingService) loadRates(ctx context.Context, accounts []*Account) map[int64]*AccountLoadInfo {
+	if s.concurrency == nil || len(accounts) == 0 {
+		return nil
+	}
+	req := make([]AccountWithConcurrency, 0, len(accounts))
+	for _, acc := range accounts {
+		req = append(req, AccountWithConcurrency{ID: acc.ID, MaxConcurrency: acc.EffectiveLoadFactor()})
+	}
+	loads, err := s.concurrency.GetAccountsLoadBatch(ctx, req)
+	if err != nil {
+		logger.LegacyPrintf(smartRoutingLogScope, "[SmartRouting] load account loads: %v", err)
+		return nil
+	}
+	return loads
 }
 
 // probeAccount 按模型列表顺序探测：模型不存在才试下一个；其他错误直接算本次失败。
@@ -516,12 +553,48 @@ func smartProbeTransientCode(code int) bool {
 	return false
 }
 
+// smartProbeAnswerOK 要求期望答案作为完整的词出现在回复中：「答案是 2」算对，「12」「3.2」算错。
 func smartProbeAnswerOK(response, expected string) bool {
 	expected = strings.ToLower(normalizeScheduledTestAnswer(expected))
 	if expected == "" {
 		return true
 	}
-	return strings.Contains(strings.ToLower(normalizeScheduledTestAnswer(response)), expected)
+	response = strings.ToLower(normalizeScheduledTestAnswer(response))
+	for from := 0; from <= len(response); {
+		idx := strings.Index(response[from:], expected)
+		if idx < 0 {
+			return false
+		}
+		start := from + idx
+		end := start + len(expected)
+		if !smartAnswerWordRuneAt(response, start-1, true) && !smartAnswerWordRuneAt(response, end, false) {
+			return true
+		}
+		from = start + 1
+	}
+	return false
+}
+
+// smartAnswerWordRuneAt 判断边界处是否为字母、数字或小数点（这些字符会让匹配成为更长词的一部分）。
+func smartAnswerWordRuneAt(s string, pos int, before bool) bool {
+	if pos < 0 || pos >= len(s) {
+		return false
+	}
+	var r rune
+	if before {
+		r, _ = utf8.DecodeLastRuneInString(s[:pos+1])
+	} else {
+		r, _ = utf8.DecodeRuneInString(s[pos:])
+	}
+	if r == '.' {
+		// 句末句点不算：「答案是 2.」中 2 后面的点后面没有数字。
+		if before {
+			return pos > 0 && unicode.IsDigit(rune(s[pos-1]))
+		}
+		return pos+1 < len(s) && unicode.IsDigit(rune(s[pos+1]))
+	}
+	// 中文等非 ASCII 文字不算词字符，「答案是2」也能匹配。
+	return unicode.IsDigit(r) || (r < utf8.RuneSelf && unicode.IsLetter(r))
 }
 
 // smartProbeModelUnavailable 判断探测失败是否因为账号没有这个模型。
@@ -607,7 +680,12 @@ func summarizeSmartProbes(results []*SmartProbeResult) smartProbeMetrics {
 	return m
 }
 
-func smartCostRate(account *Account, now time.Time) (float64, bool) {
+// smartCostRate 取账号的上游成本倍率：OpenAI 系账号与高级调度口径一致（含 OAuth 调度倍率），
+// 其他账号优先用上游实时计费倍率，否则用账号计费倍率。
+func smartCostRate(account *Account, now time.Time, oauthRate *float64) (float64, bool) {
+	if account.IsOpenAIApiKey() || account.IsOpenAIOAuthLike() {
+		return openAISchedulingRate(account, now, oauthRate)
+	}
 	if rate, ok := openAIFreshUpstreamBillingRate(account, now); ok {
 		return rate, true
 	}
@@ -649,10 +727,12 @@ func (s *SmartRoutingService) scoreAccounts(ctx context.Context, cfg SmartRoutin
 	// 探测延迟只在探测同一模型的账号之间比较。
 	metrics := make(map[int64]smartProbeMetrics, len(accounts))
 	minProbeLatency := map[string]float64{}
+	probeModelCount := map[string]int{}
 	for _, id := range ids {
 		m := summarizeSmartProbes(probes[id])
 		metrics[id] = m
 		if m.latencyMs > 0 {
+			probeModelCount[m.model]++
 			if cur, ok := minProbeLatency[m.model]; !ok || m.latencyMs < cur {
 				minProbeLatency[m.model] = m.latencyMs
 			}
@@ -661,10 +741,12 @@ func (s *SmartRoutingService) scoreAccounts(ctx context.Context, cfg SmartRoutin
 
 	// 首字延迟按模型在账号之间比较。
 	minTTFT := map[string]float64{}
+	ttftModelCount := map[string]int{}
 	liveByAccount := map[int64][]SmartLiveStat{}
 	for _, row := range liveRows {
 		liveByAccount[row.AccountID] = append(liveByAccount[row.AccountID], row)
 		if row.TTFTMs > 0 {
+			ttftModelCount[row.Model]++
 			if cur, ok := minTTFT[row.Model]; !ok || row.TTFTMs < cur {
 				minTTFT[row.Model] = row.TTFTMs
 			}
@@ -676,20 +758,20 @@ func (s *SmartRoutingService) scoreAccounts(ctx context.Context, cfg SmartRoutin
 		rate float64
 		ok   bool
 	}
+	var oauthRate *float64
+	if s.openAIGateway != nil {
+		oauthRate = s.openAIGateway.openAIOAuthSchedulingRateMultiplier(ctx)
+	}
 	costs := make(map[int64]costSample, len(accounts))
-	logMin, logMax := map[string]float64{}, map[string]float64{}
+	minRate := map[string]float64{}
 	for _, acc := range accounts {
-		rate, ok := smartCostRate(acc, now)
+		rate, ok := smartCostRate(acc, now, oauthRate)
 		costs[acc.ID] = costSample{rate: rate, ok: ok}
 		if !ok || rate <= 0 {
 			continue
 		}
-		l := math.Log(rate)
-		if cur, exists := logMin[acc.Platform]; !exists || l < cur {
-			logMin[acc.Platform] = l
-		}
-		if cur, exists := logMax[acc.Platform]; !exists || l > cur {
-			logMax[acc.Platform] = l
+		if cur, exists := minRate[acc.Platform]; !exists || rate < cur {
+			minRate[acc.Platform] = rate
 		}
 	}
 
@@ -705,7 +787,11 @@ func (s *SmartRoutingService) scoreAccounts(ctx context.Context, cfg SmartRoutin
 		if m.samples > 0 {
 			latScore := 0.0
 			if m.latencyMs > 0 {
-				latScore = clamp01(minProbeLatency[m.model] / m.latencyMs)
+				// 只有自己测这个模型时无从比较，给中间分，避免「唯一回退到旧模型」的账号拿满分。
+				latScore = 0.5
+				if probeModelCount[m.model] > 1 {
+					latScore = clamp01(minProbeLatency[m.model] / m.latencyMs)
+				}
 				row.ProbeLatencyMs = func(v int64) *int64 { return &v }(int64(math.Round(m.latencyMs)))
 			}
 			probeScore = smartFloatPtr(0.6*m.successRate + 0.4*latScore)
@@ -727,7 +813,11 @@ func (s *SmartRoutingService) scoreAccounts(ctx context.Context, cfg SmartRoutin
 			successCount += stat.Requests
 			if stat.TTFTMs > 0 && minTTFT[stat.Model] > 0 {
 				ttftWeighted += stat.TTFTMs * float64(stat.Requests)
-				ttftScoreWeighted += clamp01(minTTFT[stat.Model]/stat.TTFTMs) * float64(stat.Requests)
+				ttftScore := 0.5
+				if ttftModelCount[stat.Model] > 1 {
+					ttftScore = clamp01(minTTFT[stat.Model] / stat.TTFTMs)
+				}
+				ttftScoreWeighted += ttftScore * float64(stat.Requests)
 				ttftRequests += stat.Requests
 			}
 		}
@@ -769,12 +859,10 @@ func (s *SmartRoutingService) scoreAccounts(ctx context.Context, cfg SmartRoutin
 		final := quality
 		if c := costs[acc.ID]; c.ok {
 			row.CostRate = smartFloatPtr(c.rate)
+			// 按比例：成本分 = 同平台最低倍率 ÷ 本账号倍率。贵 5% 得 0.95，贵一倍得 0.5；倍率 0 为满分。
 			costScore := 1.0
-			if c.rate > 0 {
-				lo, hi := logMin[acc.Platform], logMax[acc.Platform]
-				if hi > lo {
-					costScore = clamp01(1 - (math.Log(c.rate)-lo)/(hi-lo))
-				}
+			if lo := minRate[acc.Platform]; c.rate > 0 && lo > 0 {
+				costScore = clamp01(lo / c.rate)
 			}
 			row.CostScore = smartFloatPtr(costScore)
 			final = (1-cfg.CostWeight)*quality + cfg.CostWeight*costScore
