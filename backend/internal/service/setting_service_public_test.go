@@ -103,15 +103,20 @@ func TestSettingService_GetPublicSettings_ExposesCompactHomeEnabled(t *testing.T
 	require.False(t, missingSettings.CompactHomeEnabled)
 }
 
-func TestSettingService_GetPublicSettings_ExposesSiteContentLogo(t *testing.T) {
+func TestSettingService_GetPublicSettings_OmitsLegacyBrandImages(t *testing.T) {
 	svc := NewSettingService(&settingPublicRepoStub{values: map[string]string{
-		SettingKeySiteContentLogo: "https://example.com/content-logo.png",
+		SettingKeySiteLogo:        "https://example.com/logo.png",
+		SettingKeySiteContentLogo: "data:image/jpeg;base64,legacy",
+		SettingKeySiteFavicon:     "data:image/jpeg;base64,legacy",
 	}}, &config.Config{})
 
-	settings, err := svc.GetPublicSettings(context.Background())
+	payload, err := svc.GetPublicSettingsForInjection(context.Background())
 
 	require.NoError(t, err)
-	require.Equal(t, "https://example.com/content-logo.png", settings.SiteContentLogo)
+	raw, err := json.Marshal(payload)
+	require.NoError(t, err)
+	require.Contains(t, string(raw), `"site_logo":"https://example.com/logo.png"`)
+	require.NotContains(t, string(raw), "base64,legacy")
 }
 
 func TestSettingService_ChannelMonitorHideThroughputDefaultsToPrivate(t *testing.T) {

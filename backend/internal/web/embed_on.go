@@ -250,17 +250,13 @@ func (s *FrontendServer) injectSettings(settingsJSON []byte) []byte {
 // injectSiteFavicon replaces the static favicon with a configured, browser-safe image URL.
 func injectSiteFavicon(html, settingsJSON []byte) []byte {
 	var cfg struct {
-		SiteLogo    string `json:"site_logo"`
-		SiteFavicon string `json:"site_favicon"`
+		SiteLogo string `json:"site_logo"`
 	}
 	if err := json.Unmarshal(settingsJSON, &cfg); err != nil {
 		return html
 	}
 
-	faviconURL := safeImageURL(cfg.SiteFavicon)
-	if faviconURL == "" {
-		faviconURL = safeImageURL(cfg.SiteLogo)
-	}
+	faviconURL := safeImageURL(cfg.SiteLogo)
 	if faviconURL == "" {
 		return html
 	}

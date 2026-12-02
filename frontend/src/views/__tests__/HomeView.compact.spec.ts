@@ -8,7 +8,6 @@ const { appStore, authStore } = vi.hoisted(() => ({
     cachedPublicSettings: {} as Record<string, unknown>,
     siteName: 'Fallback site',
     siteLogo: '',
-    siteContentLogo: '',
     docUrl: '',
     publicSettingsLoaded: true,
     fetchPublicSettings: vi.fn(),
