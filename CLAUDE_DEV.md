@@ -237,6 +237,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | 日期 | 功能 | 说明 | 主要文件 | Commit |
 |------|------|------|----------|--------|
+| 2026-12-02 | 优惠码每 IP 限用一次 | 优惠码新增 `ip_once` 开关，开启后同一注册 IP 只能使用一次（注册前校验 + 应用时行锁内复查，取不到 IP 按已使用处理）；使用记录保存并展示注册 IP；新增迁移 269，新列不在 ent schema 中，由仓储原生 SQL 读写；仅静态检查，未编译/构建/运行测试 | `backend/internal/service/promo_service.go`<br>`backend/internal/repository/promo_code_repo.go`<br>`backend/migrations/269_promo_code_ip_once.sql`<br>`frontend/src/views/admin/PromoCodesView.vue` | 7e867f6fb |
 | 2026-12-02 | 首页文案与 SEO 国际化 | 更新首页英文标题及中英文落地页内容，增加首页浏览器标题翻译，并适配 API 快速开始文案；仅静态检查，未构建/运行测试 | `frontend/src/views/HomeView.vue`<br>`frontend/src/i18n/index.ts`<br>`frontend/src/i18n/locales/en/landing.ts`<br>`frontend/src/i18n/locales/zh/landing.ts`<br>`frontend/src/router/title.ts` | 待填 |
 | 2026-12-01 | 智能路由评分调整 | 成本分改按最低倍率比例并统一 OpenAI OAuth 调度倍率口径；单账号模型的延迟分给中间值；加权分配新增集中度参数，最优优先只看评分；答案按完整词匹配；满载账号跳过探测；仅静态检查，未编译/构建/运行测试 | `backend/internal/service/smart_routing.go`<br>`backend/internal/service/smart_routing_service.go`<br>`frontend/src/views/admin/SmartRoutingView.vue` | fb16bc650 |
 | 2026-12-01 | 智能路由前端 | 账号列表新增智能评分列（颜色分级、异常标记），点击查看各项得分、探测记录并可立即探测；新增 `/admin/smart-routing` 设置页配置开关、启用分组、分配方式、各平台探测模型、探测参数与权重；仅静态检查，未构建/运行测试 | `frontend/src/views/admin/SmartRoutingView.vue`<br>`frontend/src/components/account/AccountSmartScoreCell.vue`<br>`frontend/src/components/account/AccountSmartScoreDialog.vue`<br>`frontend/src/api/admin/smartRouting.ts`<br>`frontend/src/views/admin/AccountsView.vue` | 06c17e55e |
