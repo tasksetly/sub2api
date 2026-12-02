@@ -1646,9 +1646,24 @@ export async function resetWebSearchUsage(payload: {
   );
 }
 
+/**
+ * 上传站点图片（Logo 等）到对象存储，返回公开 URL
+ */
+export async function uploadSiteImage(file: File): Promise<string> {
+  const form = new FormData();
+  form.append("file", file);
+  const { data } = await apiClient.post<{ url: string }>(
+    "/admin/settings/site-image",
+    form,
+    { headers: { "Content-Type": "multipart/form-data" }, timeout: 60000 },
+  );
+  return data.url;
+}
+
 export const settingsAPI = {
   getSettings,
   updateSettings,
+  uploadSiteImage,
   testSmtpConnection,
   sendTestEmail,
   getEmailTemplates,

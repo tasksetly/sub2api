@@ -42,15 +42,19 @@
     <!-- Controls -->
     <div class="flex-1 space-y-2">
       <div class="flex items-center gap-2">
-        <label class="btn btn-secondary btn-sm cursor-pointer">
+        <label
+          class="btn btn-secondary btn-sm cursor-pointer"
+          :class="{ 'pointer-events-none opacity-60': uploading }"
+        >
           <input
             type="file"
             :accept="acceptTypes"
             class="hidden"
+            :disabled="uploading"
             @change="handleUpload"
           />
           <Icon name="upload" size="sm" class="mr-1.5" :stroke-width="2" />
-          {{ resolvedUploadLabel }}
+          {{ uploading ? t('common.uploading') : resolvedUploadLabel }}
         </label>
         <button
           v-if="modelValue"
@@ -62,6 +66,14 @@
           {{ resolvedRemoveLabel }}
         </button>
       </div>
+      <input
+        v-if="allowUrl && mode === 'image'"
+        type="text"
+        class="input font-mono text-sm"
+        :value="urlInputValue"
+        :placeholder="urlPlaceholder || t('common.imageUrlPlaceholder')"
+        @change="handleUrlInput"
+      />
       <p v-if="hint" class="text-xs text-gray-500 dark:text-gray-400">{{ hint }}</p>
       <p v-if="error" class="text-xs text-red-500">{{ error }}</p>
     </div>
@@ -73,6 +85,7 @@ import { ref, computed, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import { sanitizeSvg } from '@/utils/sanitize'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 const { t } = useI18n()
 
@@ -85,6 +98,11 @@ const props = withDefaults(defineProps<{
   hint?: string
   maxSize?: number // bytes
   previewShape?: 'square' | 'wide'
+  /** 显示 URL 输入框，可直接填写图片地址 */
+  allowUrl?: boolean
+  urlPlaceholder?: string
+  /** 提供时文件上传走该函数（如上传到对象存储）并回写返回的 URL，而不是转成 base64 */
+  uploader?: (file: File) => Promise<string>
 }>(), {
   mode: 'image',
   size: 'md',
@@ -93,6 +111,9 @@ const props = withDefaults(defineProps<{
   hint: '',
   maxSize: 300 * 1024,
   previewShape: 'square',
+  allowUrl: false,
+  urlPlaceholder: '',
+  uploader: undefined,
 })
 
 const emit = defineEmits<{
@@ -100,7 +121,28 @@ const emit = defineEmits<{
 }>()
 
 const error = ref('')
+const uploading = ref(false)
 let reader: FileReader | null = null
+
+// 旧数据可能是 base64，URL 框里不展示超长 data URI
+const urlInputValue = computed(() =>
+  props.modelValue && !props.modelValue.startsWith('data:') ? props.modelValue : ''
+)
+
+function handleUrlInput(event: Event) {
+  const value = (event.target as HTMLInputElement).value.trim()
+  error.value = ''
+  if (!value) {
+    if (urlInputValue.value) emit('update:modelValue', '')
+    return
+  }
+  const isRelative = value.startsWith('/') && !value.startsWith('//')
+  if (!isRelative && !/^https?:\/\/[^\s/]+/i.test(value)) {
+    error.value = t('common.imageUrlInvalid')
+    return
+  }
+  emit('update:modelValue', value)
+}
 
 onBeforeUnmount(() => reader?.abort())
 
@@ -138,6 +180,25 @@ function handleUpload(event: Event) {
       max: (props.maxSize / 1024).toFixed(0)
     })
     input.value = ''
+    return
+  }
+
+  if (props.uploader && props.mode === 'image') {
+    if (!file.type.startsWith('image/') && !file.name.toLowerCase().endsWith('.svg')) {
+      error.value = t('common.selectImageFile')
+      input.value = ''
+      return
+    }
+    input.value = ''
+    uploading.value = true
+    props.uploader(file)
+      .then((url) => emit('update:modelValue', url))
+      .catch((err) => {
+        error.value = extractApiErrorMessage(err, t('common.uploadFailed'))
+      })
+      .finally(() => {
+        uploading.value = false
+      })
     return
   }
 

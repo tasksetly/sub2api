@@ -628,6 +628,8 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpA
 	{
 		adminSettings.GET("", h.Admin.Setting.GetSettings)
 		adminSettings.PUT("", h.Admin.Setting.UpdateSettings)
+		// 站点图片（Logo 等）上传到对象存储，返回 URL 回写设置
+		adminSettings.POST("/site-image", h.Admin.Backup.UploadSiteImage)
 		adminSettings.GET("/usage-retention", h.Admin.Setting.GetUsageRetentionSettings)
 		adminSettings.PUT("/usage-retention", h.Admin.Setting.UpdateUsageRetentionSettings)
 		adminSettings.POST("/test-smtp", h.Admin.Setting.TestSMTPConnection)

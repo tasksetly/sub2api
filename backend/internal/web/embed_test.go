@@ -627,8 +627,8 @@ func TestFrontendServer_Middleware(t *testing.T) {
 		spaPaths := []string{
 			"/",
 			"/dashboard",
-			"/users/123",
-			"/settings/profile",
+			"/tickets/123",
+			"/settings/mcp",
 		}
 
 		for _, path := range spaPaths {

@@ -1,32 +1,26 @@
 # Tasksetly
 
-> AI API Gateway Platform for Subscription Quota Distribution
+> Tasksetly 是面向 AI 编程工具（Claude Code、Codex CLI 等）与兼容客户端的 API 接入服务：一个 API Key 调用 Claude、OpenAI GPT、Gemini 等模型，按量计费。
 
-## Overview
+## 服务概览
 
-Tasksetly is an AI API gateway that enables subscription-based quota distribution across multiple AI providers including Claude, OpenAI, Gemini, and others.
+- 网站：https://tasksetly.com
+- API 地址（Base URL）：https://ai.tasksetly.com （OpenAI 兼容路径为 https://ai.tasksetly.com/v1）
+- 接口格式：Anthropic Messages（/v1/messages）与 OpenAI Chat Completions（/v1/chat/completions）、Responses
+- 计费：充值余额按量扣费，充值 1 CNY 折算 1 USD 余额；各模型输入/输出/缓存价格见模型广场
+- 面向用户：中国开发者，邮箱注册即可使用
 
-## Core Features
+## 使用步骤
 
-- Unified API access to multiple AI providers
-- Subscription and recharge-based quota management
-- Multi-tenant support with role-based access control
-- Real-time usage tracking and analytics
-- OAuth integration (GitHub, Google, WeChat, DingTalk, OIDC)
-- Multi-language support (English, Chinese)
+1. 注册并验证邮箱：https://tasksetly.com/register
+2. 在控制台创建 API Key
+3. 在客户端中设置 Base URL 与 API Key，使用控制台显示的模型 ID 发起调用
+4. 在控制台查看用量、费用和配额
 
-## Technology Stack
+## 重要页面
 
-- Backend: Go 1.27+, PostgreSQL 15+, Redis 7+
-- Frontend: Vue 3.4+, TypeScript, TailwindCSS
-- Deployment: Docker, Kubernetes-ready
-
-## Documentation
-
-- GitHub: https://github.com/Wei-Shaw/sub2api
-- Setup Guide: /docs/quickstart.html
-- API Documentation: Available after deployment
-
-## License
-
-MIT License - See repository for details
+- [首页](https://tasksetly.com/home)：服务介绍
+- [模型广场](https://tasksetly.com/model-plaza)：当前可用模型与价格
+- [Codex CLI 接入](https://tasksetly.com/go/codex)：Codex CLI 配置说明与计费
+- [快速开始](https://tasksetly.com/docs/quickstart.html)：创建 API Key 与首次调用示例（curl）
+- [模型智商测试](https://tasksetly.com/pelican-test)：各分组模型回答质量的定期检测结果

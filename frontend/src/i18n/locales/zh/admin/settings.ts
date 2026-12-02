@@ -794,7 +794,7 @@ export default {
         siteLogo: '站点Logo',
         uploadImage: '上传图片',
         remove: '移除',
-        logoHint: 'PNG、JPG 或 SVG 格式，最大 300KB。建议：80x80px 正方形图片。',
+        logoHint: '上传到对象存储（需在「备份 → 图片存储」配置公开访问地址），或直接填写图片 URL。设置中只保存 URL，不再内联 base64，页面更快。支持 PNG、JPG、SVG，最大 2MB，建议 80x80px 正方形。',
         logoSizeError: '图片大小超过 300KB 限制（{size}KB）',
         logoTypeError: '请选择图片文件',
         logoReadError: '读取图片文件失败',

@@ -1,4 +1,25 @@
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /auth/
+Disallow: /oauth/
+Disallow: /setup
+Disallow: /dashboard
+Disallow: /keys
+Disallow: /usage
+Disallow: /profile
+Disallow: /orders
+Disallow: /payment/
+Disallow: /subscriptions
+Disallow: /tickets
+Disallow: /redeem
+Disallow: /affiliate
+Disallow: /playground
+Disallow: /batch-image
+Disallow: /settings/
+Disallow: /email-verify
+Disallow: /reset-password
+Disallow: /forgot-password
 
-Sitemap: https://ai.tasksetly.com/sitemap.xml
+Sitemap: https://tasksetly.com/sitemap.xml

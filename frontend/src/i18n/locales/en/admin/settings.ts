@@ -802,7 +802,7 @@ export default {
         siteLogo: 'Site Logo',
         uploadImage: 'Upload Image',
         remove: 'Remove',
-        logoHint: 'PNG, JPG, or SVG. Max 300KB. Recommended: 80x80px square image.',
+        logoHint: 'Uploads to object storage (configure a public base URL under Backup → Image Storage), or paste an image URL. Only the URL is saved, no inline base64. PNG, JPG or SVG, max 2MB, 80x80px square recommended.',
         logoSizeError: 'Image size exceeds 300KB limit ({size}KB)',
         logoTypeError: 'Please select an image file',
         logoReadError: 'Failed to read the image file',

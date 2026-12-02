@@ -73,5 +73,5 @@ func (c *HTMLCache) Set(html []byte, settingsJSON []byte) {
 // generateETag creates an ETag from base HTML hash + settings hash
 func (c *HTMLCache) generateETag(settingsJSON []byte) string {
 	settingsHash := sha256.Sum256(settingsJSON)
-	return `"` + c.baseHTMLHash + "-" + hex.EncodeToString(settingsHash[:8]) + `"`
+	return `"` + c.baseHTMLHash + "-" + hex.EncodeToString(settingsHash[:8]) + "-" + seoTemplateVersion + `"`
 }

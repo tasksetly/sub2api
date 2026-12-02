@@ -1,6 +1,9 @@
 package admin
 
 import (
+	"io"
+	"net/http"
+
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -255,4 +258,27 @@ func (h *BackupHandler) TestImageStorageConnection(c *gin.Context) {
 		return
 	}
 	response.Success(c, gin.H{"ok": true, "message": "connection successful"})
+}
+
+// UploadSiteImage 上传站点品牌图片（Logo 等）到对象存储，返回公开 URL，由前端回写到设置项。
+// POST /api/v1/admin/settings/site-image (multipart, field "file")
+func (h *BackupHandler) UploadSiteImage(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, service.SiteImageMaxBytes+(1<<20))
+	file, header, err := c.Request.FormFile("file")
+	if err != nil {
+		response.ErrorFrom(c, service.ErrSiteImageInvalid)
+		return
+	}
+	defer func() { _ = file.Close() }()
+	data, err := io.ReadAll(io.LimitReader(file, service.SiteImageMaxBytes+1))
+	if err != nil {
+		response.ErrorFrom(c, service.ErrSiteImageInvalid)
+		return
+	}
+	url, err := h.imageStorage.UploadSiteImage(c.Request.Context(), header.Filename, data)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, gin.H{"url": url})
 }

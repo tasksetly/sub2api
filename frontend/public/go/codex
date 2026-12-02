@@ -4,12 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Tasksetly 为 Codex CLI 提供按量计费的 API 接入。注册后即可创建 API Key 并开始调用。">
-    <link rel="canonical" href="https://ai.tasksetly.com/go/codex">
+    <link rel="canonical" href="https://tasksetly.com/go/codex">
     <meta property="og:type" content="website">
     <meta property="og:title" content="Codex CLI API 接入与价格 | Tasksetly">
     <meta property="og:description" content="余额按量计费，注册后即可创建 API Key 并开始调用。">
-    <meta property="og:url" content="https://ai.tasksetly.com/go/codex">
-    <meta property="og:image" content="https://ai.tasksetly.com/logo.svg">
+    <meta property="og:url" content="https://tasksetly.com/go/codex">
+    <meta property="og:image" content="https://tasksetly.com/logo.svg">
     <meta name="twitter:card" content="summary">
     <title>Codex CLI API 接入与价格 | Tasksetly</title>
     <style>
@@ -59,15 +59,15 @@
   </head>
   <body>
     <header class="container site-header">
-      <a class="brand" href="https://ai.tasksetly.com/home"><img src="/logo.svg" alt="">Tasksetly</a>
-      <a class="header-link" href="https://ai.tasksetly.com/login">登录</a>
+      <a class="brand" href="/home"><img src="/logo.svg" alt="">Tasksetly</a>
+      <a class="header-link" href="/login">登录</a>
     </header>
     <main class="container">
       <p class="eyebrow">CODEX CLI API</p>
       <h1>为 Codex CLI 准备的按量计费 API 接入</h1>
       <p class="lead">使用一个 API Key 完成 Codex CLI 接入。面向中国用户，余额按量计费；注册后即可创建 API Key 并开始调用。</p>
       <div class="actions">
-        <a class="button" href="https://ai.tasksetly.com/register">注册并开始使用</a>
+        <a class="button" href="/register">注册并开始使用</a>
         <a class="button secondary" href="#pricing">查看计费说明</a>
       </div>
       <div class="facts" aria-label="服务摘要">
@@ -114,7 +114,7 @@
     <section>
       <div class="container cta">
         <div><h2>先完成一次真实调用</h2><p>注册、创建 API Key，再用你的 Codex CLI 工作流验证。</p></div>
-        <a class="button" href="https://ai.tasksetly.com/register">开始注册</a>
+        <a class="button" href="/register">开始注册</a>
       </div>
     </section>
     <footer class="container">Tasksetly AI API · 面向中国用户的 Codex CLI API 接入页</footer>
