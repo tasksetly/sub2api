@@ -81,9 +81,14 @@
           </template>
 
           <template #cell-usage="{ row }">
-            <span class="text-sm text-gray-600 dark:text-gray-300">
-              {{ row.used_count }} / {{ row.max_uses === 0 ? '∞' : row.max_uses }}
-            </span>
+            <div class="flex flex-col items-start gap-1">
+              <span class="text-sm text-gray-600 dark:text-gray-300">
+                {{ row.used_count }} / {{ row.max_uses === 0 ? '∞' : row.max_uses }}
+              </span>
+              <span v-if="row.ip_once" class="badge badge-primary text-xs">
+                {{ t('admin.promo.ipOnceBadge') }}
+              </span>
+            </div>
           </template>
 
           <template #cell-status="{ value, row }">
@@ -222,6 +227,13 @@
             :placeholder="t('admin.promo.notesPlaceholder')"
           ></textarea>
         </div>
+        <div class="flex items-center justify-between gap-4">
+          <div>
+            <label class="input-label mb-0">{{ t('admin.promo.ipOnce') }}</label>
+            <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.promo.ipOnceHint') }}</p>
+          </div>
+          <Toggle v-model="createForm.ip_once" />
+        </div>
       </form>
       <template #footer>
         <div class="flex justify-end gap-3">
@@ -300,6 +312,13 @@
             class="input"
           ></textarea>
         </div>
+        <div class="flex items-center justify-between gap-4">
+          <div>
+            <label class="input-label mb-0">{{ t('admin.promo.ipOnce') }}</label>
+            <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.promo.ipOnceHint') }}</p>
+          </div>
+          <Toggle v-model="editForm.ip_once" />
+        </div>
       </form>
       <template #footer>
         <div class="flex justify-end gap-3">
@@ -342,6 +361,7 @@
               </p>
               <p class="text-xs text-gray-500 dark:text-gray-400">
                 {{ formatDateTime(usage.used_at) }}
+                <span v-if="usage.ip_address" class="ml-2 font-mono">{{ usage.ip_address }}</span>
               </p>
             </div>
           </div>
@@ -402,6 +422,7 @@ import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
+import Toggle from '@/components/common/Toggle.vue'
 import Icon from '@/components/icons/Icon.vue'
 
 const { t } = useI18n()
@@ -453,7 +474,8 @@ const createForm = reactive({
   bonus_amount: 1,
   max_uses: 0,
   expires_at_str: '',
-  notes: ''
+  notes: '',
+  ip_once: false
 })
 
 const editForm = reactive({
@@ -462,7 +484,8 @@ const editForm = reactive({
   max_uses: 0,
   status: 'active' as 'active' | 'disabled',
   expires_at_str: '',
-  notes: ''
+  notes: '',
+  ip_once: false
 })
 
 // Options
@@ -600,7 +623,8 @@ const handleCreate = async () => {
       bonus_amount: createForm.bonus_amount,
       max_uses: createForm.max_uses,
       expires_at: createForm.expires_at_str ? Math.floor(new Date(createForm.expires_at_str).getTime() / 1000) : undefined,
-      notes: createForm.notes || undefined
+      notes: createForm.notes || undefined,
+      ip_once: createForm.ip_once
     })
     appStore.showSuccess(t('admin.promo.codeCreated'))
     showCreateDialog.value = false
@@ -619,6 +643,7 @@ const resetCreateForm = () => {
   createForm.max_uses = 0
   createForm.expires_at_str = ''
   createForm.notes = ''
+  createForm.ip_once = false
 }
 
 // Edit
@@ -632,6 +657,7 @@ const handleEdit = (code: PromoCode) => {
     ? formatDateTimeLocalInput(Math.floor(new Date(code.expires_at).getTime() / 1000))
     : ''
   editForm.notes = code.notes || ''
+  editForm.ip_once = code.ip_once
   showEditDialog.value = true
 }
 
@@ -651,7 +677,8 @@ const handleUpdate = async () => {
       max_uses: editForm.max_uses,
       status: editForm.status,
       expires_at: editForm.expires_at_str ? Math.floor(new Date(editForm.expires_at_str).getTime() / 1000) : 0,
-      notes: editForm.notes
+      notes: editForm.notes,
+      ip_once: editForm.ip_once
     })
     appStore.showSuccess(t('admin.promo.codeUpdated'))
     closeEditDialog()

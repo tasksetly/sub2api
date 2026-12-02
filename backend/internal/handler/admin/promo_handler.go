@@ -32,6 +32,7 @@ type CreatePromoCodeRequest struct {
 	MaxUses     int     `json:"max_uses" binding:"min=0"`              // 最大使用次数，0=无限
 	ExpiresAt   *int64  `json:"expires_at"`                            // 过期时间戳（秒）
 	Notes       string  `json:"notes"`                                 // 备注
+	IPOnce      bool    `json:"ip_once"`                               // 每个 IP 只能使用一次
 }
 
 // UpdatePromoCodeRequest represents update promo code request
@@ -42,6 +43,7 @@ type UpdatePromoCodeRequest struct {
 	Status      *string  `json:"status" binding:"omitempty,oneof=active disabled"`
 	ExpiresAt   *int64   `json:"expires_at"`
 	Notes       *string  `json:"notes"`
+	IPOnce      *bool    `json:"ip_once"`
 }
 
 // List handles listing all promo codes with pagination
@@ -106,6 +108,7 @@ func (h *PromoHandler) Create(c *gin.Context) {
 		BonusAmount: req.BonusAmount,
 		MaxUses:     req.MaxUses,
 		Notes:       req.Notes,
+		IPOnce:      req.IPOnce,
 	}
 
 	if req.ExpiresAt != nil {
@@ -143,6 +146,7 @@ func (h *PromoHandler) Update(c *gin.Context) {
 		MaxUses:     req.MaxUses,
 		Status:      req.Status,
 		Notes:       req.Notes,
+		IPOnce:      req.IPOnce,
 	}
 
 	if req.ExpiresAt != nil {

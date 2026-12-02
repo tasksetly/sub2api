@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
@@ -11,6 +12,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/service"
 
 	entsql "entgo.io/ent/dialect/sql"
+	"github.com/lib/pq"
 )
 
 type promoCodeRepository struct {
@@ -43,7 +45,7 @@ func (r *promoCodeRepository) Create(ctx context.Context, code *service.PromoCod
 	code.ID = created.ID
 	code.CreatedAt = created.CreatedAt
 	code.UpdatedAt = created.UpdatedAt
-	return nil
+	return setPromoCodeIPOnce(ctx, client, code.ID, code.IPOnce)
 }
 
 func (r *promoCodeRepository) GetByID(ctx context.Context, id int64) (*service.PromoCode, error) {
@@ -56,7 +58,7 @@ func (r *promoCodeRepository) GetByID(ctx context.Context, id int64) (*service.P
 		}
 		return nil, err
 	}
-	return promoCodeEntityToService(m), nil
+	return r.withIPOnce(ctx, promoCodeEntityToService(m))
 }
 
 func (r *promoCodeRepository) GetByCode(ctx context.Context, code string) (*service.PromoCode, error) {
@@ -69,7 +71,7 @@ func (r *promoCodeRepository) GetByCode(ctx context.Context, code string) (*serv
 		}
 		return nil, err
 	}
-	return promoCodeEntityToService(m), nil
+	return r.withIPOnce(ctx, promoCodeEntityToService(m))
 }
 
 func (r *promoCodeRepository) GetByCodeForUpdate(ctx context.Context, code string) (*service.PromoCode, error) {
@@ -84,7 +86,7 @@ func (r *promoCodeRepository) GetByCodeForUpdate(ctx context.Context, code strin
 		}
 		return nil, err
 	}
-	return promoCodeEntityToService(m), nil
+	return r.withIPOnce(ctx, promoCodeEntityToService(m))
 }
 
 // Update 写入管理员可编辑的字段。
@@ -117,7 +119,7 @@ func (r *promoCodeRepository) Update(ctx context.Context, code *service.PromoCod
 	}
 
 	code.UpdatedAt = updated.UpdatedAt
-	return nil
+	return setPromoCodeIPOnce(ctx, client, code.ID, code.IPOnce)
 }
 
 func (r *promoCodeRepository) Delete(ctx context.Context, id int64) error {
@@ -158,6 +160,9 @@ func (r *promoCodeRepository) ListWithFilters(ctx context.Context, params pagina
 	}
 
 	outCodes := promoCodeEntitiesToService(codes)
+	if err := r.fillIPOnce(ctx, outCodes); err != nil {
+		return nil, nil, err
+	}
 
 	return outCodes, paginationResultFromTotal(int64(total), params), nil
 }
@@ -201,7 +206,31 @@ func (r *promoCodeRepository) CreateUsage(ctx context.Context, usage *service.Pr
 	}
 
 	usage.ID = created.ID
+	if usage.IPAddress == "" {
+		return nil
+	}
+	if _, err := client.ExecContext(ctx, `UPDATE promo_code_usages SET ip_address = $1 WHERE id = $2`, usage.IPAddress, usage.ID); err != nil {
+		return fmt.Errorf("save promo code usage ip: %w", err)
+	}
 	return nil
+}
+
+func (r *promoCodeRepository) HasUsageByPromoCodeAndIP(ctx context.Context, promoCodeID int64, ip string) (bool, error) {
+	client := clientFromContext(ctx, r.client)
+	rows, err := client.QueryContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM promo_code_usages WHERE promo_code_id = $1 AND ip_address = $2)`,
+		promoCodeID, ip)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = rows.Close() }()
+	var used bool
+	if rows.Next() {
+		if err := rows.Scan(&used); err != nil {
+			return false, err
+		}
+	}
+	return used, rows.Err()
 }
 
 func (r *promoCodeRepository) GetUsageByPromoCodeAndUser(ctx context.Context, promoCodeID, userID int64) (*service.PromoCodeUsage, error) {
@@ -240,6 +269,9 @@ func (r *promoCodeRepository) ListUsagesByPromoCode(ctx context.Context, promoCo
 	}
 
 	outUsages := promoCodeUsageEntitiesToService(usages)
+	if err := r.fillUsageIPs(ctx, outUsages); err != nil {
+		return nil, nil, err
+	}
 
 	return outUsages, paginationResultFromTotal(int64(total), params), nil
 }
@@ -250,6 +282,91 @@ func (r *promoCodeRepository) IncrementUsedCount(ctx context.Context, id int64) 
 		AddUsedCount(1).
 		Save(ctx)
 	return err
+}
+
+// ip_once 与 ip_address 不在 ent schema 中（迁移 269），用原生 SQL 读写。
+
+func setPromoCodeIPOnce(ctx context.Context, client *dbent.Client, id int64, ipOnce bool) error {
+	if _, err := client.ExecContext(ctx, `UPDATE promo_codes SET ip_once = $1 WHERE id = $2`, ipOnce, id); err != nil {
+		return fmt.Errorf("save promo code ip_once: %w", err)
+	}
+	return nil
+}
+
+func (r *promoCodeRepository) withIPOnce(ctx context.Context, code *service.PromoCode) (*service.PromoCode, error) {
+	if code == nil {
+		return nil, nil
+	}
+	codes := []service.PromoCode{*code}
+	if err := r.fillIPOnce(ctx, codes); err != nil {
+		return nil, err
+	}
+	code.IPOnce = codes[0].IPOnce
+	return code, nil
+}
+
+func (r *promoCodeRepository) fillIPOnce(ctx context.Context, codes []service.PromoCode) error {
+	if len(codes) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(codes))
+	for i := range codes {
+		ids = append(ids, codes[i].ID)
+	}
+	client := clientFromContext(ctx, r.client)
+	rows, err := client.QueryContext(ctx, `SELECT id FROM promo_codes WHERE id = ANY($1) AND ip_once`, pq.Array(ids))
+	if err != nil {
+		return fmt.Errorf("load promo code ip_once: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	enabled := map[int64]struct{}{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		enabled[id] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range codes {
+		_, codes[i].IPOnce = enabled[codes[i].ID]
+	}
+	return nil
+}
+
+func (r *promoCodeRepository) fillUsageIPs(ctx context.Context, usages []service.PromoCodeUsage) error {
+	if len(usages) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(usages))
+	for i := range usages {
+		ids = append(ids, usages[i].ID)
+	}
+	client := clientFromContext(ctx, r.client)
+	rows, err := client.QueryContext(ctx,
+		`SELECT id, ip_address FROM promo_code_usages WHERE id = ANY($1) AND ip_address IS NOT NULL`, pq.Array(ids))
+	if err != nil {
+		return fmt.Errorf("load promo code usage ips: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	ips := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var ip string
+		if err := rows.Scan(&id, &ip); err != nil {
+			return err
+		}
+		ips[id] = ip
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range usages {
+		usages[i].IPAddress = ips[usages[i].ID]
+	}
+	return nil
 }
 
 // Entity to Service conversions

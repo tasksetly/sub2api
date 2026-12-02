@@ -657,6 +657,9 @@ export default {
       expiresAt: '过期时间',
       notes: '备注',
       notesPlaceholder: '可选备注信息',
+      ipOnce: '每个 IP 限用一次',
+      ipOnceHint: '开启后同一注册 IP 只能使用一次此优惠码',
+      ipOnceBadge: '每 IP 一次',
       status: '状态',
       neverExpires: '永不过期',
       // 状态标签

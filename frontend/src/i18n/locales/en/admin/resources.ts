@@ -667,6 +667,9 @@ export default {
       expiresAt: 'Expires At',
       notes: 'Notes',
       notesPlaceholder: 'Optional notes for this code',
+      ipOnce: 'Once per IP',
+      ipOnceHint: 'When enabled, each signup IP can use this code only once',
+      ipOnceBadge: 'Once per IP',
       status: 'Status',
       neverExpires: 'Never expires',
       // Status labels

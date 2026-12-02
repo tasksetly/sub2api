@@ -1007,6 +1007,7 @@ func PromoCodeFromService(pc *service.PromoCode) *PromoCode {
 		Status:      pc.Status,
 		ExpiresAt:   pc.ExpiresAt,
 		Notes:       pc.Notes,
+		IPOnce:      pc.IPOnce,
 		CreatedAt:   pc.CreatedAt,
 		UpdatedAt:   pc.UpdatedAt,
 	}
@@ -1021,6 +1022,7 @@ func PromoCodeUsageFromService(u *service.PromoCodeUsage) *PromoCodeUsage {
 		PromoCodeID: u.PromoCodeID,
 		UserID:      u.UserID,
 		BonusAmount: u.BonusAmount,
+		IPAddress:   u.IPAddress,
 		UsedAt:      u.UsedAt,
 		User:        UserFromServiceShallow(u.User),
 	}

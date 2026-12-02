@@ -2742,6 +2742,10 @@ func (r *oauthPendingFlowPromoRepoStub) GetUsageByPromoCodeAndUser(context.Conte
 	return nil, nil
 }
 
+func (r *oauthPendingFlowPromoRepoStub) HasUsageByPromoCodeAndIP(context.Context, int64, string) (bool, error) {
+	return false, nil
+}
+
 func (r *oauthPendingFlowPromoRepoStub) ListUsagesByPromoCode(context.Context, int64, pagination.PaginationParams) ([]service.PromoCodeUsage, *pagination.PaginationResult, error) {
 	panic("unexpected ListUsagesByPromoCode call")
 }

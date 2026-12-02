@@ -320,6 +320,7 @@ export default {
     promoCodeDisabled: 'This promo code is disabled',
     promoCodeMaxUsed: 'This promo code has reached its usage limit',
     promoCodeAlreadyUsed: 'You have already used this promo code',
+    promoCodeIpUsed: 'This promo code has already been used from your network',
     promoCodeValidating: 'Promo code is being validated, please wait',
     promoCodeInvalidCannotRegister: 'Invalid promo code. Please check and try again or clear the promo code field',
     invitationCodeLabel: 'Invitation Code',

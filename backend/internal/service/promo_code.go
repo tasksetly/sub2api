@@ -14,6 +14,7 @@ type PromoCode struct {
 	Status      string
 	ExpiresAt   *time.Time
 	Notes       string
+	IPOnce      bool // 开启后同一注册 IP 只能使用一次该优惠码
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 
@@ -27,6 +28,7 @@ type PromoCodeUsage struct {
 	PromoCodeID int64
 	UserID      int64
 	BonusAmount float64
+	IPAddress   string
 	UsedAt      time.Time
 
 	// 关联
@@ -60,6 +62,7 @@ type CreatePromoCodeInput struct {
 	MaxUses     int
 	ExpiresAt   *time.Time
 	Notes       string
+	IPOnce      bool
 }
 
 // UpdatePromoCodeInput 更新优惠码输入
@@ -70,4 +73,5 @@ type UpdatePromoCodeInput struct {
 	Status      *string
 	ExpiresAt   *time.Time
 	Notes       *string
+	IPOnce      *bool
 }

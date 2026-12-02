@@ -319,6 +319,7 @@ export default {
     promoCodeDisabled: '此优惠码已被禁用',
     promoCodeMaxUsed: '此优惠码已达到使用上限',
     promoCodeAlreadyUsed: '您已使用过此优惠码',
+    promoCodeIpUsed: '当前网络已使用过此优惠码',
     promoCodeValidating: '优惠码正在验证中，请稍候',
     promoCodeInvalidCannotRegister: '优惠码无效，请检查后重试或清空优惠码',
     invitationCodeLabel: '邀请码',

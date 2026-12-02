@@ -755,6 +755,8 @@ function getPromoErrorMessage(errorCode?: string): string {
       return t('auth.promoCodeMaxUsed')
     case 'PROMO_CODE_ALREADY_USED':
       return t('auth.promoCodeAlreadyUsed')
+    case 'PROMO_CODE_IP_USED':
+      return t('auth.promoCodeIpUsed')
     default:
       return t('auth.promoCodeInvalid')
   }

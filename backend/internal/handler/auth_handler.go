@@ -502,6 +502,8 @@ func (h *AuthHandler) ValidatePromoCode(c *gin.Context) {
 			errorCode = "PROMO_CODE_MAX_USED"
 		case service.ErrPromoCodeAlreadyUsed:
 			errorCode = "PROMO_CODE_ALREADY_USED"
+		case service.ErrPromoCodeIPUsed:
+			errorCode = "PROMO_CODE_IP_USED"
 		}
 
 		response.Success(c, ValidatePromoCodeResponse{

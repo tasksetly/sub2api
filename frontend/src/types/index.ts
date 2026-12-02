@@ -2495,6 +2495,7 @@ export interface PromoCode {
   status: 'active' | 'disabled'
   expires_at: string | null
   notes: string | null
+  ip_once: boolean
   created_at: string
   updated_at: string
 }
@@ -2504,6 +2505,7 @@ export interface PromoCodeUsage {
   promo_code_id: number
   user_id: number
   bonus_amount: number
+  ip_address?: string
   used_at: string
   user?: User
 }
@@ -2514,6 +2516,7 @@ export interface CreatePromoCodeRequest {
   max_uses?: number
   expires_at?: number | null
   notes?: string
+  ip_once?: boolean
 }
 
 export interface UpdatePromoCodeRequest {
@@ -2523,6 +2526,7 @@ export interface UpdatePromoCodeRequest {
   status?: 'active' | 'disabled'
   expires_at?: number | null
   notes?: string
+  ip_once?: boolean
 }
 
 // ==================== TOTP (2FA) Types ====================

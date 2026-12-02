@@ -20,6 +20,7 @@ var (
 	ErrPromoCodeMaxUsed     = infraerrors.BadRequest("PROMO_CODE_MAX_USED", "promo code has reached maximum uses")
 	ErrPromoCodeAlreadyUsed = infraerrors.Conflict("PROMO_CODE_ALREADY_USED", "you have already used this promo code")
 	ErrPromoCodeInvalid     = infraerrors.BadRequest("PROMO_CODE_INVALID", "invalid promo code")
+	ErrPromoCodeIPUsed      = infraerrors.Conflict("PROMO_CODE_IP_USED", "this promo code has already been used from your network")
 )
 
 // PromoService 优惠码服务
@@ -65,8 +66,31 @@ func (s *PromoService) ValidatePromoCode(ctx context.Context, code string) (*Pro
 	if err := s.validatePromoCodeStatus(promoCode); err != nil {
 		return nil, err
 	}
+	if err := s.checkPromoCodeIP(ctx, promoCode); err != nil {
+		return nil, err
+	}
 
 	return promoCode, nil
+}
+
+// checkPromoCodeIP 在优惠码开启「每个 IP 只能使用一次」时检查当前注册 IP。
+// 拿不到客户端 IP 时按已使用处理，避免绕过限制。
+func (s *PromoService) checkPromoCodeIP(ctx context.Context, promoCode *PromoCode) error {
+	if !promoCode.IPOnce {
+		return nil
+	}
+	clientIP := RegistrationIPFromContext(ctx)
+	if clientIP == "" {
+		return ErrPromoCodeIPUsed
+	}
+	used, err := s.promoRepo.HasUsageByPromoCodeAndIP(ctx, promoCode.ID, clientIP)
+	if err != nil {
+		return fmt.Errorf("check promo code ip usage: %w", err)
+	}
+	if used {
+		return ErrPromoCodeIPUsed
+	}
+	return nil
 }
 
 // validatePromoCodeStatus 验证优惠码状态
@@ -123,6 +147,11 @@ func (s *PromoService) ApplyPromoCode(ctx context.Context, userID int64, code st
 		return ErrPromoCodeAlreadyUsed
 	}
 
+	// 优惠码行已加锁，同一优惠码的并发使用在这里串行，IP 检查不会被并发绕过。
+	if err := s.checkPromoCodeIP(txCtx, promoCode); err != nil {
+		return err
+	}
+
 	// 增加用户余额
 	if err := s.userRepo.UpdateBalance(txCtx, userID, promoCode.BonusAmount); err != nil {
 		return fmt.Errorf("update user balance: %w", err)
@@ -133,6 +162,7 @@ func (s *PromoService) ApplyPromoCode(ctx context.Context, userID int64, code st
 		PromoCodeID: promoCode.ID,
 		UserID:      userID,
 		BonusAmount: promoCode.BonusAmount,
+		IPAddress:   RegistrationIPFromContext(ctx),
 		UsedAt:      time.Now(),
 	}
 	if err := s.promoRepo.CreateUsage(txCtx, usage); err != nil {
@@ -198,6 +228,7 @@ func (s *PromoService) Create(ctx context.Context, input *CreatePromoCodeInput) 
 		Status:      PromoCodeStatusActive,
 		ExpiresAt:   input.ExpiresAt,
 		Notes:       input.Notes,
+		IPOnce:      input.IPOnce,
 	}
 
 	if err := s.promoRepo.Create(ctx, promoCode); err != nil {
@@ -243,6 +274,9 @@ func (s *PromoService) Update(ctx context.Context, id int64, input *UpdatePromoC
 	}
 	if input.Notes != nil {
 		promoCode.Notes = *input.Notes
+	}
+	if input.IPOnce != nil {
+		promoCode.IPOnce = *input.IPOnce
 	}
 
 	if err := s.promoRepo.Update(ctx, promoCode); err != nil {
