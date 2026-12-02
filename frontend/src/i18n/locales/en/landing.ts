@@ -15,6 +15,7 @@ export default {
     dashboard: 'Dashboard',
     login: 'Login',
     getStarted: 'Sign Up and Get Started',
+    createAccount: 'Create an account',
     goToDashboard: 'Go to Dashboard',
     // User-focused value proposition
     heroSubtitle: 'API access for AI coding tools and compatible clients.',
@@ -23,7 +24,6 @@ export default {
       subscriptionToApi: 'Codex CLI API Access',
       stickySession: 'View available model catalog',
       realtimeBilling: 'View model and channel pricing'
-    createAccount: 'Create an account',
     },
     // Pain points section
     painPoints: {
@@ -130,6 +130,8 @@ export default {
     },
     footer: {
       allRightsReserved: 'All rights reserved.',
+      legal: 'Legal',
+      contact: 'Contact',
       refundPolicyTitle: 'Refund policy',
       refundPolicy: 'Unused balance may be refunded. The used portion is not refundable.',
       privacyStatementTitle: 'Privacy',
