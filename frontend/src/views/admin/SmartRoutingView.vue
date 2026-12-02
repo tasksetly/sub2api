@@ -32,9 +32,24 @@
           <div>
             <label class="input-label">{{ t('admin.smartRouting.config.groups') }}</label>
             <p class="mb-2 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.smartRouting.config.groupsHint') }}</p>
+            <div class="mb-3 flex flex-col gap-2 sm:flex-row">
+              <Select
+                v-model="groupPlatform"
+                :options="groupPlatformOptions"
+                :aria-label="t('admin.smartRouting.config.platform')"
+                class="sm:w-48"
+              />
+              <input
+                v-model="groupSearch"
+                type="search"
+                class="input sm:flex-1"
+                :placeholder="t('admin.groups.searchGroups')"
+                :aria-label="t('admin.groups.searchGroups')"
+              />
+            </div>
             <div class="flex max-h-60 flex-wrap gap-2 overflow-auto">
               <label
-                v-for="group in groups"
+                v-for="group in filteredGroups"
                 :key="group.id"
                 class="inline-flex cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-sm"
                 :class="selectedGroups.has(group.id)
@@ -45,6 +60,9 @@
                 <span>{{ group.name }}</span>
                 <span class="text-xs text-gray-400">{{ group.platform }}</span>
               </label>
+              <p v-if="filteredGroups.length === 0" class="py-2 text-sm text-gray-500 dark:text-gray-400">
+                {{ t('admin.smartRouting.config.noMatchingGroups') }}
+              </p>
             </div>
           </div>
 
@@ -139,9 +157,10 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Toggle from '@/components/common/Toggle.vue'
+import Select from '@/components/common/Select.vue'
 import { adminAPI } from '@/api/admin'
 import type { SmartRoutingConfig } from '@/api/admin/smartRouting'
-import { CONCRETE_PLATFORM_OPTIONS } from '@/constants/platforms'
+import { CONCRETE_PLATFORM_OPTIONS, GROUP_PLATFORM_OPTIONS } from '@/constants/platforms'
 import { useAppStore } from '@/stores/app'
 import type { AdminGroup } from '@/types'
 
@@ -162,6 +181,19 @@ const appStore = useAppStore()
 const loading = ref(true)
 const saving = ref(false)
 const groups = ref<AdminGroup[]>([])
+const groupPlatform = ref('')
+const groupSearch = ref('')
+const groupPlatformOptions = computed(() => [
+  { value: '', label: t('admin.groups.allPlatforms') },
+  ...GROUP_PLATFORM_OPTIONS
+])
+const filteredGroups = computed(() => {
+  const query = groupSearch.value.trim().toLowerCase()
+  return groups.value.filter(group =>
+    (!groupPlatform.value || group.platform === groupPlatform.value) &&
+    (!query || group.name.toLowerCase().includes(query))
+  )
+})
 const platformRows = ref<{ platform: string; models: string }[]>([])
 
 const form = reactive<SmartRoutingConfig>({

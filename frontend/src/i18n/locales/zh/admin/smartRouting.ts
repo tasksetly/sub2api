@@ -50,6 +50,7 @@ export default {
       enabled: '启用智能路由',
       enabledHint: '关闭后所有分组恢复原有调度方式',
       groups: '启用的分组',
+      noMatchingGroups: '没有匹配的分组',
       groupsHint: '只有选中的分组使用评分调度；一个账号属于多个分组时只探测一次、只有一个分数',
       selectionMode: '分配方式',
       modeWeighted: '加权分配（推荐）',

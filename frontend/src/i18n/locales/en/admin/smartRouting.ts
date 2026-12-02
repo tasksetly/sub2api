@@ -50,6 +50,7 @@ export default {
       enabled: 'Enable smart routing',
       enabledHint: 'When off, all groups use the original scheduling',
       groups: 'Enabled groups',
+      noMatchingGroups: 'No matching groups',
       groupsHint: 'Only selected groups use score-based scheduling. An account in several groups is probed once and has a single score',
       selectionMode: 'Selection mode',
       modeWeighted: 'Weighted (recommended)',
