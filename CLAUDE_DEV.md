@@ -166,7 +166,7 @@ sub2api/
 | **管理后台** | `views/admin/` | 管理员功能（用户、渠道、订阅、审计） |
 | **国际化** | `i18n/locales/en.ts`<br>`i18n/locales/zh.ts` | 中英文翻译 |
 | **状态管理** | `stores/` | auth、app、admin、quota 等 |
-| **SEO** | `composables/useSeoMeta.ts`<br>`public/sitemap.xml`<br>`public/llms.txt` | SEO 优化（2026-11-03 新增） |
+| **SEO** | `backend/internal/web/seo.go`（服务端按路由注入）<br>`public/sitemap.xml`<br>`public/robots.txt`<br>`public/llms.txt` | SEO 优化（2026-11-03 新增，2026-12-02 改为服务端注入） |
 
 ---
 
@@ -293,6 +293,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 | 2026-11-03 | SEO + 国际化优化 | 加 meta description、Open Graph、JSON-LD、sitemap 多语言、llms.txt、@vueuse/head | `frontend/index.html`<br>`frontend/public/sitemap.xml`<br>`frontend/public/llms.txt`<br>`frontend/src/composables/useSeoMeta.ts`<br>`frontend/src/main.ts`<br>`frontend/src/router/title.ts` | 085b9aad7 |
 | 2026-11-03 | 智能测试 SVG 提取修复 | `extractSVG` 增加字符串 fallback，解决模型返回非严格 XML（未转义 `&`、HTML 实体）时任务误判为 `svg_missing_or_invalid` 的问题，确保每次定时任务都能正确生成 SVG | `backend/internal/service/intelligence_test_service.go` | 6525e50b7 |
 | 2026-11-04 | 账号指纹校对 | 用 LM Fingerpoint Detector 核对上游账号实际回的是不是声称的模型，识别中转商拿便宜模型冒充。按账号 opt-in，三个入口（接入时、每 6 小时抽查、手动触发）；判定四态，只有 mismatch 计入连续计数，连续 2 次才执行动账号的动作；集群级并发闸 + 每日配额 + 消耗记账 | `backend/migrations/260_fingerprint_plans.sql`<br>`backend/internal/service/fingerprint_*.go`<br>`backend/internal/repository/fingerprint_repo.go`<br>`backend/internal/handler/admin/fingerprint_handler.go`<br>`frontend/src/components/admin/account/FingerprintPanel.vue`<br>`frontend/src/api/admin/fingerprint.ts`<br>`frontend/src/views/admin/fingerprintBadge.ts` | (本次提交) |
+| 2026-12-02 | SEO/GEO 优化与 Logo 外链 | 服务端按路由注入公开页 title/description/canonical/og 与正文摘要（非 JS 爬虫可读），后台页 noindex，未知路径 404；Logo 支持上传到对象存储（复用图片存储，需 public_base_url）或直接填 URL，不再内联 base64；修正 robots/sitemap/canonical 域名，重写 llms.txt。新增一级前端路由需同步 `seo.go` 的 `seoKnownTopSegments`。未运行构建与测试 | `backend/internal/web/seo.go`<br>`backend/internal/web/embed_on.go`<br>`backend/internal/service/site_image_upload.go`<br>`frontend/src/components/common/ImageUpload.vue`<br>`frontend/public/robots.txt` | 9b04d6a1d |
 
 ---
 
