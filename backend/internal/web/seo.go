@@ -228,7 +228,7 @@ func injectAppFallbackContent(html []byte, seo *routeSEO, siteName string) []byt
 	}
 	esc := htmlpkg.EscapeString
 	var b strings.Builder
-	b.WriteString(`<div id="app"><main style="max-width:720px;margin:48px auto;padding:0 16px;font-family:system-ui,sans-serif;color:#334155">`)
+	b.WriteString(`<div id="app"><main class="seo-fallback" style="max-width:720px;margin:48px auto;padding:0 16px;font-family:system-ui,sans-serif;color:#334155">`)
 	b.WriteString(`<h1>` + esc(seo.Heading) + `</h1>`)
 	b.WriteString(`<p>` + esc(seo.Description) + `</p>`)
 	if seo.Body != "" && seo.Body != seo.Description {
@@ -241,7 +241,12 @@ func injectAppFallbackContent(html []byte, seo *routeSEO, siteName string) []byt
 	b.WriteString(`<li><a href="/docs/quickstart.html">快速开始文档</a></li>`)
 	b.WriteString(`<li><a href="/register">注册账号</a></li>`)
 	b.WriteString(`</ul></nav></main></div>`)
-	return bytes.Replace(html, marker, []byte(b.String()), 1)
+	out := bytes.Replace(html, marker, []byte(b.String()), 1)
+	// 支持 JS 的浏览器在首帧前隐藏兜底正文，避免 Vue 挂载前闪现纯文本；
+	// 爬虫与禁用 JS 的访客仍能看到内容。脚本带 CSP nonce 占位符，由出口统一替换。
+	out = replaceOrInsertHeadTag(out, `<style id="seo-fallback-style"`, `<style id="seo-fallback-style">.js-on .seo-fallback{display:none}</style>`)
+	out = replaceOrInsertHeadTag(out, `<script id="seo-fallback-js"`, `<script id="seo-fallback-js" nonce="`+NonceHTMLPlaceholder+`">document.documentElement.classList.add('js-on')</script>`)
+	return out
 }
 
 func replaceTitle(html []byte, title string) []byte {
