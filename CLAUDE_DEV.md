@@ -299,6 +299,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 | 2026-12-02 | 修复 dev 镜像构建失败 | `en/landing.ts` 中 `createAccount` 误插入 `home.tags` 内导致语法错误；补齐 `home.footer.legal`/`contact` 中英文案以通过 i18n 完整性检查。已用 `docker compose -f docker-compose.dev.yml build sub2api` 验证构建通过 | `frontend/src/i18n/locales/en/landing.ts`<br>`frontend/src/i18n/locales/zh/landing.ts` | 96deba963 |
 | 2026-12-02 | 修复首页先闪现纯文本再渲染 | SEO 兜底正文注入在 `#app` 内，Vue 挂载前被浏览器直接绘制。现给兜底正文加 `seo-fallback` class，并在 head 注入带 CSP nonce 的脚本给 `<html>` 加 `js-on`，CSS 在首帧前隐藏；爬虫与禁用 JS 访客仍可见。未运行构建与测试 | `backend/internal/web/seo.go` | 见本次提交 |
 | 2026-12-02 | 公开配置去除旧品牌图字段 | 旧字段 `site_content_logo`/`site_favicon`（后台表单已不再编辑，前端不使用）在库里存的是约 371KB 的 base64，每页 HTML 被重复内联 3 次（约 1.1MB）。现从公开设置接口与 `__APP_CONFIG__` 注入中移除，服务端 favicon 只用 `site_logo`；后台设置结构保留以兼容。未运行构建与测试 | `backend/internal/service/setting_public.go`<br>`backend/internal/web/embed_on.go`<br>`frontend/src/stores/app.ts` | 见本次提交 |
+| 2026-12-03 | 修复定时测试重复加入分组报错 | 定时测试/指纹计划「成功加入分组」每次成功都调用 `AddToGroup`，账号已在分组时触发 `account_groups_pkey` 唯一约束报错。现改为 `ON CONFLICT DO NOTHING` 幂等插入，保留原优先级。未运行构建与测试 | `backend/internal/repository/account_repo.go` | 见本次提交 |
 
 ---
 

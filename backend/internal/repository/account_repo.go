@@ -2008,12 +2008,15 @@ func (r *accountRepository) AddToGroup(ctx context.Context, accountID, groupID i
 	if err := lockLiveGroups(ctx, client, []int64{groupID}); err != nil {
 		return err
 	}
-	_, err = client.AccountGroup.Create().
+	// 已在分组中时保持原状（含原优先级），定时测试 / 指纹计划每次成功都会调用这里。
+	err = client.AccountGroup.Create().
 		SetAccountID(accountID).
 		SetGroupID(groupID).
 		SetPriority(priority).
-		Save(ctx)
-	if err != nil {
+		OnConflictColumns(dbaccountgroup.FieldAccountID, dbaccountgroup.FieldGroupID).
+		DoNothing().
+		Exec(ctx)
+	if err != nil && !isSQLNoRowsError(err) {
 		return err
 	}
 	if tx != nil {
