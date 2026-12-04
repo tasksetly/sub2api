@@ -419,8 +419,9 @@ type PublicSettings struct {
 	ModelPlazaRequireAuth   bool `json:"model_plaza_require_auth"`
 	PluginManagementEnabled bool `json:"plugin_management_enabled"`
 
-	// Affiliate (邀请返利) feature toggle
-	AffiliateEnabled bool `json:"affiliate_enabled"`
+	// Affiliate 邀请返利开关与全局返现比例（比例供未登录的拉新落地页展示）。
+	AffiliateEnabled    bool    `json:"affiliate_enabled"`
+	AffiliateRebateRate float64 `json:"affiliate_rebate_rate"`
 
 	// 风控中心功能开关
 	RiskControlEnabled bool `json:"risk_control_enabled"`

@@ -10,6 +10,7 @@ import admin from './admin'
 import misc from './misc'
 import tickets from './tickets'
 import intelligenceTest from './intelligenceTest'
+import invite from './invite'
 
 export default {
   adminAccessKeys,
@@ -24,4 +25,5 @@ export default {
   ...misc,
   ...tickets,
   ...intelligenceTest,
+  ...invite,
 }

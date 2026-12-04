@@ -421,6 +421,15 @@
           >
             {{ t('home.docs') }}
           </a>
+          <router-link to="/legal/terms" class="text-sm text-gray-500 transition-colors hover:text-gray-700 dark:text-dark-400 dark:hover:text-white">
+            {{ t('legal.documents.terms') }}
+          </router-link>
+          <router-link to="/legal/privacy" class="text-sm text-gray-500 transition-colors hover:text-gray-700 dark:text-dark-400 dark:hover:text-white">
+            {{ t('legal.documents.privacy') }}
+          </router-link>
+          <router-link to="/legal/refund" class="text-sm text-gray-500 transition-colors hover:text-gray-700 dark:text-dark-400 dark:hover:text-white">
+            {{ t('legal.documents.refund') }}
+          </router-link>
           <router-link to="/legal/admin-compliance" class="text-sm text-gray-500 transition-colors hover:text-gray-700 dark:text-dark-400 dark:hover:text-white">
             {{ t('home.footer.legal') }}
           </router-link>

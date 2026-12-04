@@ -148,6 +148,11 @@ export default {
     empty: '暂无正文内容',
     loginAgreement: '登录条款',
     adminCompliance: '部署与运营合规承诺',
+    documents: {
+      terms: '服务条款',
+      privacy: '隐私政策',
+      refund: '退款政策'
+    },
     loginAgreementPrompt: {
       checkboxPrefix: '我已阅读并同意',
       documentSeparator: '、',

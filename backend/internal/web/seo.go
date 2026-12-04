@@ -45,7 +45,7 @@ var seoKnownTopSegments = map[string]struct{}{
 	"": {}, "index.html": {},
 	"admin": {}, "affiliate": {}, "auth": {}, "available-channels": {}, "batch-image": {},
 	"custom": {}, "dashboard": {}, "email-verify": {}, "forgot-password": {}, "home": {},
-	"intelligence-test": {}, "key-usage": {}, "keys": {}, "legal": {}, "login": {},
+	"intelligence-test": {}, "invite": {}, "key-usage": {}, "keys": {}, "legal": {}, "login": {},
 	"model-plaza": {}, "monitor": {}, "oauth": {}, "orders": {}, "payment": {},
 	"pelican-test": {}, "playground": {}, "profile": {}, "purchase": {}, "redeem": {},
 	"register": {}, "reset-password": {}, "settings": {}, "setup": {}, "subscriptions": {},
@@ -79,6 +79,14 @@ func resolveRouteSEO(path, siteName string) *routeSEO {
 			Description: "用固定题目定期检测各分组模型的回答质量，按分组查看最近结果与通过率。",
 			Heading:     "模型智商测试",
 			Body:        "用固定题目检查模型回答，按分组查看最近结果与通过率。",
+		}
+	case clean == "/invite":
+		return &routeSEO{
+			Path:        "/invite",
+			Title:       "Referral Program: invite friends and earn rebates",
+			Description: "Invite friends to " + siteName + " and earn rebate credit on their top-ups. Transfer rebates to your balance or withdraw USDT via Polygon or BSC.",
+			Heading:     siteName + " Referral Program",
+			Body:        "Share your invitation link, invite friends to sign up and top up, and earn rebate credit at the current rate. Rebates can be transferred to your balance or withdrawn as USDT on Polygon or BSC.",
 		}
 	case clean == "/key-usage":
 		return &routeSEO{

@@ -176,6 +176,17 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/invite',
+    name: 'Invite',
+    component: () => import('@/views/public/InviteLandingView.vue'),
+    meta: {
+      requiresAuth: false,
+      title: 'Invite',
+      titleKey: 'invite.seoTitle',
+      descriptionKey: 'invite.seoDescription'
+    }
+  },
+  {
     path: '/model-plaza',
     name: 'ModelPlaza',
     component: () => import('@/views/ModelPlazaView.vue'),
@@ -900,7 +911,7 @@ let authInitialized = false
 const navigationLoading = useNavigationLoadingState()
 // 延迟初始化预加载，传入 router 实例
 let routePrefetch: ReturnType<typeof useRoutePrefetch> | null = null
-const BACKEND_MODE_ALLOWED_PATHS = ['/login', '/key-usage', '/setup', '/payment/result', '/payment/airwallex', '/legal', '/pelican-test', '/intelligence-test']
+const BACKEND_MODE_ALLOWED_PATHS = ['/login', '/key-usage', '/setup', '/payment/result', '/payment/airwallex', '/legal', '/invite', '/pelican-test', '/intelligence-test']
 const BACKEND_MODE_CALLBACK_PATHS = [
   '/auth/callback',
   '/auth/linuxdo/callback',

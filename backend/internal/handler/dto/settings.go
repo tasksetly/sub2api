@@ -454,6 +454,8 @@ type PublicSettings struct {
 	PluginManagementEnabled bool `json:"plugin_management_enabled"`
 
 	AffiliateEnabled bool `json:"affiliate_enabled"`
+	// AffiliateRebateRate 是邀请返现的全局比例（百分比），公开给未登录的拉新落地页展示。
+	AffiliateRebateRate float64 `json:"affiliate_rebate_rate"`
 
 	RiskControlEnabled bool `json:"risk_control_enabled"`
 

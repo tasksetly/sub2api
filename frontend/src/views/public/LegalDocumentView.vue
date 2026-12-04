@@ -102,6 +102,12 @@ import { useAppStore } from '@/stores/app'
 import type { LoginAgreementDocument } from '@/types'
 import zhAdminCompliance from '../../../../docs/legal/admin-compliance.zh.md?raw'
 import enAdminCompliance from '../../../../docs/legal/admin-compliance.en.md?raw'
+import zhTerms from '../../../../docs/legal/terms.zh.md?raw'
+import enTerms from '../../../../docs/legal/terms.en.md?raw'
+import zhPrivacy from '../../../../docs/legal/privacy.zh.md?raw'
+import enPrivacy from '../../../../docs/legal/privacy.en.md?raw'
+import zhRefund from '../../../../docs/legal/refund.zh.md?raw'
+import enRefund from '../../../../docs/legal/refund.en.md?raw'
 
 type LegalDocumentIcon = 'document' | 'shield' | 'globe' | 'cog'
 
@@ -118,7 +124,37 @@ marked.setOptions({
 })
 
 const documentId = computed(() => String(route.params.documentId || ''))
-const isAdminComplianceDocument = computed(() => documentId.value === 'admin-compliance')
+
+// 内置文档直接以仓库中的 Markdown 文件为准，并按当前语言选择对应版本；
+// 其余文档仍走后台「登录协议」配置（跟随登录条款一起维护）。
+const builtinDocuments: Record<string, { titleKey: string; zh: string; en: string; icon: LegalDocumentIcon }> = {
+  'admin-compliance': {
+    titleKey: 'adminCompliance.title',
+    zh: zhAdminCompliance,
+    en: enAdminCompliance,
+    icon: 'document'
+  },
+  terms: {
+    titleKey: 'legal.documents.terms',
+    zh: zhTerms,
+    en: enTerms,
+    icon: 'document'
+  },
+  privacy: {
+    titleKey: 'legal.documents.privacy',
+    zh: zhPrivacy,
+    en: enPrivacy,
+    icon: 'shield'
+  },
+  refund: {
+    titleKey: 'legal.documents.refund',
+    zh: zhRefund,
+    en: enRefund,
+    icon: 'document'
+  }
+}
+
+const builtinDocument = computed(() => builtinDocuments[documentId.value] ?? null)
 const documents = computed(() => settings.value?.login_agreement_documents ?? [])
 const siteName = computed(() => settings.value?.site_name || 'Sub2API')
 const siteLogo = computed(() => sanitizeUrl(settings.value?.site_logo || '', {
@@ -126,18 +162,19 @@ const siteLogo = computed(() => sanitizeUrl(settings.value?.site_logo || '', {
   allowDataUrl: true,
 }))
 const updatedAt = computed(() =>
-  isAdminComplianceDocument.value ? '' : settings.value?.login_agreement_updated_at || ''
+  builtinDocument.value ? '' : settings.value?.login_agreement_updated_at || ''
 )
 const documentTypeLabel = computed(() =>
-  isAdminComplianceDocument.value ? t('legal.adminCompliance') : t('legal.loginAgreement')
+  builtinDocument.value ? t(builtinDocument.value.titleKey) : t('legal.loginAgreement')
 )
 
 const currentDocument = computed<LoginAgreementDocument | null>(() => {
-  if (isAdminComplianceDocument.value) {
+  const builtin = builtinDocument.value
+  if (builtin) {
     return {
-      id: 'admin-compliance',
-      title: t('adminCompliance.title'),
-      content_md: getLocale() === 'zh' ? zhAdminCompliance : enAdminCompliance
+      id: documentId.value,
+      title: t(builtin.titleKey),
+      content_md: getLocale() === 'zh' ? builtin.zh : builtin.en
     }
   }
   const id = documentId.value
@@ -159,6 +196,9 @@ const renderedHtml = computed(() => {
 })
 
 const documentIcon = computed<LegalDocumentIcon>(() => {
+  if (builtinDocument.value) {
+    return builtinDocument.value.icon
+  }
   const title = currentDocument.value?.title || ''
   if (title.includes('政策') || title.includes('隐私')) {
     return 'shield'
