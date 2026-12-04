@@ -119,6 +119,7 @@ func (h *IntelligenceTestHandler) Public(c *gin.Context) {
 	id, _ := strconv.ParseInt(c.Query("config_id"), 10, 64)
 	result, err := h.svc.Public(c.Request.Context(), id, c.Query("answer_mode"))
 	if err != nil { response.ErrorFrom(c, err); return }
+	result.LocalizeGroups(c.GetHeader("Accept-Language"))
 	c.JSON(http.StatusOK, result)
 }
 

@@ -38,6 +38,7 @@ type IntelligenceTestConfig struct {
 	APIKeyName      string     `json:"api_key_name"`
 	GroupID         *int64     `json:"group_id"`
 	GroupName       string     `json:"group_name"`
+	GroupI18n       GroupI18n  `json:"-"` // 分组名称译文，仅用于公开页按请求语言展示
 	CronExpression  string     `json:"cron_expression"`
 	KeepCount       int        `json:"keep_count"`
 	Enabled         bool       `json:"enabled"`
@@ -58,6 +59,7 @@ type IntelligenceTestResult struct {
 	APIKeyID     int64      `json:"api_key_id"`
 	GroupID      *int64     `json:"group_id,omitempty"`
 	GroupName    string     `json:"group_name"`
+	GroupI18n    GroupI18n  `json:"-"` // 分组名称译文，仅用于公开页按请求语言展示
 	RateMultiplier float64  `json:"rate_multiplier"`
 	ModelID      string     `json:"model_id"`
 	ModelName    string     `json:"model_name"`
@@ -133,6 +135,7 @@ type IntelligenceTestPublicResult struct {
 	ID         int64     `json:"id"`
 	GroupID    *int64    `json:"group_id,omitempty"`
 	GroupName  string    `json:"group_name"`
+	GroupI18n  GroupI18n `json:"-"`
 	RateMultiplier float64 `json:"rate_multiplier"`
 	ModelID    string    `json:"model_id"`
 	ModelName  string    `json:"model_name"`
@@ -150,6 +153,7 @@ type IntelligenceTestPublicGroup struct {
 	ID             *int64 `json:"id,omitempty"`
 	Name           string `json:"name"`
 	RateMultiplier float64 `json:"rate_multiplier"`
+	I18n           GroupI18n `json:"-"`
 }
 
 type IntelligenceTestPublicResponse struct {
@@ -158,6 +162,22 @@ type IntelligenceTestPublicResponse struct {
 	Items     []*IntelligenceTestPublicResult `json:"items"`
 	Groups    []IntelligenceTestPublicGroup  `json:"groups"`
 	Updated   *time.Time                    `json:"updated,omitempty"`
+}
+
+// LocalizeGroups 把分组名称换成请求语言（Accept-Language）下的译文；没有译文时保留原名。
+// 结果里的分组名是生成时的快照，译文取自分组当前配置，分组已删除时沿用快照名。
+func (r *IntelligenceTestPublicResponse) LocalizeGroups(acceptLanguage string) {
+	if r == nil {
+		return
+	}
+	for i := range r.Groups {
+		r.Groups[i].Name = r.Groups[i].I18n.LocalizeName(acceptLanguage, r.Groups[i].Name)
+	}
+	for _, item := range r.Items {
+		if item != nil {
+			item.GroupName = item.GroupI18n.LocalizeName(acceptLanguage, item.GroupName)
+		}
+	}
 }
 
 type IntelligenceTestRunStatus struct {
@@ -575,7 +595,7 @@ func (s *IntelligenceTestService) Public(ctx context.Context, configID int64, an
 	for _, c := range configs {
 		if answerMode == "candy" && c.GroupID != nil && !seenGroups[*c.GroupID] {
 			seenGroups[*c.GroupID] = true
-			response.Groups = append(response.Groups, IntelligenceTestPublicGroup{ID: c.GroupID, Name: c.GroupName})
+			response.Groups = append(response.Groups, IntelligenceTestPublicGroup{ID: c.GroupID, Name: c.GroupName, I18n: c.GroupI18n})
 		}
 		if c.KeepCount > keepCount { keepCount = c.KeepCount }
 		var items []*IntelligenceTestResult
@@ -589,7 +609,7 @@ func (s *IntelligenceTestService) Public(ctx context.Context, configID int64, an
 			result := &IntelligenceTestPublicResult{
 				ID: item.ID, AnswerMode: item.AnswerMode, ResponseText: item.ResponseText,
 				GroupID: item.GroupID,
-				GroupName: item.GroupName, ModelID: item.ModelID, ModelName: item.ModelName, ReasoningEffort: item.ReasoningEffort, Status: item.Status,
+				GroupName: item.GroupName, GroupI18n: item.GroupI18n, ModelID: item.ModelID, ModelName: item.ModelName, ReasoningEffort: item.ReasoningEffort, Status: item.Status,
 				RateMultiplier: rateMultiplier,
 				Check: item.Check, SVGContent: item.SVGContent, LatencyMs: item.LatencyMs,
 				StartedAt: item.StartedAt, FinishedAt: item.FinishedAt, CreatedAt: item.CreatedAt,
@@ -617,7 +637,7 @@ func (s *IntelligenceTestService) Public(ctx context.Context, configID int64, an
 			if _, ok := seen[key]; !ok {
 				seen[key] = struct{}{}
 				response.Groups = append(response.Groups, IntelligenceTestPublicGroup{
-					ID: item.GroupID, Name: item.GroupName, RateMultiplier: item.RateMultiplier,
+					ID: item.GroupID, Name: item.GroupName, RateMultiplier: item.RateMultiplier, I18n: item.GroupI18n,
 				})
 			}
 		}
