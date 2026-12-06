@@ -166,6 +166,14 @@ func (r *paymentFulfillmentAffiliateRepoStub) ResetUserAffCode(context.Context, 
 	panic("unexpected ResetUserAffCode call")
 }
 
+func (r *paymentFulfillmentAffiliateRepoStub) UpdateUserAffiliateSettings(context.Context, int64, AffiliateSettingsUpdate) error {
+	return nil
+}
+
+func (r *paymentFulfillmentAffiliateRepoStub) ClearUserAffiliateSettings(context.Context, int64) error {
+	return nil
+}
+
 func (r *paymentFulfillmentAffiliateRepoStub) SetUserRebateRate(context.Context, int64, *float64) error {
 	panic("unexpected SetUserRebateRate call")
 }

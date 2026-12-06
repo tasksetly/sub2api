@@ -14,6 +14,7 @@ export interface AffiliateAdminEntry {
   email: string
   username: string
   aff_code: string
+  aff_rebate_duration_days?: number | null
   aff_code_custom: boolean
   aff_rebate_rate_percent?: number | null
   aff_count: number
@@ -122,6 +123,8 @@ export interface UpdateAffiliateUserRequest {
   aff_rebate_rate_percent?: number | null
   /** Set true to explicitly clear the per-user rate (sets it to NULL). */
   clear_rebate_rate?: boolean
+  aff_rebate_duration_days?: number
+  clear_rebate_duration?: boolean
 }
 
 export interface BatchSetRateRequest {

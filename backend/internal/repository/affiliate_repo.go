@@ -1081,6 +1081,7 @@ SELECT user_id,
        aff_code,
        aff_code_custom,
        aff_rebate_rate_percent,
+       aff_rebate_duration_days,
        inviter_id,
        aff_count,
        aff_quota::double precision,
@@ -1109,6 +1110,7 @@ WHERE user_id = $1`, userID)
 		&out.AffCode,
 		&out.AffCodeCustom,
 		&rebateRate,
+		&out.AffRebateDurationDays,
 		&inviterID,
 		&out.AffCount,
 		&out.AffQuota,
@@ -1135,6 +1137,7 @@ SELECT user_id,
        aff_code,
        aff_code_custom,
        aff_rebate_rate_percent,
+       aff_rebate_duration_days,
        inviter_id,
        aff_count,
        aff_quota::double precision,
@@ -1165,6 +1168,7 @@ LIMIT 1`, strings.ToUpper(strings.TrimSpace(code)))
 		&out.AffCode,
 		&out.AffCodeCustom,
 		&rebateRate,
+		&out.AffRebateDurationDays,
 		&inviterID,
 		&out.AffCount,
 		&out.AffQuota,
@@ -1358,6 +1362,52 @@ WHERE user_id = $2`, candidate, userID)
 	return newCode, nil
 }
 
+func (r *affiliateRepository) UpdateUserAffiliateSettings(ctx context.Context, userID int64, update service.AffiliateSettingsUpdate) error {
+	if userID <= 0 {
+		return service.ErrUserNotFound
+	}
+	return r.withTx(ctx, func(txCtx context.Context, txClient *dbent.Client) error {
+		if _, err := ensureUserAffiliateWithClient(txCtx, txClient, userID); err != nil {
+			return err
+		}
+		res, err := txClient.ExecContext(txCtx, `
+UPDATE user_affiliates
+SET aff_code = COALESCE($1, aff_code),
+    aff_code_custom = aff_code_custom OR ($1 IS NOT NULL),
+    aff_rebate_rate_percent = CASE WHEN $2 THEN $3 ELSE aff_rebate_rate_percent END,
+    aff_rebate_duration_days = CASE WHEN $4 THEN $5 ELSE aff_rebate_duration_days END,
+    updated_at = NOW()
+WHERE user_id = $6`, update.AffCode, update.ClearRate || update.RatePercent != nil,
+			update.RatePercent, update.ClearDuration || update.DurationDays != nil, update.DurationDays, userID)
+		if isAffiliateUniqueViolation(err) {
+			return service.ErrAffiliateCodeTaken
+		}
+		if err != nil {
+			return err
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return service.ErrUserNotFound
+		}
+		return nil
+	})
+}
+
+func (r *affiliateRepository) ClearUserAffiliateSettings(ctx context.Context, userID int64) error {
+	return r.withTx(ctx, func(txCtx context.Context, _ *dbent.Client) error {
+		if err := r.UpdateUserAffiliateSettings(txCtx, userID, service.AffiliateSettingsUpdate{
+			ClearRate: true, ClearDuration: true,
+		}); err != nil {
+			return err
+		}
+		_, err := r.ResetUserAffCode(txCtx, userID)
+		return err
+	})
+}
+
 // SetUserRebateRate 设置或清除用户专属返利比例。ratePercent==nil 表示清除（沿用全局）。
 func (r *affiliateRepository) SetUserRebateRate(ctx context.Context, userID int64, ratePercent *float64) error {
 	if userID <= 0 {
@@ -1427,7 +1477,7 @@ func nullableInt64Arg(v *int64) any {
 	return *v
 }
 
-// ListUsersWithCustomSettings 列出有专属配置（自定义码或专属比例）的用户。
+// ListUsersWithCustomSettings 列出有专属配置（自定义码、专属比例或专属有效期）的用户。
 //
 // 单一查询同时处理"无搜索"与"按邮箱/用户名模糊搜索"：
 // 空 search 时拼接出的 LIKE 模式为 "%%"，匹配所有行；非空时按 ILIKE 子串匹配。
@@ -1447,7 +1497,7 @@ func (r *affiliateRepository) ListUsersWithCustomSettings(ctx context.Context, f
 	const baseFrom = `
 FROM user_affiliates ua
 JOIN users u ON u.id = ua.user_id
-WHERE (ua.aff_code_custom = true OR ua.aff_rebate_rate_percent IS NOT NULL)
+WHERE (ua.aff_code_custom = true OR ua.aff_rebate_rate_percent IS NOT NULL OR ua.aff_rebate_duration_days IS NOT NULL)
   AND (u.email ILIKE $1 OR u.username ILIKE $1)`
 
 	client := clientFromContext(ctx, r.client)
@@ -1464,6 +1514,7 @@ SELECT ua.user_id,
        ua.aff_code,
        ua.aff_code_custom,
        ua.aff_rebate_rate_percent,
+       ua.aff_rebate_duration_days,
        ua.aff_count` + baseFrom + `
 ORDER BY ua.updated_at DESC
 LIMIT $2 OFFSET $3`
@@ -1479,7 +1530,7 @@ LIMIT $2 OFFSET $3`
 		var e service.AffiliateAdminEntry
 		var rebate sql.NullFloat64
 		if err := rows.Scan(&e.UserID, &e.Email, &e.Username, &e.AffCode,
-			&e.AffCodeCustom, &rebate, &e.AffCount); err != nil {
+			&e.AffCodeCustom, &rebate, &e.AffRebateDurationDays, &e.AffCount); err != nil {
 			return nil, 0, err
 		}
 		if rebate.Valid {

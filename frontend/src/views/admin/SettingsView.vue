@@ -7681,17 +7681,18 @@
                         <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">{{ t('admin.settings.features.affiliate.customUsers.col.username') }}</th>
                         <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">{{ t('admin.settings.features.affiliate.customUsers.col.code') }}</th>
                         <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">{{ t('admin.settings.features.affiliate.customUsers.col.rate') }}</th>
+                        <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">{{ t('admin.settings.features.affiliate.customUsers.col.duration') }}</th>
                         <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">{{ t('admin.settings.features.affiliate.customUsers.col.actions') }}</th>
                       </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-200 bg-white dark:divide-dark-700 dark:bg-dark-900">
                       <tr v-if="affiliateState.loading">
-                        <td colspan="6" class="px-3 py-6 text-center text-sm text-gray-500">
+                        <td colspan="7" class="px-3 py-6 text-center text-sm text-gray-500">
                           {{ t('common.loading') }}
                         </td>
                       </tr>
                       <tr v-else-if="affiliateState.entries.length === 0">
-                        <td colspan="6" class="px-3 py-6 text-center text-sm text-gray-500">
+                        <td colspan="7" class="px-3 py-6 text-center text-sm text-gray-500">
                           {{ t('admin.settings.features.affiliate.customUsers.empty') }}
                         </td>
                       </tr>
@@ -7715,6 +7716,11 @@
                         <td class="px-3 py-2 text-sm">
                           <span v-if="entry.aff_rebate_rate_percent != null">{{ entry.aff_rebate_rate_percent }}%</span>
                           <span v-else class="text-gray-400">{{ t('admin.settings.features.affiliate.customUsers.useGlobal') }}</span>
+                        </td>
+                        <td class="px-3 py-2 text-sm">
+                          <span v-if="entry.aff_rebate_duration_days == null" class="text-gray-400">{{ t('admin.settings.features.affiliate.customUsers.useGlobal') }}</span>
+                          <span v-else-if="entry.aff_rebate_duration_days === 0">{{ t('admin.settings.features.affiliate.customUsers.permanent') }}</span>
+                          <span v-else>{{ t('admin.settings.features.affiliate.customUsers.durationValue', { days: entry.aff_rebate_duration_days }, entry.aff_rebate_duration_days) }}</span>
                         </td>
                         <td class="px-3 py-2 text-sm">
                           <div class="flex items-center gap-2">
@@ -7860,6 +7866,20 @@
                 </div>
                 <p class="mt-1 text-xs text-gray-400">
                   {{ t('admin.settings.features.affiliate.modal.rateHint') }}
+                </p>
+              </div>
+              <div>
+                <label for="affiliate-custom-duration" class="input-label">{{ t('admin.settings.features.affiliate.modal.durationLabel') }}</label>
+                <input
+                  id="affiliate-custom-duration"
+                  v-model.trim="affiliateModal.durationDays"
+                  type="text"
+                  inputmode="numeric"
+                  class="input"
+                  aria-describedby="affiliate-custom-duration-hint"
+                />
+                <p id="affiliate-custom-duration-hint" class="mt-1 text-xs text-gray-400">
+                  {{ t('admin.settings.features.affiliate.modal.durationHint') }}
                 </p>
               </div>
             </div>
@@ -12969,6 +12989,7 @@ interface AffiliateModalState {
   editingEntry: AffiliateAdminEntry | null;
   code: string;
   rate: string | number;
+  durationDays: string;
   searchTimer: number | null;
 }
 
@@ -12982,6 +13003,7 @@ const affiliateModal = reactive<AffiliateModalState>({
   editingEntry: null,
   code: "",
   rate: "",
+  durationDays: "",
   searchTimer: null,
 });
 
@@ -13127,6 +13149,7 @@ function openAffiliateModal(entry: AffiliateAdminEntry | null) {
   affiliateModal.code = entry?.aff_code_custom ? entry.aff_code : "";
   affiliateModal.rate =
     entry?.aff_rebate_rate_percent != null ? String(entry.aff_rebate_rate_percent) : "";
+  affiliateModal.durationDays = String(entry?.aff_rebate_duration_days ?? "");
 }
 
 function closeAffiliateModal() {
@@ -13176,12 +13199,10 @@ const affiliateModalCanSubmit = computed(() => {
   }
   const codeFilled = affiliateModal.code.trim() !== "";
   const rateFilled = String(affiliateModal.rate ?? "").trim() !== "";
-  if (codeFilled || rateFilled) return true;
-  // Edit mode + empty rate input is a meaningful "clear" only if the user
-  // currently has an exclusive rate to clear.
+  if (codeFilled || rateFilled || affiliateModal.durationDays !== "") return true;
   return (
-    affiliateModal.mode === "edit" &&
-    affiliateModal.editingEntry?.aff_rebate_rate_percent != null
+    affiliateModal.editingEntry?.aff_rebate_rate_percent != null ||
+    affiliateModal.editingEntry?.aff_rebate_duration_days != null
   );
 });
 
@@ -13213,6 +13234,18 @@ async function submitAffiliateModal() {
     payload.aff_rebate_rate_percent = rateInput;
   }
 
+  const durationInput = affiliateModal.durationDays;
+  if (durationInput !== "") {
+    const days = Number(durationInput);
+    if (!/^\d+$/.test(durationInput) || days > 3650) {
+      appStore.showError(t("admin.settings.features.affiliate.modal.errorBadDuration"));
+      return;
+    }
+    payload.aff_rebate_duration_days = days;
+  } else if (affiliateModal.editingEntry?.aff_rebate_duration_days != null) {
+    payload.clear_rebate_duration = true;
+  }
+
   affiliateModal.saving = true;
   try {
     await affiliatesAPI.updateUserSettings(userId, payload);
@@ -13227,9 +13260,6 @@ async function submitAffiliateModal() {
   }
 }
 
-// askResetAffiliateUser prompts via the project ConfirmDialog, then on confirm
-// calls the backend "reset all" endpoint that clears both the exclusive rate
-// AND regenerates the invite code as a system random one.
 function askResetAffiliateUser(entry: AffiliateAdminEntry) {
   openAffiliateConfirm(
     t("admin.settings.features.affiliate.customUsers.resetTitle"),

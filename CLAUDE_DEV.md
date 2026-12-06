@@ -237,6 +237,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | 日期 | 功能 | 说明 | 主要文件 | Commit |
 |------|------|------|----------|--------|
+| 2026-12-06 | 专属用户返现有效期 | 管理员可按邀请人设置返现有效期，从被邀请用户注册时起算；留空沿用全局，0 为永久 | `backend/internal/service/affiliate_service.go`<br>`backend/migrations/270_affiliate_rebate_duration.sql`<br>`frontend/src/views/admin/SettingsView.vue` | 见本次提交 |
 | 2026-12-04 | 智商测试分组名称国际化 | 公开智商测试接口（SVG 与糖果）按 `Accept-Language` 用分组 `i18n` 译文展示分组名，无译文或分组已删除时沿用原名/快照名；译文表不出现在接口 JSON 中；前端切换语言时整页刷新重新拉取，无需改前端 | `backend/internal/service/intelligence_test_service.go`<br>`backend/internal/repository/intelligence_test_repo.go`<br>`backend/internal/handler/admin/intelligence_test_handler.go`<br>`backend/internal/service/intelligence_test_i18n_test.go` | 见本次提交 |
 | 2026-12-04 | 法律文档与拉新落地页 | 新增服务条款、隐私政策、退款政策三篇中英文 Markdown，走现有 `/legal/:documentId` 路由并按当前语言渲染（退款政策：仅退余额、7 天、仅 USDT，Polygon/BSC）；新增未登录可访问的 `/invite` 拉新落地页，展示后台配置的返现比例、转余额与 USDT 提现说明；公开设置新增 `affiliate_rebate_rate`；首页页脚补充条款入口；服务端 SEO 与后端模式白名单同步 `/invite`；仅静态检查，未编译/构建/运行测试 | `docs/legal/{terms,privacy,refund}.{zh,en}.md`<br>`frontend/src/views/public/InviteLandingView.vue`<br>`frontend/src/views/public/LegalDocumentView.vue`<br>`backend/internal/service/setting_public.go`<br>`backend/internal/web/seo.go` | 20ac1ab93 |
 | 2026-12-02 | 智能路由分组筛选 | 启用分组支持平台下拉与名称模糊搜索组合筛选，保留隐藏分组的勾选状态；仅静态检查，未编译/构建/运行测试 | `frontend/src/views/admin/SmartRoutingView.vue`<br>`frontend/src/i18n/locales/zh/admin/smartRouting.ts`<br>`frontend/src/i18n/locales/en/admin/smartRouting.ts` | c41044cba |
