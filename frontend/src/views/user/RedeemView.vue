@@ -1,7 +1,7 @@
 <template>
   <AppLayout>
-    <div :class="['mx-auto space-y-6', storeUrl ? 'max-w-7xl' : 'max-w-2xl']">
-      <div :class="storeUrl ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px]' : ''">
+    <div :class="['mx-auto space-y-6', storeUrl ? 'max-w-none' : 'max-w-2xl']">
+      <div :class="storeUrl ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]' : ''">
       <!-- Card Store iframe (left) -->
       <div v-if="storeUrl" class="card flex flex-col overflow-hidden">
         <div class="flex items-center justify-between gap-3 border-b border-gray-100 px-6 py-4 dark:border-dark-700">
@@ -598,7 +598,8 @@ onMounted(async () => {
 }
 
 .redeem-store-frame {
-  height: 480px;
+  height: 75vh;
+  min-height: 560px;
 }
 
 @media (min-width: 1024px) {
