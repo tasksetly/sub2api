@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import UserOrdersView from '../UserOrdersView.vue'
+import UserOrdersPanel from '../UserOrdersPanel.vue'
 import Select from '@/components/common/Select.vue'
 import Pagination from '@/components/common/Pagination.vue'
 
 const api = vi.hoisted(() => ({ getMyOrders: vi.fn(), getRefundEligibleProviders: vi.fn() }))
 vi.mock('@/api/payment', () => ({ paymentAPI: api }))
 vi.mock('@/stores', () => ({ useAppStore: () => ({ showError: vi.fn() }) }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('vue-i18n', async (importOriginal) => ({
   ...await importOriginal<typeof import('vue-i18n')>(),
   useI18n: () => ({ t: (key: string) => key })
@@ -21,9 +20,8 @@ beforeEach(() => {
 })
 
 async function openOrders() {
-  const wrapper = mount(UserOrdersView, {
+  const wrapper = mount(UserOrdersPanel, {
     global: { stubs: {
-      AppLayout: { template: '<div><slot /></div>' },
       OrderTable: true, BaseDialog: true, Icon: true, Pagination: true, teleport: true
     } }
   })
@@ -40,7 +38,7 @@ describe('order status filtering', () => {
     await select.get('button').trigger('click')
     await select.findAll('[role="option"]').find(option => option.text() === 'payment.status.pending')!.trigger('click')
     await flushPromises()
-    expect(api.getMyOrders).toHaveBeenLastCalledWith({ page: 1, page_size: 20, status: 'PENDING' })
+    expect(api.getMyOrders).toHaveBeenLastCalledWith({ page: 1, page_size: 10, status: 'PENDING' })
     expect(wrapper.getComponent(Pagination).props('page')).toBe(1)
     expect(api.getMyOrders).toHaveBeenCalledTimes(3)
   })
@@ -49,6 +47,6 @@ describe('order status filtering', () => {
     const wrapper = await openOrders()
     await wrapper.get('[title="common.refresh"]').trigger('click')
     await flushPromises()
-    expect(api.getMyOrders).toHaveBeenLastCalledWith({ page: 4, page_size: 20, status: undefined })
+    expect(api.getMyOrders).toHaveBeenLastCalledWith({ page: 4, page_size: 10, status: undefined })
   })
 })

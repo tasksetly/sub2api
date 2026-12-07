@@ -406,16 +406,10 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    // 我的订单已合并到充值页底部，旧链接重定向过去
     path: '/orders',
     name: 'OrderList',
-    component: () => import('@/views/user/UserOrdersView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: false,
-      title: 'My Orders',
-      titleKey: 'nav.myOrders',
-      requiresPayment: true
-    }
+    redirect: '/purchase'
   },
   {
     path: '/payment/qrcode',

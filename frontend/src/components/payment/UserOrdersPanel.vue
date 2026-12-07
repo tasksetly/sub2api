@@ -1,15 +1,14 @@
 <template>
-  <AppLayout>
-    <div class="space-y-4">
-      <!-- Filters -->
+  <div class="space-y-4">
+      <!-- Header + Filters -->
       <div class="card p-4">
         <div class="flex flex-wrap items-center gap-3">
+          <h3 class="text-base font-semibold text-gray-900 dark:text-white">{{ t('nav.myOrders') }}</h3>
           <Select v-model="currentFilter" :options="statusFilters" class="w-36" @change="handlePageChange(1)" />
           <div class="flex flex-1 items-center justify-end gap-2">
             <button @click="fetchOrders" :disabled="loading" class="btn btn-secondary" :title="t('common.refresh')">
               <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
             </button>
-            <button class="btn btn-primary" @click="router.push('/purchase')">{{ t('payment.result.backToRecharge') }}</button>
           </div>
         </div>
       </div>
@@ -39,7 +38,6 @@
         @update:page="handlePageChange"
         @update:pageSize="handlePageSizeChange"
       />
-    </div>
 
     <!-- Cancel Confirm Dialog -->
     <BaseDialog :show="!!cancelTargetId" :title="t('payment.orders.cancel')" width="narrow" @close="cancelTargetId = null">
@@ -77,18 +75,16 @@
         </div>
       </template>
     </BaseDialog>
-  </AppLayout>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores'
 import { paymentAPI } from '@/api/payment'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import type { PaymentOrder } from '@/types/payment'
-import AppLayout from '@/components/layout/AppLayout.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
@@ -96,7 +92,6 @@ import Icon from '@/components/icons/Icon.vue'
 import OrderTable from '@/components/payment/OrderTable.vue'
 
 const { t } = useI18n()
-const router = useRouter()
 const appStore = useAppStore()
 
 const loading = ref(false)
@@ -107,7 +102,7 @@ const currentFilter = ref('')
 const cancelTargetId = ref<number | null>(null)
 const refundTarget = ref<PaymentOrder | null>(null)
 const refundReason = ref('')
-const pagination = reactive({ page: 1, page_size: 20, total: 0 })
+const pagination = reactive({ page: 1, page_size: 10, total: 0 })
 
 const statusFilters = computed(() => [
   { value: '', label: t('common.all') },
