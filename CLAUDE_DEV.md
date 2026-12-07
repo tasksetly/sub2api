@@ -305,6 +305,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 | 2026-12-03 | 修复定时测试重复加入分组报错 | 定时测试/指纹计划「成功加入分组」每次成功都调用 `AddToGroup`，账号已在分组时触发 `account_groups_pkey` 唯一约束报错。现改为 `ON CONFLICT DO NOTHING` 幂等插入，保留原优先级。未运行构建与测试 | `backend/internal/repository/account_repo.go` | 见本次提交 |
 | 2026-12-07 | 兑换码页改为卡网充值 | 用户侧「兑换」菜单与页面标题改名「卡网充值」（路由 path 仍为 `/redeem`）。新增系统设置 `redeem_store_url`（后台站点设置「卡网地址」，后端校验 http(s)），配置后页面左侧 iframe 嵌入卡网、右侧为余额与兑换码输入，下方为服务端分页的兑换记录；该地址自动加入 CSP `frame-src`。未配置时保持原单列布局。未运行构建与测试 | `frontend/src/views/user/RedeemView.vue`<br>`frontend/src/views/admin/SettingsView.vue`<br>`backend/internal/service/setting_public.go`<br>`backend/internal/handler/admin/setting_handler_update.go` | 见本次提交 |
 | 2026-12-07 | 我的订单合并到充值页 | 侧边栏去掉「我的订单」，订单列表抽成 `UserOrdersPanel` 组件放在充值页（`/purchase`）底部，保留状态筛选、取消、退款功能，分页默认 10 条；旧 `/orders` 路由重定向到 `/purchase`，支付结果页「查看订单」改跳充值页。未运行构建与测试 | `frontend/src/components/payment/UserOrdersPanel.vue`<br>`frontend/src/views/user/PaymentView.vue`<br>`frontend/src/router/index.ts`<br>`frontend/src/components/layout/AppSidebar.vue` | 见本次提交 |
+| 2026-12-07 | 侧边栏去掉个人资料 | 「个人资料」只保留右上角头像下拉入口，侧边栏不再显示，并删除不再使用的 `UserIcon`。`/profile` 路由与页面不变。未运行构建与测试 | `frontend/src/components/layout/AppSidebar.vue` | 见本次提交 |
 
 ---
 
