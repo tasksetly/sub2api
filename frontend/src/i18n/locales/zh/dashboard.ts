@@ -903,7 +903,7 @@ export default {
   // Redeem
   redeem: {
     title: '卡网充值',
-    description: '在卡网购买兑换码后，在右侧输入兑换码充值余额或增加并发数',,
+    description: '在卡网购买兑换码后，在右侧输入兑换码充值余额或增加并发数',
     currentBalance: '当前余额',
     concurrency: '并发数',
     requests: '请求',

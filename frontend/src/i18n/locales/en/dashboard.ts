@@ -899,7 +899,7 @@ export default {
   // Redeem
   redeem: {
     title: 'Card Store Top-up',
-    description: 'Buy a redeem code from the card store, then enter it on the right to add balance or increase concurrency',,
+    description: 'Buy a redeem code from the card store, then enter it on the right to add balance or increase concurrency',
     currentBalance: 'Current Balance',
     concurrency: 'Concurrency',
     requests: 'requests',
