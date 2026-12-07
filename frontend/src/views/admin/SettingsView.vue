@@ -6719,6 +6719,24 @@
                 </p>
               </div>
 
+              <!-- Redeem Store URL (iframe) -->
+              <div>
+                <label
+                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
+                >
+                  {{ t("admin.settings.site.redeemStoreUrl") }}
+                </label>
+                <input
+                  v-model="form.redeem_store_url"
+                  type="url"
+                  class="input font-mono text-sm"
+                  :placeholder="t('admin.settings.site.redeemStoreUrlPlaceholder')"
+                />
+                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                  {{ t("admin.settings.site.redeemStoreUrlHint") }}
+                </p>
+              </div>
+
               <!-- Compact Home Page -->
               <div class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700">
                 <div>
@@ -9826,6 +9844,7 @@ const form = reactive<SettingsForm>({
   doc_url: "",
   home_content: "",
   redeem_store_html: "",
+  redeem_store_url: "",
   compact_home_enabled: false,
   backend_mode_enabled: false,
   hide_ccs_import_button: false,
@@ -11533,6 +11552,7 @@ async function saveSettings() {
       doc_url: form.doc_url,
       home_content: form.home_content,
       redeem_store_html: form.redeem_store_html,
+      redeem_store_url: form.redeem_store_url,
       compact_home_enabled: form.compact_home_enabled,
       backend_mode_enabled: form.backend_mode_enabled,
       hide_ccs_import_button: form.hide_ccs_import_button,

@@ -902,8 +902,8 @@ export default {
 
   // Redeem
   redeem: {
-    title: '兑换码',
-    description: '输入兑换码以充值余额或增加并发数',
+    title: '卡网充值',
+    description: '在卡网购买兑换码后，在右侧输入兑换码充值余额或增加并发数',,
     currentBalance: '当前余额',
     concurrency: '并发数',
     requests: '请求',
@@ -923,7 +923,9 @@ export default {
     codeRule2: '兑换码可以增加余额、并发数或试用权限',
     codeRule3: '如有兑换问题，请联系客服',
     codeRule4: '余额和并发数即时更新',
-    recentActivity: '最近活动',
+    recentActivity: '兑换记录',
+    storeTitle: '卡网商店',
+    storeOpenNewTab: '新窗口打开',
     historyWillAppear: '您的兑换历史将显示在这里',
     balanceAddedRedeem: '余额充值（兑换）',
     balanceAddedAffiliate: '余额充值（返现转入）',

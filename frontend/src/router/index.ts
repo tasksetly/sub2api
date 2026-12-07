@@ -292,7 +292,7 @@ const routes: RouteRecordRaw[] = [
     meta: {
       requiresAuth: true,
       requiresAdmin: false,
-      title: 'Redeem Code',
+      title: 'Card Store Top-up',
       titleKey: 'redeem.title',
       descriptionKey: 'redeem.description'
     }

@@ -347,6 +347,9 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if before.RedeemStoreHTML != after.RedeemStoreHTML {
 		changed = append(changed, "redeem_store_html")
 	}
+	if before.RedeemStoreURL != after.RedeemStoreURL {
+		changed = append(changed, "redeem_store_url")
+	}
 	if before.CompactHomeEnabled != after.CompactHomeEnabled {
 		changed = append(changed, "compact_home_enabled")
 	}

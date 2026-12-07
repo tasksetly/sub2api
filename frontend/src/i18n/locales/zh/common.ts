@@ -194,7 +194,7 @@ export default {
     batchImage: '批量生图',
     usage: '使用记录',
     supplierCosts: '供应商成本',
-    redeem: '兑换',
+    redeem: '卡网充值',
     affiliate: '邀请返现',
     affiliateManagement: '邀请返现',
     affiliateInviteRecords: '邀请记录',

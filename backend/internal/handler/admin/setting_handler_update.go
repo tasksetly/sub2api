@@ -164,6 +164,7 @@ type UpdateSettingsRequest struct {
 	DocURL                      string                `json:"doc_url"`
 	HomeContent                 string                `json:"home_content"`
 	RedeemStoreHTML             string                `json:"redeem_store_html"`
+	RedeemStoreURL              string                `json:"redeem_store_url"`
 	CompactHomeEnabled          bool                  `json:"compact_home_enabled"`
 	HideCcsImportButton         bool                  `json:"hide_ccs_import_button"`
 	PurchaseSubscriptionEnabled *bool                 `json:"purchase_subscription_enabled"`
@@ -1273,6 +1274,15 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		}
 	}
 
+	// 卡网地址验证（用于卡网充值页 iframe）
+	req.RedeemStoreURL = strings.TrimSpace(req.RedeemStoreURL)
+	if req.RedeemStoreURL != "" {
+		if err := config.ValidateAbsoluteHTTPURL(req.RedeemStoreURL); err != nil {
+			response.BadRequest(c, "Card store URL must be an absolute http(s) URL")
+			return
+		}
+	}
+
 	// Frontend URL 验证
 	req.FrontendURL = strings.TrimSpace(req.FrontendURL)
 	if req.FrontendURL != "" {
@@ -1672,6 +1682,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		DocURL:                                 req.DocURL,
 		HomeContent:                            req.HomeContent,
 		RedeemStoreHTML:                        req.RedeemStoreHTML,
+		RedeemStoreURL:                         req.RedeemStoreURL,
 		CompactHomeEnabled:                     req.CompactHomeEnabled,
 		HideCcsImportButton:                    req.HideCcsImportButton,
 		PurchaseSubscriptionEnabled:            purchaseEnabled,
@@ -2341,6 +2352,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		DocURL:                                                 updatedSettings.DocURL,
 		HomeContent:                                            updatedSettings.HomeContent,
 		RedeemStoreHTML:                                        updatedSettings.RedeemStoreHTML,
+		RedeemStoreURL:                                         updatedSettings.RedeemStoreURL,
 		CompactHomeEnabled:                                     updatedSettings.CompactHomeEnabled,
 		HideCcsImportButton:                                    updatedSettings.HideCcsImportButton,
 		PurchaseSubscriptionEnabled:                            updatedSettings.PurchaseSubscriptionEnabled,

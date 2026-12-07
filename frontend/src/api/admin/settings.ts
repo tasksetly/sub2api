@@ -493,6 +493,7 @@ export interface SystemSettings {
   doc_url: string;
   home_content: string;
   redeem_store_html: string;
+  redeem_store_url: string;
   compact_home_enabled: boolean;
   hide_ccs_import_button: boolean;
   table_default_page_size: number;
@@ -850,6 +851,7 @@ export interface UpdateSettingsRequest {
   doc_url?: string;
   home_content?: string;
   redeem_store_html?: string;
+  redeem_store_url?: string;
   compact_home_enabled?: boolean;
   hide_ccs_import_button?: boolean;
   table_default_page_size?: number;

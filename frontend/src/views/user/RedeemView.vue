@@ -1,6 +1,33 @@
 <template>
   <AppLayout>
-    <div class="mx-auto max-w-2xl space-y-6">
+    <div :class="['mx-auto space-y-6', storeUrl ? 'max-w-7xl' : 'max-w-2xl']">
+      <div :class="storeUrl ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px]' : ''">
+      <!-- Card Store iframe (left) -->
+      <div v-if="storeUrl" class="card flex flex-col overflow-hidden">
+        <div class="flex items-center justify-between gap-3 border-b border-gray-100 px-6 py-4 dark:border-dark-700">
+          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
+            {{ t('redeem.storeTitle') }}
+          </h2>
+          <a
+            :href="storeUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1 text-sm font-medium text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
+          >
+            <Icon name="externalLink" size="sm" />
+            {{ t('redeem.storeOpenNewTab') }}
+          </a>
+        </div>
+        <iframe
+          :src="storeUrl"
+          class="redeem-store-frame w-full border-0 bg-white"
+          referrerpolicy="no-referrer"
+          allow="clipboard-write"
+        ></iframe>
+      </div>
+
+      <!-- Redeem panel (right) -->
+      <div class="space-y-6">
       <!-- Current Balance Card -->
       <div class="card overflow-hidden">
         <div class="bg-gradient-to-br from-primary-500 to-primary-600 px-6 py-8 text-center">
@@ -203,6 +230,8 @@
             </div>
           </div>
         </div>
+      </div>
+      </div>
       </div>
 
       <!-- Recent Activity -->
@@ -414,6 +443,19 @@ let historyRequest = 0
 let loadedHistoryPageSize = 20
 const contactInfo = ref('')
 const redeemStoreHtml = ref('')
+const storeUrl = ref('')
+
+// 只允许 http(s) 地址作为卡网 iframe，防止 javascript: 等协议
+const normalizeStoreUrl = (raw: string) => {
+  const value = raw.trim()
+  if (!value) return ''
+  try {
+    const parsed = new URL(value)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : ''
+  } catch {
+    return ''
+  }
+}
 
 // Helper functions for history display
 const isBalanceType = (type: string) => {
@@ -536,6 +578,7 @@ onMounted(async () => {
     const settings = await authAPI.getPublicSettings()
     contactInfo.value = settings.contact_info || ''
     redeemStoreHtml.value = sanitizeRedeemStoreHtml(settings.redeem_store_html || '')
+    storeUrl.value = normalizeStoreUrl(settings.redeem_store_url || '')
   } catch (error) {
     console.error('Failed to load redeem page settings:', error)
   }
@@ -552,6 +595,17 @@ onMounted(async () => {
 .fade-leave-to {
   opacity: 0;
   transform: translateY(-8px);
+}
+
+.redeem-store-frame {
+  height: 480px;
+}
+
+@media (min-width: 1024px) {
+  .redeem-store-frame {
+    height: calc(100vh - 220px);
+    min-height: 640px;
+  }
 }
 
 .redeem-store-content :deep(p + p),

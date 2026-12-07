@@ -816,6 +816,9 @@ export default {
           '<p>还没有兑换码？<a href="https://store.example.com">前往商店购买</a></p>',
         redeemStoreHtmlHint:
           '显示在用户兑换页输入框上方。支持常用文本 HTML 和 http(s) 超链接；链接会在新窗口打开。留空则不显示。',
+        redeemStoreUrl: '卡网地址',
+        redeemStoreUrlPlaceholder: 'https://shop.example.com',
+        redeemStoreUrlHint: '卡网充值页左侧以 iframe 嵌入该地址，仅支持 http(s) 链接，留空则不显示。目标站点需允许被 iframe 嵌入。',
         compactHome: '简洁首页',
         compactHomeHint: '未设置自定义首页内容时，展示简洁的站点信息页面。',
         hideCcsImportButton: '隐藏 CCS 导入按钮',

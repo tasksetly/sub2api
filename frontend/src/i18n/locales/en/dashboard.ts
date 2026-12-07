@@ -898,8 +898,8 @@ export default {
 
   // Redeem
   redeem: {
-    title: 'Redeem Code',
-    description: 'Enter your redeem code to add balance or increase concurrency',
+    title: 'Card Store Top-up',
+    description: 'Buy a redeem code from the card store, then enter it on the right to add balance or increase concurrency',,
     currentBalance: 'Current Balance',
     concurrency: 'Concurrency',
     requests: 'requests',
@@ -919,7 +919,9 @@ export default {
     codeRule2: 'Codes may add balance, increase concurrency, or grant trial access',
     codeRule3: 'Contact support if you have issues redeeming a code',
     codeRule4: 'Balance and concurrency updates are immediate',
-    recentActivity: 'Recent Activity',
+    recentActivity: 'Redemption History',
+    storeTitle: 'Card Store',
+    storeOpenNewTab: 'Open in new tab',
     historyWillAppear: 'Your redemption history will appear here',
     balanceAddedRedeem: 'Balance Added (Redeem)',
     balanceAddedAffiliate: 'Balance Added (Affiliate Transfer)',

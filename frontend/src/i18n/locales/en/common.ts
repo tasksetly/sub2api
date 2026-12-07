@@ -194,7 +194,7 @@ export default {
     batchImage: 'Batch Images',
     usage: 'Usage',
     supplierCosts: 'Supplier Costs',
-    redeem: 'Redeem',
+    redeem: 'Card Store Top-up',
     affiliate: 'Invite Cashback',
     affiliateManagement: 'Invite Cashback',
     affiliateInviteRecords: 'Invite Records',

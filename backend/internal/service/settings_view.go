@@ -160,6 +160,7 @@ type SystemSettings struct {
 	DocURL                      string
 	HomeContent                 string
 	RedeemStoreHTML             string
+	RedeemStoreURL              string
 	CompactHomeEnabled          bool
 	HideCcsImportButton         bool
 	PurchaseSubscriptionEnabled bool
@@ -364,6 +365,7 @@ type PublicSettings struct {
 	DocURL                              string
 	HomeContent                         string
 	RedeemStoreHTML                     string
+	RedeemStoreURL                      string
 	CompactHomeEnabled                  bool
 	HideCcsImportButton                 bool
 
