@@ -664,6 +664,9 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpA
 		adminSettings.PUT("/notification-webhook", h.Admin.Setting.UpdateNotificationWebhookSettings)
 		adminSettings.GET("/notification-webhook/deliveries", h.Admin.Setting.ListNotificationWebhookDeliveries)
 		adminSettings.POST("/notification-webhook/test", h.Admin.Setting.TestNotificationWebhook)
+		// 管理员充值/异地登录提醒
+		adminSettings.GET("/admin-notification", h.Admin.Setting.GetAdminNotificationSettings)
+		adminSettings.PUT("/admin-notification", h.Admin.Setting.UpdateAdminNotificationSettings)
 		// 流超时处理配置
 		adminSettings.GET("/stream-timeout", h.Admin.Setting.GetStreamTimeoutSettings)
 		adminSettings.PUT("/stream-timeout", h.Admin.Setting.UpdateStreamTimeoutSettings)

@@ -33,6 +33,9 @@ const (
 	NotificationEmailEventCyberPolicyNotice           = "content_moderation.cyber_policy_notice"
 	NotificationEmailEventOpsAlert                    = "ops.alert"
 	NotificationEmailEventOpsScheduledReport          = "ops.scheduled_report"
+	// 管理员安全/资金提醒，收件人为后台配置的管理员通知邮箱。
+	NotificationEmailEventAdminBalanceAdjusted  = "admin.balance.adjusted"
+	NotificationEmailEventAdminLoginNewLocation = "admin.login.new_location"
 
 	notificationEmailTemplateKeyPrefix    = "notification_email_template:"
 	notificationEmailPreferenceKeyPrefix  = "notification_email_preference:"
@@ -943,6 +946,7 @@ func notificationEmailSampleVariables(locale string) map[string]string {
 			"report_html":         "<h2>日报</h2><p>请求量：2,374</p>",
 		}
 		addNotificationEmailOpsSummarySampleVariables(variables)
+		addNotificationEmailAdminSampleVariables(variables, notificationEmailLocaleChinese)
 		return variables
 	}
 	variables := map[string]string{
@@ -991,7 +995,39 @@ func notificationEmailSampleVariables(locale string) map[string]string {
 		"report_html":         "<h2>Daily summary</h2><p>Requests: 2,374</p>",
 	}
 	addNotificationEmailOpsSummarySampleVariables(variables)
+	addNotificationEmailAdminSampleVariables(variables, notificationEmailDefaultLocale)
 	return variables
+}
+
+func addNotificationEmailAdminSampleVariables(variables map[string]string, locale string) {
+	variables["target_user_id"] = "1001"
+	variables["target_email"] = "user@example.com"
+	variables["actor_id"] = "1"
+	variables["actor_email"] = "admin@example.com"
+	variables["adjustment_amount"] = "50.00"
+	variables["balance_before"] = "12.34"
+	variables["balance_after"] = "62.34"
+	variables["adjusted_at"] = "2026-05-20 12:00:00"
+	variables["ip"] = "203.0.113.42"
+	variables["login_ip"] = "203.0.113.42"
+	variables["previous_ip"] = "198.51.100.7"
+	variables["location"] = "203.0.113.0/24"
+	variables["login_time"] = "2026-05-20 12:00:00"
+	variables["login_method"] = "password"
+	variables["user_agent"] = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
+	if locale == notificationEmailLocaleChinese {
+		variables["target_name"] = "张三"
+		variables["account_email"] = "admin@example.com"
+		variables["account_name"] = "管理员"
+		variables["operation"] = "add"
+		variables["notes"] = "工单补偿"
+		return
+	}
+	variables["target_name"] = "Alex"
+	variables["account_email"] = "admin@example.com"
+	variables["account_name"] = "Admin"
+	variables["operation"] = "add"
+	variables["notes"] = "Support compensation"
 }
 
 func addNotificationEmailOpsSummarySampleVariables(variables map[string]string) {
@@ -1034,6 +1070,8 @@ var notificationEmailEventOrder = []string{
 	NotificationEmailEventCyberPolicyNotice,
 	NotificationEmailEventOpsAlert,
 	NotificationEmailEventOpsScheduledReport,
+	NotificationEmailEventAdminBalanceAdjusted,
+	NotificationEmailEventAdminLoginNewLocation,
 }
 
 var notificationEmailEventDefinitions = map[string]NotificationEmailEventInfo{
@@ -1151,6 +1189,25 @@ var notificationEmailEventDefinitions = map[string]NotificationEmailEventInfo{
 			),
 			append(append([]string{}, notificationEmailOpsSummaryPlaceholders...), "report_detail_display", "report_html")...,
 		),
+	},
+	NotificationEmailEventAdminBalanceAdjusted: {
+		Event:       NotificationEmailEventAdminBalanceAdjusted,
+		Label:       "Admin balance adjustment",
+		Description: "Sent to configured admin notification emails when an administrator changes a user's balance.",
+		Category:    "admin",
+		Optional:    false,
+		Placeholders: append(append([]string{}, notificationEmailCommonPlaceholders...),
+			"target_user_id", "target_email", "target_name", "operation", "adjustment_amount",
+			"balance_before", "balance_after", "actor_id", "actor_email", "notes", "adjusted_at", "ip"),
+	},
+	NotificationEmailEventAdminLoginNewLocation: {
+		Event:       NotificationEmailEventAdminLoginNewLocation,
+		Label:       "Admin login from a new location",
+		Description: "Sent to configured admin notification emails when an administrator signs in from an unfamiliar network.",
+		Category:    "admin",
+		Optional:    false,
+		Placeholders: append(append([]string{}, notificationEmailCommonPlaceholders...),
+			"account_email", "account_name", "login_ip", "previous_ip", "location", "login_time", "login_method", "user_agent"),
 	},
 }
 
@@ -1434,6 +1491,70 @@ var notificationEmailOfficialTemplates = map[string]map[string]notificationEmail
 		notificationEmailLocaleChinese: {
 			Subject: "[运维报表] {{report_name}}",
 			HTML:    notificationEmailOpsScheduledReportTemplate(notificationEmailLocaleChinese),
+		},
+	},
+	NotificationEmailEventAdminBalanceAdjusted: {
+		notificationEmailDefaultLocale: {
+			Subject: "[{{site_name}}] Admin balance adjustment - {{target_email}}",
+			HTML: notificationEmailCard("#dc2626", "Admin balance adjustment", `
+<p>An administrator changed a user's balance. Review it if you did not expect this operation.</p>
+<table style="width:100%;border-collapse:collapse;">
+  <tr><td>Target user</td><td>{{target_name}} &lt;{{target_email}}&gt; (#{{target_user_id}})</td></tr>
+  <tr><td>Operation</td><td>{{operation}}</td></tr>
+  <tr><td>Adjustment</td><td>{{adjustment_amount}}</td></tr>
+  <tr><td>Balance before / after</td><td>{{balance_before}} → {{balance_after}}</td></tr>
+  <tr><td>Operator</td><td>#{{actor_id}} {{actor_email}}</td></tr>
+  <tr><td>Notes</td><td>{{notes}}</td></tr>
+  <tr><td>Time</td><td>{{adjusted_at}}</td></tr>
+  <tr><td>Source IP</td><td>{{ip}}</td></tr>
+</table>`),
+		},
+		notificationEmailLocaleChinese: {
+			Subject: "[{{site_name}}] 管理员余额调整 - {{target_email}}",
+			HTML: notificationEmailCard("#dc2626", "管理员余额调整", `
+<p>有管理员调整了用户余额。若非您本人或预期内的操作，请立即核查。</p>
+<table style="width:100%;border-collapse:collapse;">
+  <tr><td>目标用户</td><td>{{target_name}} &lt;{{target_email}}&gt; (#{{target_user_id}})</td></tr>
+  <tr><td>操作类型</td><td>{{operation}}</td></tr>
+  <tr><td>调整金额</td><td>{{adjustment_amount}}</td></tr>
+  <tr><td>调整前后余额</td><td>{{balance_before}} → {{balance_after}}</td></tr>
+  <tr><td>操作管理员</td><td>#{{actor_id}} {{actor_email}}</td></tr>
+  <tr><td>备注</td><td>{{notes}}</td></tr>
+  <tr><td>操作时间</td><td>{{adjusted_at}}</td></tr>
+  <tr><td>来源 IP</td><td>{{ip}}</td></tr>
+</table>`),
+		},
+	},
+	NotificationEmailEventAdminLoginNewLocation: {
+		notificationEmailDefaultLocale: {
+			Subject: "[{{site_name}}] Admin login from a new location",
+			HTML: notificationEmailCard("#d97706", "New admin login location", `
+<p>An administrator account signed in from a network it has not used before.</p>
+<table style="width:100%;border-collapse:collapse;">
+  <tr><td>Account</td><td>{{account_name}} &lt;{{account_email}}&gt;</td></tr>
+  <tr><td>Login IP</td><td>{{login_ip}}</td></tr>
+  <tr><td>Previous IP</td><td>{{previous_ip}}</td></tr>
+  <tr><td>Network</td><td>{{location}}</td></tr>
+  <tr><td>Method</td><td>{{login_method}}</td></tr>
+  <tr><td>Time</td><td>{{login_time}}</td></tr>
+  <tr><td>User agent</td><td>{{user_agent}}</td></tr>
+</table>
+<p>If this was not you, change the password and revoke active sessions immediately.</p>`),
+		},
+		notificationEmailLocaleChinese: {
+			Subject: "[{{site_name}}] 管理员异地登录提醒",
+			HTML: notificationEmailCard("#d97706", "管理员异地登录", `
+<p>检测到管理员账号从新的网络位置登录。</p>
+<table style="width:100%;border-collapse:collapse;">
+  <tr><td>账号</td><td>{{account_name}} &lt;{{account_email}}&gt;</td></tr>
+  <tr><td>登录 IP</td><td>{{login_ip}}</td></tr>
+  <tr><td>上次 IP</td><td>{{previous_ip}}</td></tr>
+  <tr><td>网络段</td><td>{{location}}</td></tr>
+  <tr><td>登录方式</td><td>{{login_method}}</td></tr>
+  <tr><td>登录时间</td><td>{{login_time}}</td></tr>
+  <tr><td>客户端</td><td>{{user_agent}}</td></tr>
+</table>
+<p>若不是您本人操作，请立即修改密码并撤销所有登录会话。</p>`),
 		},
 	},
 }

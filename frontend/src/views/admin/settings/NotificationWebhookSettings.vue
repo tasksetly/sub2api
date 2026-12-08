@@ -51,6 +51,54 @@
       </fieldset>
     </section>
 
+    <section class="card space-y-5 p-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('admin.settings.adminNotification.title') }}</h2>
+        <button type="button" class="btn btn-ghost" :disabled="adminBusy" @click="loadAdminSettings">
+          <Icon name="refresh" size="sm" :class="{ 'animate-spin': adminLoading }" />
+          {{ t('common.refresh') }}
+        </button>
+      </div>
+      <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('admin.settings.adminNotification.description') }}</p>
+      <p v-if="adminLoadError" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ adminLoadError }}</p>
+      <fieldset :disabled="adminBusy || !adminLoaded" class="space-y-5">
+        <label class="flex items-center justify-between gap-4 text-sm text-gray-900 dark:text-white">
+          {{ t('admin.settings.adminNotification.enabled') }}
+          <Toggle v-model="adminEnabled" :aria-label="t('admin.settings.adminNotification.enabled')" />
+        </label>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="flex items-center gap-2 text-sm text-gray-900 dark:text-white">
+            <input v-model="rechargeEnabled" type="checkbox" />
+            {{ t('admin.settings.adminNotification.recharge') }}
+          </label>
+          <label class="flex items-center gap-2 text-sm text-gray-900 dark:text-white">
+            <input v-model="loginEnabled" type="checkbox" />
+            {{ t('admin.settings.adminNotification.login') }}
+          </label>
+        </div>
+        <label class="flex items-center gap-2 text-sm text-gray-900 dark:text-white">
+          <input v-model="webhookChannel" type="checkbox" />
+          {{ t('admin.settings.adminNotification.webhookChannel') }}
+        </label>
+        <p v-if="webhookChannel && adminSaved && !adminSaved.webhook_configured" class="text-xs text-amber-700 dark:text-amber-400">
+          {{ t('admin.settings.adminNotification.webhookNotConfigured') }}
+        </p>
+        <label class="flex items-center gap-2 text-sm text-gray-900 dark:text-white">
+          <input v-model="emailChannel" type="checkbox" />
+          {{ t('admin.settings.adminNotification.emailChannel') }}
+        </label>
+        <div v-if="emailChannel">
+          <label for="admin-notification-recipients" class="input-label">{{ t('admin.settings.adminNotification.recipients') }}</label>
+          <textarea id="admin-notification-recipients" v-model="recipientsText" rows="3" class="input font-mono" :placeholder="t('admin.settings.adminNotification.recipientsPlaceholder')" />
+          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.adminNotification.recipientsHint') }}</p>
+        </div>
+        <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.adminNotification.eventHint') }}</p>
+        <button type="button" class="btn btn-primary" :disabled="!adminCanSave" @click="saveAdminSettings">
+          {{ adminSaving ? t('common.saving') : t('common.save') }}
+        </button>
+      </fieldset>
+    </section>
+
     <section class="card space-y-4 p-6">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('admin.settings.webhook.deliveries') }}</h2>
@@ -74,7 +122,7 @@
           </thead>
           <tbody class="divide-y divide-gray-100 text-gray-700 dark:divide-dark-700 dark:text-gray-300">
             <tr v-for="item in deliveries" :key="item.id">
-              <td class="py-3 pr-4 font-mono">#{{ item.order_id }}</td>
+              <td class="py-3 pr-4 font-mono">{{ item.order_id ? `#${item.order_id}` : item.event_type }}</td>
               <td class="whitespace-nowrap py-3 pr-4">{{ t(`admin.settings.webhook.status.${item.status}`) }}</td>
               <td class="py-3 pr-4">{{ item.attempts }} / 5</td>
               <td class="whitespace-nowrap py-3 pr-4">{{ formatDate(item.created_at) }}</td>
@@ -98,7 +146,9 @@ import { extractApiErrorCode, extractApiErrorMessage } from '@/utils/apiError'
 import {
   getNotificationWebhookSettings, updateNotificationWebhookSettings,
   listNotificationWebhookDeliveries, testNotificationWebhook,
-  type NotificationWebhookSettings, type NotificationWebhookDelivery
+  getAdminNotificationSettings, updateAdminNotificationSettings,
+  type NotificationWebhookSettings, type NotificationWebhookDelivery,
+  type AdminNotificationSettings
 } from '@/api/admin/webhooks'
 
 const { t, locale } = useI18n()
@@ -118,6 +168,29 @@ const deliveries = ref<NotificationWebhookDelivery[]>([])
 const historyLoading = ref(false)
 const historyError = ref('')
 const busy = computed(() => loading.value || saving.value || testing.value)
+
+const adminSaved = ref<AdminNotificationSettings | null>(null)
+const adminEnabled = ref(true)
+const rechargeEnabled = ref(true)
+const loginEnabled = ref(true)
+const webhookChannel = ref(true)
+const emailChannel = ref(false)
+const recipientsText = ref('')
+const adminLoaded = ref(false)
+const adminLoading = ref(false)
+const adminSaving = ref(false)
+const adminLoadError = ref('')
+const adminBusy = computed(() => adminLoading.value || adminSaving.value)
+const adminRecipients = computed(() => recipientsText.value.split(/[,;\s]+/).map((item) => item.trim()).filter(Boolean))
+const adminDirty = computed(() => !!adminSaved.value && (
+  adminEnabled.value !== adminSaved.value.enabled ||
+  rechargeEnabled.value !== adminSaved.value.recharge_enabled ||
+  loginEnabled.value !== adminSaved.value.login_enabled ||
+  webhookChannel.value !== adminSaved.value.webhook_enabled ||
+  emailChannel.value !== adminSaved.value.email_enabled ||
+  adminRecipients.value.join(',') !== adminSaved.value.email_recipients.join(',')
+))
+const adminCanSave = computed(() => adminLoaded.value && !adminBusy.value && adminDirty.value)
 const dirty = computed(() => !!saved.value && (
   enabled.value !== saved.value.enabled || url.value.trim() !== saved.value.webhook_url || secret.value !== '' || clearSecret.value
 ))
@@ -199,8 +272,54 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat(locale.value, { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value))
 }
 
+function applyAdminSettings(value: AdminNotificationSettings) {
+  adminSaved.value = value
+  adminEnabled.value = value.enabled
+  rechargeEnabled.value = value.recharge_enabled
+  loginEnabled.value = value.login_enabled
+  webhookChannel.value = value.webhook_enabled
+  emailChannel.value = value.email_enabled
+  recipientsText.value = value.email_recipients.join('\n')
+}
+
+async function loadAdminSettings() {
+  if (adminBusy.value) return
+  adminLoading.value = true
+  adminLoaded.value = false
+  adminLoadError.value = ''
+  try {
+    applyAdminSettings(await getAdminNotificationSettings())
+    adminLoaded.value = true
+  } catch (error) {
+    adminLoadError.value = extractApiErrorMessage(error, t('admin.settings.adminNotification.loadFailed'))
+  } finally {
+    adminLoading.value = false
+  }
+}
+
+async function saveAdminSettings() {
+  if (!adminCanSave.value) return
+  adminSaving.value = true
+  try {
+    applyAdminSettings(await updateAdminNotificationSettings({
+      enabled: adminEnabled.value,
+      recharge_enabled: rechargeEnabled.value,
+      login_enabled: loginEnabled.value,
+      webhook_enabled: webhookChannel.value,
+      email_enabled: emailChannel.value,
+      email_recipients: adminRecipients.value
+    }))
+    appStore.showSuccess(t('common.saved'))
+  } catch (error) {
+    appStore.showError(extractApiErrorMessage(error, t('admin.settings.adminNotification.saveFailed')))
+  } finally {
+    adminSaving.value = false
+  }
+}
+
 onMounted(() => {
   void loadSettings()
+  void loadAdminSettings()
   void loadHistory()
 })
 </script>

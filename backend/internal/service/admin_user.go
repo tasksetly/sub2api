@@ -561,6 +561,22 @@ func (s *adminServiceImpl) UpdateUserBalance(ctx context.Context, userID int64, 
 		s.authCacheInvalidator.InvalidateAuthCacheByUserID(ctx, userID)
 	}
 	s.tryAccrueAffiliateRebateForAdminRecharge(ctx, userID, operation, balance)
+	if balanceDiff != 0 && s.adminNotification != nil {
+		actor := AdminActorFromContext(ctx)
+		s.adminNotification.NotifyBalanceChange(AdminBalanceNotice{
+			UserID:     userID,
+			UserEmail:  user.Email,
+			UserName:   user.Username,
+			Operation:  operation,
+			Before:     change.Old,
+			After:      change.New,
+			ActorID:    actor.ID,
+			ActorEmail: actor.Email,
+			Notes:      notes,
+			IP:         actor.IP,
+			UserAgent:  actor.UserAgent,
+		})
+	}
 
 	if s.billingCacheService != nil {
 		go func() {

@@ -81,4 +81,10 @@ const (
 
 	// ClaudeCodeVersion stores the extracted Claude Code version from User-Agent (e.g. "2.1.22")
 	ClaudeCodeVersion Key = "ctx_claude_code_version"
+
+	// ClientIP 是请求的真实客户端 IP，由认证入口中间件写入，供服务层做登录地点判断。
+	ClientIP Key = "ctx_client_ip"
+
+	// ClientUserAgent 是请求的 User-Agent，由认证入口中间件写入，供登录告警记录设备信息。
+	ClientUserAgent Key = "ctx_client_user_agent"
 )

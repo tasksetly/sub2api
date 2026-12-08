@@ -20,7 +20,11 @@ import (
 const (
 	SettingKeyNotificationWebhook = "notification_webhook"
 	WebhookEventRechargeCompleted = "payment.recharge.completed"
-	WebhookMaxAttempts            = 5
+	// WebhookEventAdminBalanceAdjusted 管理员调整用户余额（充值/扣减/设值）。
+	WebhookEventAdminBalanceAdjusted = "admin.balance.adjusted"
+	// WebhookEventAdminLoginNewLocation 管理员从新地点登录。
+	WebhookEventAdminLoginNewLocation = "admin.login.new_location"
+	WebhookMaxAttempts                = 5
 )
 
 type NotificationWebhookSettings struct {
@@ -67,6 +71,7 @@ type NotificationWebhookDelivery struct {
 
 type NotificationWebhookRepository interface {
 	SaveConfig(context.Context, string, string) (bool, error)
+	Enqueue(context.Context, string, string, int64, string, []byte) error
 	Claim(context.Context, string) (*NotificationWebhookDelivery, error)
 	Finish(context.Context, int64, string, string, int, string, time.Time) error
 	ListRecent(context.Context) ([]NotificationWebhookDelivery, error)
@@ -230,4 +235,27 @@ func (s *NotificationWebhookService) ListRecent(ctx context.Context) ([]Notifica
 		return nil, ErrServiceUnavailable
 	}
 	return s.repo.ListRecent(ctx)
+}
+
+// EnqueueEvent 把业务事件写入持久化投递队列，由后台 worker 负责签名与重试。
+// webhook 未启用或未配置时返回 false，调用方无需把它当成错误。
+func (s *NotificationWebhookService) EnqueueEvent(ctx context.Context, eventID, eventType string, orderID int64, payload any) (bool, error) {
+	if s == nil || s.repo == nil {
+		return false, ErrServiceUnavailable
+	}
+	config, destination, err := s.readConfig(ctx)
+	if err != nil {
+		return false, err
+	}
+	if !config.Enabled || config.Version == "" || destination.URL == "" {
+		return false, nil
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return false, err
+	}
+	if err := s.repo.Enqueue(ctx, eventID, eventType, orderID, config.Version, raw); err != nil {
+		return false, err
+	}
+	return true, nil
 }

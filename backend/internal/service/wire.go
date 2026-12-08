@@ -72,6 +72,7 @@ func ProvideAuthService(
 	affiliateService *AffiliateService,
 	userPlatformQuotaRepo UserPlatformQuotaRepository,
 	mcpOAuthService *MCPOAuthService,
+	adminNotificationService *AdminNotificationService,
 ) *AuthService {
 	svc := NewAuthService(
 		entClient,
@@ -92,6 +93,57 @@ func ProvideAuthService(
 	svc.SetAliyunCaptchaService(aliyunCaptchaService)
 	if mcpOAuthService != nil {
 		svc.SetMCPGrantRevoker(mcpOAuthService)
+	}
+	svc.SetAdminNotificationService(adminNotificationService)
+	return svc
+}
+
+// ProvideAdminNotificationService creates the admin recharge/login alert service.
+func ProvideAdminNotificationService(
+	settings SettingRepository,
+	webhook *NotificationWebhookService,
+	notificationEmailService *NotificationEmailService,
+) *AdminNotificationService {
+	return NewAdminNotificationService(settings, webhook, notificationEmailService)
+}
+
+// ProvideAdminService wires the admin notification service into AdminService
+// while keeping NewAdminService's public constructor compatible with tests.
+func ProvideAdminService(
+	cfg *config.Config,
+	userRepo UserRepository,
+	groupRepo AdminGroupRepository,
+	accountRepo AdminAccountRepository,
+	proxyRepo ProxyRepository,
+	apiKeyRepo APIKeyRepository,
+	redeemCodeRepo RedeemCodeRepository,
+	userGroupRateRepo UserGroupRateRepository,
+	userRPMCache UserRPMCache,
+	billingCacheService *BillingCacheService,
+	proxyProber ProxyExitInfoProber,
+	proxyLatencyCache ProxyLatencyCache,
+	authCacheInvalidator APIKeyAuthCacheInvalidator,
+	entClient *dbent.Client,
+	settingService *SettingService,
+	defaultSubAssigner DefaultSubscriptionAssigner,
+	userSubRepo UserSubscriptionRepository,
+	privacyClientFactory PrivacyClientFactory,
+	runtimeBlocker AccountRuntimeBlocker,
+	affiliateService *AffiliateService,
+	compositeRouteRepo CompositeModelRouteRepository,
+	compositeResolver *CompositeRouteResolver,
+	channelCacheInvalidator ChannelCacheInvalidator,
+	adminNotificationService *AdminNotificationService,
+) AdminService {
+	svc := NewAdminService(
+		cfg, userRepo, groupRepo, accountRepo, proxyRepo, apiKeyRepo, redeemCodeRepo,
+		userGroupRateRepo, userRPMCache, billingCacheService, proxyProber, proxyLatencyCache,
+		authCacheInvalidator, entClient, settingService, defaultSubAssigner, userSubRepo,
+		privacyClientFactory, runtimeBlocker, affiliateService, compositeRouteRepo,
+		compositeResolver, channelCacheInvalidator,
+	)
+	if impl, ok := svc.(*adminServiceImpl); ok {
+		impl.SetAdminNotificationService(adminNotificationService)
 	}
 	return svc
 }
@@ -963,7 +1015,8 @@ var ProviderSet = wire.NewSet(
 	ProvideBillingCacheService,
 	NewAnnouncementService,
 	NewTicketService,
-	NewAdminService,
+	ProvideAdminNotificationService,
+	ProvideAdminService,
 	NewGatewayService,
 	NewOpenAIGatewayService,
 	ProvideImageStorageSettingService,

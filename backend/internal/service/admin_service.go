@@ -743,6 +743,7 @@ type adminServiceImpl struct {
 	privacyClientFactory PrivacyClientFactory
 	runtimeBlocker       AccountRuntimeBlocker
 	affiliateService     adminRechargeAffiliateAccruer
+	adminNotification    *AdminNotificationService
 	compositeRouteRepo   CompositeModelRouteRepository
 	compositeResolver    *CompositeRouteResolver
 	// 分组平台变更后用来失效渠道缓存；可为 nil（缓存会在 TTL 到期后自然重建）
@@ -819,4 +820,9 @@ func NewAdminService(
 
 		channelCacheInvalidator: channelCacheInvalidator,
 	}
+}
+
+// SetAdminNotificationService 注入管理员余额调整提醒；可为 nil。
+func (s *adminServiceImpl) SetAdminNotificationService(svc *AdminNotificationService) {
+	s.adminNotification = svc
 }

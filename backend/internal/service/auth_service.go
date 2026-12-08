@@ -87,6 +87,14 @@ type AuthService struct {
 	defaultSubAssigner    DefaultSubscriptionAssigner
 	userPlatformQuotaRepo UserPlatformQuotaRepository
 	mcpGrantRevoker       MCPGrantRevoker
+	adminNotification     *AdminNotificationService
+}
+
+// SetAdminNotificationService 注入管理员异地登录提醒；可为 nil。
+func (s *AuthService) SetAdminNotificationService(svc *AdminNotificationService) {
+	if s != nil {
+		s.adminNotification = svc
+	}
 }
 
 type CaptchaProof struct {

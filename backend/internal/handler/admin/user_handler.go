@@ -423,7 +423,14 @@ func (h *UserHandler) UpdateBalance(c *gin.Context) {
 		Body:   req,
 	}
 	executeAdminIdempotentJSONWithResponse(c, "admin.users.balance.update", idempotencyPayload, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
-		user, execErr := h.adminService.UpdateUserBalance(ctx, userID, req.Balance, req.Operation, req.Notes)
+		// 把操作管理员与来源信息带进 service 层，供余额调整提醒使用。
+		actorCtx := service.WithAdminActor(ctx, service.AdminActor{
+			ID:        getAdminIDFromContext(c),
+			Email:     c.GetString(middleware.ContextKeyAuthEmail),
+			IP:        middleware.SecurityClientIP(c),
+			UserAgent: c.Request.UserAgent(),
+		})
+		user, execErr := h.adminService.UpdateUserBalance(actorCtx, userID, req.Balance, req.Operation, req.Notes)
 		if execErr != nil {
 			return nil, execErr
 		}

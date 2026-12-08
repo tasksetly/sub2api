@@ -61,6 +61,7 @@ type SettingHandler struct {
 	userAttributeService       *service.UserAttributeService
 	notificationEmailService   *service.NotificationEmailService
 	notificationWebhookService *service.NotificationWebhookService
+	adminNotificationService   *service.AdminNotificationService
 	totpService                *service.TotpService
 	userService                *service.UserService
 }

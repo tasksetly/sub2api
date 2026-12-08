@@ -11,6 +11,7 @@ import (
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/ent/redeemcode"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 )
 
@@ -490,11 +491,27 @@ func (s *AuthService) ValidatePasswordCredentials(ctx context.Context, email, pa
 // RecordSuccessfulLogin updates last-login activity after a non-standard login
 // flow finishes with a real session.
 func (s *AuthService) RecordSuccessfulLogin(ctx context.Context, userID int64) {
+	var loginUser *User
 	if s != nil && s.userRepo != nil && userID > 0 {
 		user, err := s.userRepo.GetByID(ctx, userID)
-		if err == nil && user != nil && !isReservedEmail(user.Email) {
-			s.backfillEmailIdentityOnSuccessfulLogin(ctx, user)
+		if err == nil && user != nil {
+			loginUser = user
+			if !isReservedEmail(user.Email) {
+				s.backfillEmailIdentityOnSuccessfulLogin(ctx, user)
+			}
 		}
 	}
 	s.touchUserLogin(ctx, userID)
+	if loginUser == nil || !loginUser.IsAdmin() || s.adminNotification == nil {
+		return
+	}
+	clientIP, _ := ctx.Value(ctxkey.ClientIP).(string)
+	userAgent, _ := ctx.Value(ctxkey.ClientUserAgent).(string)
+	s.adminNotification.HandleAdminLogin(ctx, AdminLoginNotice{
+		UserID:    loginUser.ID,
+		Email:     loginUser.Email,
+		Username:  loginUser.Username,
+		IP:        clientIP,
+		UserAgent: userAgent,
+	})
 }

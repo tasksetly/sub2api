@@ -39,6 +39,16 @@ func (r *notificationWebhookRepository) SaveConfig(ctx context.Context, expected
 	return count == 1, err
 }
 
+func (r *notificationWebhookRepository) Enqueue(ctx context.Context, eventID, eventType string, orderID int64, configVersion string, payload []byte) error {
+	// event_id 唯一约束保证同一事件重复入队只投递一次。
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO notification_webhook_deliveries (event_id, event_type, order_id, config_version, payload)
+		VALUES ($1, $2, $3, $4, $5::jsonb)
+		ON CONFLICT (event_id) DO NOTHING
+	`, eventID, eventType, orderID, configVersion, string(payload))
+	return err
+}
+
 func (r *notificationWebhookRepository) Claim(ctx context.Context, workerID string) (*service.NotificationWebhookDelivery, error) {
 	// A crashed final attempt must become terminal after its lease expires.
 	if _, err := r.db.ExecContext(ctx, `
