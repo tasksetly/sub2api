@@ -207,6 +207,11 @@ func validateJWTForAdmin(
 		return false
 	}
 
+	// 账户级 JWT IP 白名单：管理员面板同样受个人资料里的白名单约束。
+	if !enforceJWTIPWhitelist(c, userService, user.ID) {
+		return false
+	}
+
 	// 会话绑定校验：IP/UA 任一变化即撤销会话（功能可在系统设置中关闭）
 	if !enforceSessionBinding(c, authService, settingService, auditService, claims) {
 		return false

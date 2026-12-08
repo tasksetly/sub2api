@@ -1052,6 +1052,23 @@ export default {
       deleted: 'Passkey 已删除。',
       deleteFailed: '删除 Passkey 失败。'
     },
+    ipWhitelist: {
+      title: '登录 IP 白名单',
+      description: '限制只有指定 IP 或网段才能使用登录会话访问面板页面。API Key 调用网关不受影响。',
+      enabled: '启用 IP 白名单',
+      rules: '允许的 IP / 网段',
+      rulesPlaceholder: '每行一条，例如：\n203.0.113.7\n198.51.100.0/24\n2001:db8::/32',
+      rulesHint: '支持单个 IP 或 CIDR 网段，每行一条，最多 100 条。',
+      currentIP: '当前 IP',
+      addCurrentIP: '加入当前 IP',
+      lockoutWarning: '保存时当前 IP 必须在白名单内，否则将无法访问面板（API Key 仍然可用）。',
+      emptyRules: '启用白名单前请至少填写一条规则。',
+      loadFailed: '加载 IP 白名单失败。',
+      saveFailed: '保存 IP 白名单失败。',
+      saved: 'IP 白名单已保存。',
+      lockoutRejected: '白名单不包含当前 IP，保存后你将无法访问面板，请先把当前 IP 加入白名单。',
+      invalidRules: '存在无效的 IP 或网段规则，请检查后重试。'
+    },
     balanceNotify: {
       title: '余额不足提醒',
       description: '当账户余额低于阈值时发送邮件提醒',

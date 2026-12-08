@@ -203,6 +203,26 @@ export async function getMyPlatformQuotas(): Promise<PlatformQuotasResponse> {
   return data
 }
 
+/** 账户级 JWT 面板访问 IP 白名单（API Key 网关不受影响） */
+export interface JWTIPWhitelist {
+  enabled: boolean
+  rules: string[]
+  current_ip: string
+}
+
+export async function getJWTIPWhitelist(): Promise<JWTIPWhitelist> {
+  const { data } = await apiClient.get<JWTIPWhitelist>('/user/security/ip-whitelist')
+  return data
+}
+
+export async function updateJWTIPWhitelist(input: {
+  enabled: boolean
+  rules: string[]
+}): Promise<JWTIPWhitelist> {
+  const { data } = await apiClient.put<JWTIPWhitelist>('/user/security/ip-whitelist', input)
+  return data
+}
+
 export const userAPI = {
   getProfile,
   updateProfile,

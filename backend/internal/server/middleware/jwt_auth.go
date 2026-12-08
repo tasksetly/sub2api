@@ -22,6 +22,8 @@ func NewJWTAuthMiddleware(
 
 type jwtUserReader interface {
 	GetByID(ctx context.Context, id int64) (*service.User, error)
+	// IsJWTIPAllowed 校验账户级 JWT IP 白名单（个人资料 - 安全设置）。
+	IsJWTIPAllowed(ctx context.Context, userID int64, clientIP string) (bool, error)
 }
 
 type userActivityToucher interface {
@@ -89,6 +91,11 @@ func jwtAuth(
 		// This check ensures tokens issued before a password change are rejected
 		if claims.TokenVersion != user.TokenVersion {
 			AbortWithError(c, 401, "TOKEN_REVOKED", "Token has been revoked (password changed)")
+			return
+		}
+
+		// 账户级 JWT IP 白名单：只限制面板会话，API Key 网关请求不受影响。
+		if !enforceJWTIPWhitelist(c, userService, user.ID) {
 			return
 		}
 

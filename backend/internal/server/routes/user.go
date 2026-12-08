@@ -38,6 +38,14 @@ func RegisterUserRoutes(
 			}
 			user.PUT("/password", h.User.ChangePassword)
 			user.PUT("", h.User.UpdateProfile)
+
+			// 账户安全：JWT 面板访问的 IP 白名单（API Key 网关不受影响）
+			security := user.Group("/security")
+			{
+				security.GET("/ip-whitelist", h.User.GetJWTIPWhitelist)
+				security.PUT("/ip-whitelist", h.User.UpdateJWTIPWhitelist)
+			}
+
 			user.GET("/aff", h.User.GetAffiliate)
 			user.GET("/aff/transfers", h.User.GetAffiliateTransfers)
 			user.POST("/aff/transfer", h.User.TransferAffiliateQuota)

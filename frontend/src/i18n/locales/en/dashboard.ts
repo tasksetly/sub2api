@@ -1048,6 +1048,23 @@ export default {
       deleted: 'Passkey deleted.',
       deleteFailed: 'Failed to delete passkey.'
     },
+    ipWhitelist: {
+      title: 'Login IP Whitelist',
+      description: 'Only the listed IPs or ranges can use your login session to access the dashboard. API key requests are not affected.',
+      enabled: 'Enable IP whitelist',
+      rules: 'Allowed IPs / ranges',
+      rulesPlaceholder: 'One per line, for example:\n203.0.113.7\n198.51.100.0/24\n2001:db8::/32',
+      rulesHint: 'Plain IPs or CIDR ranges, one per line, up to 100 entries.',
+      currentIP: 'Current IP',
+      addCurrentIP: 'Add current IP',
+      lockoutWarning: 'Your current IP must be in the list when saving, otherwise you will lose access to the dashboard (API keys still work).',
+      emptyRules: 'Add at least one rule before enabling the whitelist.',
+      loadFailed: 'Failed to load the IP whitelist.',
+      saveFailed: 'Failed to save the IP whitelist.',
+      saved: 'IP whitelist saved.',
+      lockoutRejected: 'The whitelist does not include your current IP. Add it first, or you will be locked out.',
+      invalidRules: 'Some IP or range entries are invalid. Please fix them and try again.'
+    },
     balanceNotify: {
       title: 'Balance Low Notification',
       description: 'Send email alert when account balance falls below threshold',
