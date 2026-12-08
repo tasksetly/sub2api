@@ -1651,6 +1651,11 @@ func (h *AuthHandler) bindPendingOAuthLogin(c *gin.Context, provider string) {
 		return
 	}
 
+	if err := h.authService.CheckLoginIP(c.Request.Context(), user.ID); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+
 	decision, err := h.ensurePendingOAuthAdoptionDecision(c, session.ID, req.adoptionDecision())
 	if err != nil {
 		response.ErrorFrom(c, err)
@@ -1685,7 +1690,9 @@ func (h *AuthHandler) bindPendingOAuthLogin(c *gin.Context, provider string) {
 	h.maybeSyncDingTalkAfterLogin(c.Request.Context(), session, user.ID)
 	tokenPair, err := h.authService.GenerateTokenPair(c.Request.Context(), user, "")
 	if err != nil {
-		response.InternalError(c, "Failed to generate token pair")
+		if !respondLoginIPError(c, err) {
+			response.InternalError(c, "Failed to generate token pair")
+		}
 		return
 	}
 	if _, err := pendingSvc.ConsumeBrowserSession(c.Request.Context(), session.SessionToken, session.BrowserSessionKey); err != nil {
@@ -1967,6 +1974,10 @@ func (h *AuthHandler) ExchangePendingOAuthCompletion(c *gin.Context) {
 			response.ErrorFrom(c, err)
 			return
 		}
+		if err := h.authService.CheckLoginIP(c.Request.Context(), loginUser.ID); err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
 	}
 	skipAdoptionPrompt, err := h.shouldSkipPendingOAuthAdoptionPrompt(c.Request.Context(), session, payload)
 	if err != nil {
@@ -2051,7 +2062,9 @@ func (h *AuthHandler) ExchangePendingOAuthCompletion(c *gin.Context) {
 		tokenPair, err := h.authService.GenerateTokenPair(c.Request.Context(), loginUser, "")
 		if err != nil {
 			clearCookies()
-			response.InternalError(c, "Failed to generate token pair")
+			if !respondLoginIPError(c, err) {
+				response.InternalError(c, "Failed to generate token pair")
+			}
 			return
 		}
 		h.authService.RecordSuccessfulLogin(c.Request.Context(), loginUser.ID)

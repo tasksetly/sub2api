@@ -375,7 +375,7 @@ onMounted(async () => {
   const expiredFlag = sessionStorage.getItem('auth_expired')
   if (expiredFlag) {
     sessionStorage.removeItem('auth_expired')
-    const message = t('auth.reloginRequired')
+    const message = expiredFlag === 'IP_NOT_ALLOWED' ? t('auth.errors.IP_NOT_ALLOWED') : t('auth.reloginRequired')
     errorMessage.value = message
     appStore.showWarning(message)
   }
@@ -716,8 +716,7 @@ async function handle2FAVerify(code: string): Promise<void> {
     const redirectTo = (router.currentRoute.value.query.redirect as string) || '/dashboard'
     await router.push(redirectTo)
   } catch (error: unknown) {
-    const err = error as { message?: string; response?: { data?: { message?: string } } }
-    const message = err.response?.data?.message || err.message || t('profile.totp.loginFailed')
+    const message = extractI18nErrorMessage(error, t, 'auth.errors', t('profile.totp.loginFailed'))
 
     if (totpModalRef.value) {
       totpModalRef.value.setError(message)

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"sync"
@@ -123,10 +124,16 @@ func respondWithTokenPair(c *gin.Context, authService *service.AuthService, user
 
 	tokenPair, err := authService.GenerateTokenPair(c.Request.Context(), user, "")
 	if err != nil {
+		if respondLoginIPError(c, err) {
+			return
+		}
 		slog.Error("failed to generate token pair", "error", err, "user_id", user.ID)
 		// 回退到只返回Access Token
 		token, tokenErr := authService.GenerateToken(c.Request.Context(), user)
 		if tokenErr != nil {
+			if respondLoginIPError(c, tokenErr) {
+				return
+			}
 			response.InternalError(c, "Failed to generate token")
 			return
 		}
@@ -144,6 +151,13 @@ func respondWithTokenPair(c *gin.Context, authService *service.AuthService, user
 		TokenType:    "Bearer",
 		User:         dto.UserFromService(user),
 	})
+}
+
+func respondLoginIPError(c *gin.Context, err error) bool {
+	if errors.Is(err, service.ErrJWTIPNotAllowed) || errors.Is(err, service.ErrJWTIPWhitelistUnavailable) {
+		return response.ErrorFrom(c, err)
+	}
+	return false
 }
 
 func (h *AuthHandler) ensureBackendModeAllowsUser(ctx context.Context, user *service.User) error {
@@ -348,6 +362,11 @@ func (h *AuthHandler) Login2FA(c *gin.Context) {
 	}
 
 	if err := h.ensureBackendModeAllowsUser(c.Request.Context(), user); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+
+	if err := h.authService.CheckLoginIP(c.Request.Context(), user.ID); err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}

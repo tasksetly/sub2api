@@ -277,6 +277,8 @@ export default {
     passwordMinLength: 'Password must be at least 6 characters',
     loginFailed: 'Login failed. Please check your credentials and try again.',
     errors: {
+      IP_NOT_ALLOWED: 'Your current IP is outside the account login whitelist. Switch to an allowed network.',
+      IP_WHITELIST_UNAVAILABLE: 'The account IP whitelist could not be verified. Please try again later.',
       USER_NOT_ACTIVE: 'Account has been disabled.',
       EMAIL_BLOCKED: 'This email address is not allowed. Please use a different one.',
     },

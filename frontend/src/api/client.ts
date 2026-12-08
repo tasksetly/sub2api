@@ -12,7 +12,7 @@ import {
   shouldMarkAdminUIRequest,
   shouldMarkUserUIRequest,
 } from './adminUIRequest'
-import { refreshAuthTokens } from './tokenRefresh'
+import { endIPRestrictedSession, refreshAuthTokens } from './tokenRefresh'
 import { getAPIBaseURL } from './url'
 export { buildApiUrl, buildGatewayUrl } from './url'
 
@@ -165,6 +165,14 @@ apiClient.interceptors.response.use(
           message: apiData.message || error.message,
           metadata: apiData.metadata,
         })
+      }
+
+      if (status === 403 && apiData.code === 'IP_NOT_ALLOWED') {
+        const currentToken = localStorage.getItem('auth_token')
+        const headers = originalRequest?.headers
+        if (currentToken && (headers?.Authorization ?? headers?.authorization) === `Bearer ${currentToken}`) {
+          endIPRestrictedSession()
+        }
       }
 
       // 401: Try to refresh the token if we have a refresh token

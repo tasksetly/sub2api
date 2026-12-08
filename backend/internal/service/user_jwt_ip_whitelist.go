@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
 )
@@ -37,6 +38,8 @@ type jwtIPWhitelistCacheEntry struct {
 }
 
 var (
+	ErrJWTIPNotAllowed           = infraerrors.Forbidden("IP_NOT_ALLOWED", "current IP is not allowed by the account IP whitelist")
+	ErrJWTIPWhitelistUnavailable = infraerrors.ServiceUnavailable("IP_WHITELIST_UNAVAILABLE", "account IP whitelist could not be verified, please retry")
 	// ErrJWTIPWhitelistInvalid 表示提交的 IP/CIDR 规则格式非法。
 	ErrJWTIPWhitelistInvalid = infraerrors.BadRequest("IP_WHITELIST_INVALID", "invalid IP or CIDR pattern")
 	// ErrJWTIPWhitelistTooMany 表示规则条数超限。
@@ -85,11 +88,18 @@ func normalizeJWTIPWhitelistRules(rules []string) []string {
 
 // fetchJWTIPWhitelist 从设置表读取白名单（不走缓存），用于设置页展示与缓存回填。
 func (s *UserService) fetchJWTIPWhitelist(ctx context.Context, userID int64) (*UserJWTIPWhitelist, error) {
+	if s == nil {
+		return fetchJWTIPWhitelist(ctx, nil, userID)
+	}
+	return fetchJWTIPWhitelist(ctx, s.settingRepo, userID)
+}
+
+func fetchJWTIPWhitelist(ctx context.Context, repo SettingRepository, userID int64) (*UserJWTIPWhitelist, error) {
 	result := &UserJWTIPWhitelist{Rules: []string{}}
-	if s == nil || s.settingRepo == nil || userID <= 0 {
+	if repo == nil || userID <= 0 {
 		return result, nil
 	}
-	raw, err := s.settingRepo.GetValue(ctx, userJWTIPWhitelistKey(userID))
+	raw, err := repo.GetValue(ctx, userJWTIPWhitelistKey(userID))
 	if err != nil {
 		if errors.Is(err, ErrSettingNotFound) {
 			return result, nil
@@ -206,10 +216,29 @@ func (s *UserService) IsJWTIPAllowed(ctx context.Context, userID int64, clientIP
 	if err != nil {
 		return false, err
 	}
-	if whitelist == nil || !whitelist.Enabled || len(whitelist.Rules) == 0 {
-		return true, nil
+	return whitelist.allows(clientIP), nil
+}
+
+func (w *UserJWTIPWhitelist) allows(clientIP string) bool {
+	if w == nil || !w.Enabled || len(w.Rules) == 0 {
+		return true
 	}
-	rules := whitelist.Rules
-	allowed, _ := ip.CheckIPRestrictionWithCompiledRules(clientIP, ip.CompileIPRules(rules), nil)
-	return allowed, nil
+	allowed, _ := ip.CheckIPRestrictionWithCompiledRules(clientIP, ip.CompileIPRules(w.Rules), nil)
+	return allowed
+}
+
+// CheckLoginIP checks the latest rules when issuing or refreshing a panel session.
+func (s *AuthService) CheckLoginIP(ctx context.Context, userID int64) error {
+	clientIP, fromAuthRequest := ctx.Value(ctxkey.ClientIP).(string)
+	if !fromAuthRequest || s.settingService == nil {
+		return nil
+	}
+	whitelist, err := fetchJWTIPWhitelist(ctx, s.settingService.settingRepo, userID)
+	if err != nil {
+		return ErrJWTIPWhitelistUnavailable.WithCause(err)
+	}
+	if !whitelist.allows(clientIP) {
+		return ErrJWTIPNotAllowed
+	}
+	return nil
 }

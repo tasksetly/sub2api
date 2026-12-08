@@ -17,10 +17,7 @@ func ClientContext() gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		ctx := c.Request.Context()
-		if clientIP := strings.TrimSpace(SecurityClientIP(c)); clientIP != "" {
-			ctx = context.WithValue(ctx, ctxkey.ClientIP, clientIP)
-		}
+		ctx := context.WithValue(c.Request.Context(), ctxkey.ClientIP, strings.TrimSpace(SecurityClientIP(c)))
 		if userAgent := strings.TrimSpace(c.Request.UserAgent()); userAgent != "" {
 			ctx = context.WithValue(ctx, ctxkey.ClientUserAgent, userAgent)
 		}

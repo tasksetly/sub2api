@@ -131,6 +131,17 @@ function persistTokenPair(tokens: RefreshTokenResponse): void {
   localStorage.setItem(REFRESH_TOKEN_KEY, tokens.refresh_token)
 }
 
+export function endIPRestrictedSession(): void {
+  localStorage.removeItem(AUTH_TOKEN_KEY)
+  localStorage.removeItem(REFRESH_TOKEN_KEY)
+  localStorage.removeItem(AUTH_USER_KEY)
+  localStorage.removeItem(TOKEN_EXPIRES_AT_KEY)
+  sessionStorage.setItem('auth_expired', 'IP_NOT_ALLOWED')
+  if (window.location.pathname !== '/login') {
+    window.location.href = '/login'
+  }
+}
+
 async function requestTokenPair(
   snapshot: AuthSnapshot,
   failedAccessToken?: string | null,
@@ -166,6 +177,17 @@ async function requestTokenPair(
     persistTokenPair(payload.data)
     return payload.data
   } catch (error) {
+    if (
+      axios.isAxiosError(error) &&
+      error.response?.status === 403 &&
+      error.response.data?.reason === 'IP_NOT_ALLOWED'
+    ) {
+      if (localStorage.getItem(REFRESH_TOKEN_KEY) === snapshot.refreshToken) {
+        endIPRestrictedSession()
+      }
+      throw error
+    }
+
     // A peer tab may have rotated the one-time refresh token while this request was in flight.
     // A 4xx response can arrive quickly while the winning peer's response is still in flight, so
     // wait through the shared request deadline before treating the session as expired. Transient

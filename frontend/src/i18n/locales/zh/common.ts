@@ -277,6 +277,8 @@ export default {
     passwordMinLength: '密码至少需要 6 个字符',
     loginFailed: '登录失败，请检查您的凭据后重试。',
     errors: {
+      IP_NOT_ALLOWED: '当前 IP 不在账户登录白名单内，请切换到允许的网络。',
+      IP_WHITELIST_UNAVAILABLE: '暂时无法校验账户 IP 白名单，请稍后重试。',
       USER_NOT_ACTIVE: '账号已被禁用',
       EMAIL_BLOCKED: '该邮箱不允许注册，请更换其他邮箱。',
     },
