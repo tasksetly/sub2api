@@ -296,6 +296,9 @@ type UserService struct {
 	billingCache         BillingCache
 	lastActiveTouchL1    sync.Map
 	lastActiveTouchSF    singleflight.Group
+	// jwtIPWhitelistCache 缓存账户级 JWT IP 白名单，减少每个 JWT 请求的数据库读取。
+	jwtIPWhitelistMu    sync.RWMutex
+	jwtIPWhitelistCache map[int64]jwtIPWhitelistCacheEntry
 }
 
 // NewUserService 创建用户服务实例
@@ -305,6 +308,7 @@ func NewUserService(userRepo UserRepository, settingRepo SettingRepository, auth
 		settingRepo:          settingRepo,
 		authCacheInvalidator: authCacheInvalidator,
 		billingCache:         billingCache,
+		jwtIPWhitelistCache:  make(map[int64]jwtIPWhitelistCacheEntry),
 	}
 }
 
