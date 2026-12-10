@@ -17,7 +17,7 @@ export default {
       cost: '成本分',
       probeWeight: '探测占比',
       probeSuccessRate: '探测成功率',
-      probeLatency: '探测延迟',
+      probeLatency: '探测首字耗时',
       probeModel: '探测模型',
       probeSamples: '探测次数',
       liveRequests: '窗口请求数',
@@ -43,7 +43,7 @@ export default {
       time: '时间',
       result: '结果',
       model: '模型',
-      latency: '延迟',
+      latency: '首字耗时',
       attempts: '尝试过程',
     },
     config: {

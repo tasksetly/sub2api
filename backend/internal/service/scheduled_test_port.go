@@ -42,6 +42,8 @@ type ScheduledTestPlan struct {
 
 // ScheduledTestResult represents a single test execution result.
 type ScheduledTestResult struct {
+	// FirstTokenMs is measured from test start to the first non-empty streamed text.
+	FirstTokenMs *int64 `json:"first_token_ms,omitempty"`
 	ID           int64     `json:"id"`
 	PlanID       int64     `json:"plan_id"`
 	Status       string    `json:"status"`

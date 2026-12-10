@@ -17,7 +17,7 @@ export default {
       cost: 'Cost score',
       probeWeight: 'Probe share',
       probeSuccessRate: 'Probe success rate',
-      probeLatency: 'Probe latency',
+      probeLatency: 'Probe time to first token',
       probeModel: 'Probe model',
       probeSamples: 'Probe samples',
       liveRequests: 'Requests in window',
@@ -43,7 +43,7 @@ export default {
       time: 'Time',
       result: 'Result',
       model: 'Model',
-      latency: 'Latency',
+      latency: 'Time to first token',
       attempts: 'Attempts',
     },
     config: {

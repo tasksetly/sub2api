@@ -69,6 +69,7 @@ type TestEvent struct {
 // AccountTestOptions carries media for manual probes and optional SVG benchmark
 // instructions. ImageDataURL / AudioDataURL are full data URLs.
 type AccountTestOptions struct {
+	Stream bool // Require streaming for smart-routing latency probes.
 	ImageDataURL    string
 	AudioDataURL    string
 	ReasoningEffort string
@@ -796,8 +797,9 @@ func (s *AccountTestService) testBedrockAccountConnection(c *gin.Context, ctx co
 	applyAccountTestAnthropicOptions(c, bedrockPayload)
 	bedrockBody, _ := json.Marshal(bedrockPayload)
 
-	// Use non-streaming endpoint (response is standard Claude JSON)
-	apiURL := BuildBedrockURL(region, testModelID, false)
+	// Smart routing requires streaming; ordinary account tests keep their existing mode.
+	stream := accountTestBenchmarkOptions(c).Stream
+	apiURL := BuildBedrockURL(region, testModelID, stream)
 
 	s.sendEvent(c, TestEvent{Type: "test_start", Model: testModelID})
 
@@ -834,6 +836,10 @@ func (s *AccountTestService) testBedrockAccountConnection(c *gin.Context, ctx co
 		return s.sendErrorAndEnd(c, fmt.Sprintf("Request failed: %s", err.Error()))
 	}
 	defer func() { _ = resp.Body.Close() }()
+
+	if stream && resp.StatusCode == http.StatusOK {
+		return s.processClaudeStream(c, &bedrockTestSSEReader{decoder: newBedrockEventStreamDecoder(resp.Body)})
+	}
 
 	body, _ := io.ReadAll(resp.Body)
 
@@ -3398,7 +3404,22 @@ func (s *AccountTestService) testOpenAIImageOAuth(c *gin.Context, ctx context.Co
 	return nil
 }
 
+const accountTestFirstTokenKey = "account_test_first_token"
+
+type accountTestFirstToken struct {
+	startedAt time.Time
+	latencyMs *int64
+}
+
 func (s *AccountTestService) sendEvent(c *gin.Context, event TestEvent) {
+	if event.Type == "content" && event.Text != "" {
+		if value, ok := c.Get(accountTestFirstTokenKey); ok {
+			if timing, ok := value.(*accountTestFirstToken); ok && timing.latencyMs == nil {
+				latency := max(int64(1), time.Since(timing.startedAt).Milliseconds())
+				timing.latencyMs = &latency
+			}
+		}
+	}
 	if event.Type == "test_complete" {
 		if suppress, ok := c.Get(accountTestSuppressCompletionContextKey); ok {
 			if suppressCompletion, _ := suppress.(bool); suppressCompletion {
@@ -3442,6 +3463,8 @@ func (s *AccountTestService) RunTestBackgroundWithOptions(ctx context.Context, a
 	ginCtx, _ := gin.CreateTestContext(w)
 	ginCtx.Request = (&http.Request{}).WithContext(ctx)
 	ginCtx.Set(accountTestBackgroundKey, true)
+	timing := &accountTestFirstToken{startedAt: startedAt}
+	ginCtx.Set(accountTestFirstTokenKey, timing)
 
 	testErr := s.TestAccountConnection(ginCtx, accountID, modelID, prompt, AccountTestModeDefault, options)
 
@@ -3465,6 +3488,7 @@ func (s *AccountTestService) RunTestBackgroundWithOptions(ctx context.Context, a
 		ErrorMessage: errMsg,
 		ErrorCode:    errorCode,
 		LatencyMs:    finishedAt.Sub(startedAt).Milliseconds(),
+		FirstTokenMs: timing.latencyMs,
 		StartedAt:    startedAt,
 		FinishedAt:   finishedAt,
 	}, nil

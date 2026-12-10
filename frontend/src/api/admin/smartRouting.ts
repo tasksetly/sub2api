@@ -50,6 +50,7 @@ export interface AccountSmartScore {
 }
 
 export interface SmartProbeAttempt {
+  first_token_ms?: number
   model: string
   outcome: 'success' | 'unsupported' | 'skipped_unsupported' | 'failed' | 'rate_limited'
   error_code?: number

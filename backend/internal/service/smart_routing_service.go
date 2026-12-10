@@ -428,7 +428,7 @@ func (s *SmartRoutingService) probeAccount(ctx context.Context, cfg SmartRouting
 			continue
 		}
 		probeCtx, cancel := context.WithTimeout(ctx, smartRoutingProbeTimeout)
-		res, err := s.accountTest.RunTestBackgroundWithOptions(probeCtx, account.ID, model, cfg.ProbePrompt, AccountTestOptions{})
+		res, err := s.accountTest.RunTestBackgroundWithOptions(probeCtx, account.ID, model, cfg.ProbePrompt, AccountTestOptions{Stream: true})
 		cancel()
 		if err != nil {
 			result.Attempts = append(result.Attempts, SmartProbeAttempt{Model: model, Outcome: "failed", Error: truncateSmartError(err.Error())})
@@ -436,14 +436,21 @@ func (s *SmartRoutingService) probeAccount(ctx context.Context, cfg SmartRouting
 			outcome = outcomeFailed
 			break
 		}
-		attempt := SmartProbeAttempt{Model: model, ErrorCode: res.ErrorCode, LatencyMs: res.LatencyMs}
+		attempt := SmartProbeAttempt{Model: model, ErrorCode: res.ErrorCode, FirstTokenMs: res.FirstTokenMs}
+		if res.FirstTokenMs != nil {
+			attempt.LatencyMs = *res.FirstTokenMs
+		}
+		if res.Status == "success" && res.FirstTokenMs == nil {
+			res.Status = "failed"
+			res.ErrorMessage = "probe completed without streamed text"
+		}
 		if res.Status == "success" {
 			if smartProbeAnswerOK(res.ResponseText, cfg.ProbeExpectedAnswer) {
 				attempt.Outcome = "success"
 				result.Attempts = append(result.Attempts, attempt)
 				result.Success = true
 				result.Model = model
-				result.LatencyMs = res.LatencyMs
+				result.LatencyMs = attempt.LatencyMs
 				delete(state.UnsupportedModels, model)
 				outcome = outcomeSuccess
 				break
@@ -669,8 +676,14 @@ func summarizeSmartProbes(results []*SmartProbeResult) smartProbeMetrics {
 		sum, n := 0.0, 0
 		for _, r := range results {
 			if r.Success && r.Model == m.model && r.LatencyMs > 0 {
-				sum += float64(r.LatencyMs)
-				n++
+				// Historical probes stored total duration; only use measured TTFT.
+				for _, attempt := range r.Attempts {
+					if attempt.Outcome == "success" && attempt.FirstTokenMs != nil {
+						sum += float64(*attempt.FirstTokenMs)
+						n++
+						break
+					}
+				}
 			}
 		}
 		if n > 0 {

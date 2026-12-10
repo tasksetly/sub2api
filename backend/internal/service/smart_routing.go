@@ -207,11 +207,12 @@ type AccountSmartScore struct {
 
 // SmartProbeAttempt 是一次探测中对单个模型的尝试。
 type SmartProbeAttempt struct {
-	Model     string `json:"model"`
-	Outcome   string `json:"outcome"` // success | unsupported | skipped_unsupported | failed | rate_limited
-	ErrorCode int    `json:"error_code,omitempty"`
-	Error     string `json:"error,omitempty"`
-	LatencyMs int64  `json:"latency_ms,omitempty"`
+	FirstTokenMs *int64 `json:"first_token_ms,omitempty"`
+	Model        string `json:"model"`
+	Outcome      string `json:"outcome"` // success | unsupported | skipped_unsupported | failed | rate_limited
+	ErrorCode    int    `json:"error_code,omitempty"`
+	Error        string `json:"error,omitempty"`
+	LatencyMs    int64  `json:"latency_ms,omitempty"`
 }
 
 // SmartProbeResult 是一次探测（可能包含多个模型尝试）的结果。

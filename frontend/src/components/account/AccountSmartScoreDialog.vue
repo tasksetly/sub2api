@@ -46,7 +46,7 @@
                   {{ row.success ? t('admin.smartRouting.outcome.success') : t('admin.smartRouting.outcome.failed') }}
                 </td>
                 <td class="py-1 pr-2">{{ row.model || '-' }}</td>
-                <td class="py-1 pr-2">{{ row.latency_ms > 0 ? formatMs(row.latency_ms) : '-' }}</td>
+                <td class="py-1 pr-2">{{ formatMs(row.attempts?.find(a => a.outcome === 'success')?.first_token_ms) }}</td>
                 <td class="py-1">
                   <div v-for="(a, i) in row.attempts" :key="i" :title="a.error || ''">
                     {{ a.model || '(default)' }}: {{ t(`admin.smartRouting.outcome.${a.outcome}`) }}<span v-if="a.error_code"> ({{ a.error_code }})</span>
