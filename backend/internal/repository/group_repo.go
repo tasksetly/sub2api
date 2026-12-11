@@ -196,6 +196,7 @@ func createGroupRecord(ctx context.Context, client *dbent.Client, groupIn *servi
 		SetAllowMessagesDispatch(groupIn.AllowMessagesDispatch).
 		SetAllowLive(groupIn.AllowLive).
 		SetForceOpenaiFast(groupIn.ForceOpenAIFast).
+		SetForceOpenaiUltrafast(groupIn.ForceOpenAIUltrafast).
 		SetFreeOpenaiFast(groupIn.FreeOpenAIFast).
 		SetRequireOauthOnly(groupIn.RequireOAuthOnly).
 		SetRequirePrivacySet(groupIn.RequirePrivacySet).
@@ -384,6 +385,7 @@ func (r *groupRepository) Update(ctx context.Context, groupIn *service.Group) er
 		SetAllowMessagesDispatch(groupIn.AllowMessagesDispatch).
 		SetAllowLive(groupIn.AllowLive).
 		SetForceOpenaiFast(groupIn.ForceOpenAIFast).
+		SetForceOpenaiUltrafast(groupIn.ForceOpenAIUltrafast).
 		SetFreeOpenaiFast(groupIn.FreeOpenAIFast).
 		SetRequireOauthOnly(groupIn.RequireOAuthOnly).
 		SetRequirePrivacySet(groupIn.RequirePrivacySet).
@@ -586,7 +588,9 @@ func (r *groupRepository) listWithFiltersQuery(ctx context.Context, q *dbent.Gro
 	outGroups := make([]service.Group, 0, len(groups))
 	for i := range groups {
 		g, err := r.groupEntityToService(ctx, groups[i])
-		if err != nil { return nil, nil, err }
+		if err != nil {
+			return nil, nil, err
+		}
 		outGroups = append(outGroups, *g)
 		groupIDs = append(groupIDs, g.ID)
 	}
@@ -679,7 +683,9 @@ func (r *groupRepository) listWithAccountCountSort(ctx context.Context, q *dbent
 	outGroups := make([]service.Group, len(page))
 	for i := range groups {
 		g, err := r.groupEntityToService(ctx, groups[i])
-		if err != nil { return nil, nil, err }
+		if err != nil {
+			return nil, nil, err
+		}
 		c := counts[g.ID]
 		g.AccountCount = c.Total
 		g.ActiveAccountCount = c.Active
@@ -759,7 +765,9 @@ func (r *groupRepository) ListActive(ctx context.Context) ([]service.Group, erro
 	outGroups := make([]service.Group, 0, len(groups))
 	for i := range groups {
 		g, err := r.groupEntityToService(ctx, groups[i])
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		outGroups = append(outGroups, *g)
 		groupIDs = append(groupIDs, g.ID)
 	}
@@ -833,7 +841,9 @@ func (r *groupRepository) ListActiveByPlatform(ctx context.Context, platform str
 	outGroups := make([]service.Group, 0, len(groups))
 	for i := range groups {
 		g, err := r.groupEntityToService(ctx, groups[i])
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		outGroups = append(outGroups, *g)
 		groupIDs = append(groupIDs, g.ID)
 	}

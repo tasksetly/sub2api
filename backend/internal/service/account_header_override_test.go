@@ -3,6 +3,7 @@
 package service
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
@@ -143,7 +144,7 @@ func TestApplyHeaderOverrides(t *testing.T) {
 	h["anthropic-beta"] = []string{"claude-code-20250219,oauth-2025-04-20"} // 非 canonical 原样 key
 	h.Set("Content-Type", "application/json")
 
-	acc.ApplyHeaderOverrides(h)
+	acc.ApplyHeaderOverrides(context.Background(), h)
 
 	// user-agent 覆盖且只有一个值（已知头恢复 wire casing）
 	require.Equal(t, []string{"override-agent/2.0"}, h["User-Agent"])
@@ -178,7 +179,7 @@ func TestApplyHeaderOverridesPreservesCodexPrefixUserAgent(t *testing.T) {
 	h := http.Header{}
 	h.Set("User-Agent", "CoDeX_cli_rs/0.144.1")
 	h.Set("X-Custom", "before")
-	acc.ApplyHeaderOverrides(h)
+	acc.ApplyHeaderOverrides(context.Background(), h)
 
 	require.Equal(t, "CoDeX_cli_rs/0.144.1", h.Get("User-Agent"))
 	require.Equal(t, "custom-value", h.Get("X-Custom"), "other header overrides must still apply")
@@ -195,7 +196,7 @@ func TestApplyHeaderOverridesReplacesNonCodexUserAgent(t *testing.T) {
 	for _, original := range []string{"OpenAI/Python 2.3.0", "my-codex-client/1.0", ""} {
 		h := http.Header{}
 		h.Set("User-Agent", original)
-		acc.ApplyHeaderOverrides(h)
+		acc.ApplyHeaderOverrides(context.Background(), h)
 		require.Equal(t, "override-agent/2.0", h.Get("User-Agent"), original)
 	}
 }
@@ -213,7 +214,7 @@ func TestApplyHeaderOverridesNoOpPaths(t *testing.T) {
 		credKeyHeaderOverrides:       map[string]any{"user-agent": "hacked"},
 	})
 	h := baseline()
-	oauth.ApplyHeaderOverrides(h)
+	oauth.ApplyHeaderOverrides(context.Background(), h)
 	require.Equal(t, "orig", h.Get("User-Agent"))
 
 	// 未启用开关
@@ -221,7 +222,7 @@ func TestApplyHeaderOverridesNoOpPaths(t *testing.T) {
 		credKeyHeaderOverrides: map[string]any{"user-agent": "hacked"},
 	})
 	h = baseline()
-	off.ApplyHeaderOverrides(h)
+	off.ApplyHeaderOverrides(context.Background(), h)
 	require.Equal(t, "orig", h.Get("User-Agent"))
 
 	// 禁止覆写的头（authorization / x-api-key / host 等）不会被应用
@@ -236,13 +237,13 @@ func TestApplyHeaderOverridesNoOpPaths(t *testing.T) {
 	})
 	h = http.Header{}
 	h.Set("Authorization", "Bearer real-key")
-	blocked.ApplyHeaderOverrides(h)
+	blocked.ApplyHeaderOverrides(context.Background(), h)
 	require.Equal(t, "Bearer real-key", h.Get("Authorization"))
 	require.Empty(t, h.Get("X-Api-Key"))
 	require.Empty(t, h.Get("Host"))
 
 	// nil header 不 panic
-	blocked.ApplyHeaderOverrides(nil)
+	blocked.ApplyHeaderOverrides(context.Background(), nil)
 }
 
 func TestNormalizeHeaderOverrideCredentials(t *testing.T) {

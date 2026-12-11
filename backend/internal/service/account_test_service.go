@@ -69,7 +69,7 @@ type TestEvent struct {
 // AccountTestOptions carries media for manual probes and optional SVG benchmark
 // instructions. ImageDataURL / AudioDataURL are full data URLs.
 type AccountTestOptions struct {
-	Stream bool // Require streaming for smart-routing latency probes.
+	Stream          bool // Require streaming for smart-routing latency probes.
 	ImageDataURL    string
 	AudioDataURL    string
 	ReasoningEffort string
@@ -80,7 +80,9 @@ const accountTestBenchmarkOptionsKey = "account_test_benchmark_options"
 
 func accountTestBenchmarkOptions(c *gin.Context) AccountTestOptions {
 	if value, ok := c.Get(accountTestBenchmarkOptionsKey); ok {
-		if options, ok := value.(AccountTestOptions); ok { return options }
+		if options, ok := value.(AccountTestOptions); ok {
+			return options
+		}
 	}
 	return AccountTestOptions{}
 }
@@ -103,7 +105,9 @@ func applyAccountTestResponsesOptions(c *gin.Context, payload map[string]any) {
 	if options.SystemPrompt != "" {
 		if instructions, _ := payload["instructions"].(string); instructions != "" {
 			payload["instructions"] = instructions + "\n\n" + options.SystemPrompt
-		} else { payload["instructions"] = options.SystemPrompt }
+		} else {
+			payload["instructions"] = options.SystemPrompt
+		}
 	}
 	if options.ReasoningEffort != "" {
 		payload["reasoning"] = map[string]any{"effort": options.ReasoningEffort}
@@ -116,7 +120,9 @@ func applyAccountTestChatOptions(c *gin.Context, payload map[string]any) {
 		messages, _ := payload["messages"].([]map[string]any)
 		payload["messages"] = append([]map[string]any{{"role": "system", "content": options.SystemPrompt}}, messages...)
 	}
-	if options.ReasoningEffort != "" { payload["reasoning_effort"] = options.ReasoningEffort }
+	if options.ReasoningEffort != "" {
+		payload["reasoning_effort"] = options.ReasoningEffort
+	}
 }
 
 func firstAccountTestOptions(opts []AccountTestOptions) AccountTestOptions {
@@ -374,7 +380,7 @@ func createTestPayload(modelID string, prompts ...string) (map[string]any, error
 		testPrompt = strings.TrimSpace(prompts[0])
 	}
 
-	return map[string]any{
+	payload := map[string]any{
 		"model": modelID,
 		"messages": []map[string]any{
 			{
@@ -402,10 +408,13 @@ func createTestPayload(modelID string, prompts ...string) (map[string]any, error
 		"metadata": map[string]string{
 			"user_id": sessionID,
 		},
-		"max_tokens":  1024,
-		"temperature": 1,
-		"stream":      true,
-	}, nil
+		"max_tokens": 1024,
+		"stream":     true,
+	}
+	if !claude.RejectsTemperature(modelID) {
+		payload["temperature"] = 1
+	}
+	return payload, nil
 }
 
 // TestAccountConnection tests an account's connection by sending a test request.
@@ -441,7 +450,14 @@ func (s *AccountTestService) TestAccountConnection(c *gin.Context, accountID int
 		return nil
 	}
 
-	// Route multi-protocol providers by the account's configured inbound protocol.
+	// Route to platform-specific test method
+	// Ollama Cloud 有专属测试路径（默认测试模型取账号可出站模型、原生 Responses 探针），
+	// 须先于下面按入站协议分流的通用分支。
+	if account.IsOllamaCloud() {
+		return s.testOllamaCloudAccountConnection(c, account, modelID, prompt)
+	}
+
+	// 按入站协议分流的多协议供应商（国产厂商等）：按账号协议选测试路径。
 	if account.RoutesProtocolByInbound() {
 		switch account.GetAPIProtocol() {
 		case APIProtocolAdaptive:
@@ -514,24 +530,65 @@ func (s *AccountTestService) testModelRoutedAccountConnection(c *gin.Context, ac
 	case APIProtocolAnthropic:
 		return s.testCNProviderAnthropicConnection(c, account, testModelID, prompt)
 	case APIProtocolResponses:
-		return s.testModelRoutedResponsesConnection(c, account, testModelID, prompt)
+		return s.testNativeResponsesConnection(c, account, testModelID, prompt)
 	default:
 		return s.testCNProviderChatCompletionsConnection(c, account, testModelID, prompt)
 	}
 }
 
-func (s *AccountTestService) testModelRoutedResponsesConnection(c *gin.Context, account *Account, testModelID string, prompts ...string) error {
+// testNativeResponsesConnection probes a multi-protocol API-key account's
+// native Responses endpoint (the same probe the adaptive path uses, including
+// the stateless body normalization). Shared by OpenCode Go and Ollama Cloud.
+func (s *AccountTestService) testNativeResponsesConnection(c *gin.Context, account *Account, testModelID string, prompts ...string) error {
 	authToken := strings.TrimSpace(account.GetOpenAIProtocolAPIKey())
 	if authToken == "" {
 		return s.sendErrorAndEnd(c, "No API key available")
 	}
+	mappedModelID := account.GetMappedModel(testModelID)
 	c.Writer.Header().Set("Content-Type", "text/event-stream")
 	c.Writer.Header().Set("Cache-Control", "no-cache")
 	c.Writer.Header().Set("Connection", "keep-alive")
 	c.Writer.Header().Set("X-Accel-Buffering", "no")
 	c.Writer.Flush()
-	s.sendEvent(c, TestEvent{Type: "test_start", Model: testModelID})
-	return s.testCNProviderAdaptiveResponsesConnection(c, account, testModelID, authToken, prompts...)
+	s.sendEvent(c, TestEvent{Type: "test_start", Model: mappedModelID})
+	return s.testCNProviderAdaptiveResponsesConnection(c, account, mappedModelID, authToken, prompts...)
+}
+
+// testOllamaCloudAccountConnection probes an Ollama Cloud account's native
+// endpoints per GetAPIProtocol. Falling through to the generic Claude tester
+// sent Claude Code payloads to {base}/v1/messages?beta=true, so ollama accounts
+// always failed the connection test regardless of account health. Adaptive
+// (the default protocol for ollama_cloud) probes Chat Completions + Anthropic
+// + native Responses in sequence; a pinned protocol probes that single endpoint.
+func (s *AccountTestService) testOllamaCloudAccountConnection(c *gin.Context, account *Account, modelID string, prompt string) error {
+	testModelID := strings.TrimSpace(modelID)
+	if testModelID == "" {
+		// 无静态目录：默认探测账号自身的第一个可出站模型（保存期门禁保证
+		// mapping 或 allowed_models 至少其一非空）。
+		testModelID = defaultOllamaCloudTestModel(account)
+	}
+	switch account.GetAPIProtocol() {
+	case APIProtocolAdaptive:
+		// 复用 CN adaptive 三端点探针：base_url 解析、Anthropic Bearer 头与
+		// Responses 无状态归一化均已按 ollama_cloud 适配。
+		return s.testCNProviderAdaptiveConnection(c, account, testModelID, prompt)
+	case APIProtocolAnthropic:
+		return s.testCNProviderAnthropicConnection(c, account, testModelID, prompt)
+	case APIProtocolResponses:
+		return s.testNativeResponsesConnection(c, account, testModelID, prompt)
+	default:
+		return s.testCNProviderChatCompletionsConnection(c, account, testModelID, prompt)
+	}
+}
+
+// defaultOllamaCloudTestModel 返回 ollama_cloud 账号连接测试的默认模型：
+// model_mapping 目标优先，其次 extra.allowed_models 首项；两者皆空时退回
+// OpenAI 测试模型（仅出现在未过保存期门禁的账号上，由上游报错暴露）。
+func defaultOllamaCloudTestModel(account *Account) string {
+	if models := ollamaCloudOutboundModelNames(account); len(models) > 0 {
+		return models[0]
+	}
+	return openai.DefaultTestModel
 }
 
 func (s *AccountTestService) testCNProviderChatCompletionsConnection(c *gin.Context, account *Account, modelID string, prompt string) error {
@@ -658,7 +715,7 @@ func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account
 	}
 
 	// 账号级请求头覆写：测试请求与真实转发保持一致的最终头
-	account.ApplyHeaderOverrides(req.Header)
+	account.ApplyHeaderOverrides(req.Context(), req.Header)
 
 	// Get proxy URL
 	proxyURL := ""
@@ -757,6 +814,28 @@ func (s *AccountTestService) testClaudeVertexServiceAccountConnection(c *gin.Con
 	return s.processClaudeStream(c, resp.Body)
 }
 
+func buildBedrockTestPayload(modelID string) map[string]any {
+	payload := map[string]any{
+		"anthropic_version": "bedrock-2023-05-31",
+		"messages": []map[string]any{
+			{
+				"role": "user",
+				"content": []map[string]any{
+					{
+						"type": "text",
+						"text": "hi",
+					},
+				},
+			},
+		},
+		"max_tokens": 256,
+	}
+	if !claude.RejectsTemperature(modelID) {
+		payload["temperature"] = 1
+	}
+	return payload
+}
+
 // testBedrockAccountConnection tests a Bedrock (SigV4 or API Key) account using non-streaming invoke
 func (s *AccountTestService) testBedrockAccountConnection(c *gin.Context, ctx context.Context, account *Account, testModelID string, prompts ...string) error {
 	region := bedrockRuntimeRegion(account)
@@ -774,25 +853,9 @@ func (s *AccountTestService) testBedrockAccountConnection(c *gin.Context, ctx co
 	c.Writer.Flush()
 
 	// Create a minimal Bedrock-compatible payload (no stream, no cache_control)
-	testPrompt := "hi"
+	bedrockPayload := buildBedrockTestPayload(testModelID)
 	if len(prompts) > 0 && strings.TrimSpace(prompts[0]) != "" {
-		testPrompt = strings.TrimSpace(prompts[0])
-	}
-	bedrockPayload := map[string]any{
-		"anthropic_version": "bedrock-2023-05-31",
-		"messages": []map[string]any{
-			{
-				"role": "user",
-				"content": []map[string]any{
-					{
-						"type": "text",
-						"text": testPrompt,
-					},
-				},
-			},
-		},
-		"max_tokens":  256,
-		"temperature": 1,
+		bedrockPayload["messages"] = []map[string]any{{"role": "user", "content": []map[string]any{{"type": "text", "text": strings.TrimSpace(prompts[0])}}}}
 	}
 	applyAccountTestAnthropicOptions(c, bedrockPayload)
 	bedrockBody, _ := json.Marshal(bedrockPayload)
@@ -1018,7 +1081,7 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 	}
 
 	// 账号级请求头覆写：测试请求与真实转发保持一致的最终头
-	credentialAccount.ApplyHeaderOverrides(req.Header)
+	credentialAccount.ApplyHeaderOverrides(req.Context(), req.Header)
 
 	// Get proxy URL
 	proxyURL := ""
@@ -1225,7 +1288,7 @@ func (s *AccountTestService) applyGrokTestRequestHeaders(req *http.Request, acco
 	if account.IsGrokOAuth() && req.URL != nil && isGrokCLIProxyTarget(req.URL.String()) {
 		applyGrokCLIHeaders(req.Header)
 	}
-	account.ApplyHeaderOverrides(req.Header)
+	account.ApplyHeaderOverrides(req.Context(), req.Header)
 }
 
 func (s *AccountTestService) observeGrokTestResponse(ctx context.Context, account *Account, resp *http.Response) {
@@ -1336,7 +1399,9 @@ func (s *AccountTestService) testGrokResponsesConnection(c *gin.Context, ctx con
 		payload := map[string]any{"model": testModelID, "input": strings.TrimSpace(prompts[0]), "stream": true}
 		applyAccountTestResponsesOptions(c, payload)
 		payloadBytes, err = json.Marshal(payload)
-		if err != nil { return s.sendErrorAndEnd(c, "Failed to create Grok test payload") }
+		if err != nil {
+			return s.sendErrorAndEnd(c, "Failed to create Grok test payload")
+		}
 	}
 
 	if !agentIdentityTaskRecoveryWasTried(ctx) {
@@ -1868,7 +1933,7 @@ func (s *AccountTestService) testGrokSTT(c *gin.Context, ctx context.Context, ac
 	if account.IsGrokOAuth() {
 		applyGrokCLIHeaders(req.Header)
 	}
-	account.ApplyHeaderOverrides(req.Header)
+	account.ApplyHeaderOverrides(req.Context(), req.Header)
 
 	resp, err := s.httpUpstream.Do(req, s.grokTestProxyURL(account), account.ID, account.Concurrency)
 	if err != nil {
@@ -1941,7 +2006,7 @@ func (s *AccountTestService) testGrokRealtime(c *gin.Context, ctx context.Contex
 	if account.IsGrokOAuth() {
 		applyGrokCLIHeaders(headers)
 	}
-	account.ApplyHeaderOverrides(headers)
+	account.ApplyHeaderOverrides(ctx, headers)
 
 	dialer := s.grokWSDialer
 	if dialer == nil {
@@ -2233,7 +2298,7 @@ func (s *AccountTestService) testOpenAIChatCompletionsConnection(
 	applyOpenCodeUpstreamUserAgent(account, apiURL, req.Header)
 
 	// 账号级请求头覆写：测试请求与真实转发保持一致的最终头
-	account.ApplyHeaderOverrides(req.Header)
+	account.ApplyHeaderOverrides(req.Context(), req.Header)
 	applyOpenCodeSessionHeader(c, account, apiURL, req.Header, payloadBytes)
 
 	proxyURL := ""
@@ -2367,7 +2432,7 @@ func (s *AccountTestService) testOpenAICompactConnection(c *gin.Context, account
 	}
 
 	// 账号级请求头覆写：测试请求与真实转发保持一致的最终头
-	account.ApplyHeaderOverrides(req.Header)
+	account.ApplyHeaderOverrides(req.Context(), req.Header)
 
 	proxyURL := ""
 	if account.ProxyID != nil && account.Proxy != nil {
@@ -2691,7 +2756,7 @@ func (s *AccountTestService) buildGeminiOAuthRequest(ctx context.Context, accoun
 }
 
 func (s *AccountTestService) buildGeminiServiceAccountRequest(ctx context.Context, account *Account, modelID string, payload []byte) (*http.Request, error) {
-	fullURL, err := buildVertexGeminiAccountURL(account, modelID, "streamGenerateContent", true)
+	fullURL, err := buildVertexGeminiAccountURL(account, modelID, "streamGenerateContent", true, "")
 	if err != nil {
 		return nil, err
 	}
@@ -2797,17 +2862,27 @@ func createGeminiTestPayload(modelID string, prompt string, options ...AccountTe
 func applyGeminiBenchmarkOptions(payload map[string]any, modelID string, options AccountTestOptions) {
 	if options.SystemPrompt != "" {
 		system, _ := payload["systemInstruction"].(map[string]any)
-		if system == nil { system = make(map[string]any) }
+		if system == nil {
+			system = make(map[string]any)
+		}
 		parts, _ := system["parts"].([]map[string]any)
 		system["parts"] = append(parts, map[string]any{"text": options.SystemPrompt})
 		payload["systemInstruction"] = system
 		config, ok := payload["generationConfig"].(map[string]any)
-		if !ok { config = make(map[string]any); payload["generationConfig"] = config }
+		if !ok {
+			config = make(map[string]any)
+			payload["generationConfig"] = config
+		}
 		config["maxOutputTokens"] = 8192
 	}
-	if options.ReasoningEffort == "" { return }
+	if options.ReasoningEffort == "" {
+		return
+	}
 	config, ok := payload["generationConfig"].(map[string]any)
-	if !ok { config = make(map[string]any); payload["generationConfig"] = config }
+	if !ok {
+		config = make(map[string]any)
+		payload["generationConfig"] = config
+	}
 	intent := claudeThinkingIntent{tier: options.ReasoningEffort}
 	switch geminiThinkingParamForModel(modelID) {
 	case geminiThinkingParamLevel:
@@ -3197,7 +3272,7 @@ func (s *AccountTestService) testOpenAIImageAPIKey(c *gin.Context, ctx context.C
 	req.Header.Set("Authorization", "Bearer "+authToken)
 
 	// 账号级请求头覆写：测试请求与真实转发保持一致的最终头
-	account.ApplyHeaderOverrides(req.Header)
+	account.ApplyHeaderOverrides(req.Context(), req.Header)
 
 	proxyURL := ""
 	if account.ProxyID != nil && account.Proxy != nil {
@@ -3472,7 +3547,9 @@ func (s *AccountTestService) RunTestBackgroundWithOptions(ctx context.Context, a
 	body := w.Body.String()
 	responseText, errMsg := parseTestSSEOutput(body)
 	errorCode := parseTestSSEErrorCode(body)
-	if errorCode == 0 { errorCode = parseHTTPErrorCode(errMsg) }
+	if errorCode == 0 {
+		errorCode = parseHTTPErrorCode(errMsg)
+	}
 
 	status := "success"
 	if testErr != nil || errMsg != "" {
@@ -3497,11 +3574,17 @@ func (s *AccountTestService) RunTestBackgroundWithOptions(ctx context.Context, a
 func parseTestSSEErrorCode(body string) int {
 	for _, line := range strings.Split(body, "\n") {
 		line = strings.TrimSpace(line)
-		if !strings.HasPrefix(line, "data: ") { continue }
+		if !strings.HasPrefix(line, "data: ") {
+			continue
+		}
 		var event TestEvent
-		if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &event); err != nil || event.Type != "error" { continue }
+		if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &event); err != nil || event.Type != "error" {
+			continue
+		}
 		code, err := strconv.Atoi(event.Code)
-		if err == nil && code >= 100 && code <= 599 { return code }
+		if err == nil && code >= 100 && code <= 599 {
+			return code
+		}
 	}
 	return 0
 }
@@ -3510,7 +3593,9 @@ var testHTTPErrorCodePattern = regexp.MustCompile(`(?i)(?:http|status|code|retur
 
 func parseHTTPErrorCode(message string) int {
 	match := testHTTPErrorCodePattern.FindStringSubmatch(message)
-	if len(match) != 2 { return 0 }
+	if len(match) != 2 {
+		return 0
+	}
 	code, _ := strconv.Atoi(match[1])
 	return code
 }

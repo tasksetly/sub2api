@@ -738,7 +738,7 @@ func (s *UpstreamProviderService) syncNewAPIAccountRates(ctx context.Context, pr
 			snapshot.RateCorrection = NormalizeRateCorrection(rateCorrection)
 			snapshot.SyncedRateMultiplier = &rate
 			// Use the same atomic write-back as probes; admin edits reject rates while sync is enabled.
-			if err := writer.UpdateUpstreamBillingProbeSnapshot(ctx, account, snapshot, &rate); err != nil {
+			if err := writer.UpdateUpstreamBillingProbeSnapshot(ctx, account, snapshot, &rate, BillingGroupInfo{}); err != nil {
 				return fmt.Errorf("update account %d rate: %w", account.ID, err)
 			}
 		}

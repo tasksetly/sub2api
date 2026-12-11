@@ -186,7 +186,8 @@ func projectAccountModelsBody(body []byte, account *Account, group *Group, codex
 // projectAccountModelAliases retains the source entry's metadata, never changes
 // the shared response, and never synthesizes models absent from this account.
 func projectAccountModelAliases(body []byte, account *Account, group *Group, codex bool) ([]byte, error) {
-	if account.IsOpenAIPassthroughEnabled() || len(account.GetModelMapping()) == 0 {
+	passthrough := account.IsOpenAIPassthroughEnabled()
+	if (passthrough && !account.IsOpenAIPassthroughModelFilterEnabled()) || len(account.GetModelMapping()) == 0 {
 		return body, nil
 	}
 	field, idField := "data", "id"
@@ -256,6 +257,11 @@ func projectAccountModelAliases(body []byte, account *Account, group *Group, cod
 		mappedTarget, matched := account.ResolveMappedModel(target)
 		if matched {
 			target = mappedTarget
+		}
+		if passthrough {
+			// Passthrough accounts retain the incoming model name after group mapping.
+			target, matched = id, account.IsModelSupported(id)
+			groupMatched = false
 		}
 		raw, available := byID[strings.TrimSpace(target)]
 		if (!matched && !groupMatched) || !available {
