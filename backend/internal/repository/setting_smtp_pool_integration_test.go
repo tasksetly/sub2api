@@ -13,7 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSMTPPoolTransactionsSerializeAndRollback(t *testing.T) {
+func smtpPoolTestRepository(t *testing.T) *settingRepository {
+	t.Helper()
 	repo := &settingRepository{client: testEntClient(t)}
 	ctx := context.Background()
 	before, err := repo.GetValue(ctx, service.SettingKeySMTPPool)
@@ -25,6 +26,38 @@ func TestSMTPPoolTransactionsSerializeAndRollback(t *testing.T) {
 			require.NoError(t, repo.Set(ctx, service.SettingKeySMTPPool, before))
 		}
 	})
+	return repo
+}
+
+func TestSMTPPoolInitializationPreservesExistingSettings(t *testing.T) {
+	repo := smtpPoolTestRepository(t)
+	ctx := context.Background()
+	require.NoError(t, repo.Delete(ctx, service.SettingKeySMTPPool))
+	require.NoError(t, repo.WithSMTPPoolUpdate(ctx, func(txCtx context.Context) error {
+		raw, err := repo.GetValue(txCtx, service.SettingKeySMTPPool)
+		require.NoError(t, err)
+		require.Equal(t, "{}", raw)
+		return nil
+	}))
+	stored := `{"enabled":true,"version":"v1","last_provider_id":"a","providers":[{"id":"a","password":"stored-secret","used":9}]}`
+	require.NoError(t, repo.Set(ctx, service.SettingKeySMTPPool, stored))
+	before, err := repo.Get(ctx, service.SettingKeySMTPPool)
+	require.NoError(t, err)
+	for range 2 {
+		require.NoError(t, repo.WithSMTPPoolUpdate(ctx, func(txCtx context.Context) error {
+			row, err := repo.Get(txCtx, service.SettingKeySMTPPool)
+			require.NoError(t, err)
+			require.Equal(t, before.ID, row.ID)
+			require.Equal(t, stored, row.Value)
+			require.True(t, before.UpdatedAt.Equal(row.UpdatedAt))
+			return nil
+		}))
+	}
+}
+
+func TestSMTPPoolTransactionsSerializeAndRollback(t *testing.T) {
+	repo := smtpPoolTestRepository(t)
+	ctx := context.Background()
 	require.NoError(t, repo.Set(ctx, service.SettingKeySMTPPool, "0"))
 	results := make(chan error, 20)
 	var wg sync.WaitGroup

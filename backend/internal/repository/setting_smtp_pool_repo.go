@@ -15,8 +15,10 @@ func (r *settingRepository) WithSMTPPoolUpdate(ctx context.Context, fn func(cont
 	}
 	defer func() { _ = tx.Rollback() }()
 	client := tx.Client()
+	// Ent expects RETURNING id even on conflict. Ignore keeps the stored value
+	// and returns its ID; DO NOTHING would produce sql.ErrNoRows instead.
 	if err := client.Setting.Create().SetKey(service.SettingKeySMTPPool).SetValue("{}").
-		OnConflictColumns(setting.FieldKey).DoNothing().Exec(ctx); err != nil {
+		OnConflictColumns(setting.FieldKey).Ignore().Exec(ctx); err != nil {
 		return err
 	}
 	if _, err := client.Setting.Query().Where(setting.KeyEQ(service.SettingKeySMTPPool)).ForUpdate().Only(ctx); err != nil {
