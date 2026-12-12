@@ -1127,6 +1127,24 @@ export default {
         enabled: '启用订阅到期提醒',
         enabledHint: '开启后，系统会在订阅到期前 7 天、3 天、1 天各发送一次提醒。'
       },
+      smtpPool: {
+        title: 'SMTP 服务商',
+        enabled: '启用多 SMTP 轮询',
+        name: '服务商名称',
+        providerNumber: '服务商 {number}',
+        providerEnabled: '启用此服务商',
+        dailyLimit: '每日发送额度（0 为不限）',
+        today: '今日已用',
+        unlimited: '不限',
+        add: '添加服务商',
+        save: '保存 SMTP 服务商',
+        usagePolicy: '启用后，所有邮件轮询可用服务商，额度用完自动跳过。每次发信尝试（含失败和测试邮件）计 1 次，连接测试不计数；每日 00:00 按 {timezone} 时区重置。关闭后使用原单 SMTP 配置。',
+        conflict: '服务商配置已被其他页面修改。重新加载会覆盖当前未保存的编辑。',
+        reload: '重新加载配置',
+        loadFailed: '加载 SMTP 服务商失败',
+        saveFailed: '保存 SMTP 服务商失败',
+        testFailed: 'SMTP 服务商测试失败'
+      },
       smtp: {
         title: 'SMTP 设置',
         description: '配置用于发送验证码的邮件服务',

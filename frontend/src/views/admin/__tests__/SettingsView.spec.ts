@@ -9,6 +9,7 @@ import zhSettings from "@/i18n/locales/zh/admin/settings";
 import SettingsView from "../SettingsView.vue";
 
 vi.mock("../settings/UsageRetentionSettings.vue", () => ({ default: { template: "<div />" } }));
+vi.mock("../settings/SMTPProviderSettings.vue", () => ({ default: { template: "<div />" } }));
 
 const {
   getSettings,

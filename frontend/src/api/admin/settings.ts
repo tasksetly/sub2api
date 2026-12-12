@@ -1186,6 +1186,50 @@ export async function sendTestEmail(
   return data;
 }
 
+export interface SMTPProviderConfig {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+  username: string;
+  password?: string;
+  from_email: string;
+  from_name: string;
+  use_tls: boolean;
+  enabled: boolean;
+  daily_limit: number;
+}
+
+export interface SMTPProviderSettings extends SMTPProviderConfig {
+  password_configured: boolean;
+  sent_today: number;
+}
+
+export interface SMTPPoolSettings {
+  enabled: boolean;
+  version: string;
+  timezone: string;
+  providers: SMTPProviderSettings[];
+}
+
+export async function getSMTPPool(): Promise<SMTPPoolSettings> {
+  const { data } = await apiClient.get<SMTPPoolSettings>("/admin/settings/smtp-providers");
+  return data;
+}
+
+export async function updateSMTPPool(input: {
+  enabled: boolean;
+  version: string;
+  providers: SMTPProviderConfig[];
+}): Promise<SMTPPoolSettings> {
+  const { data } = await apiClient.put<SMTPPoolSettings>("/admin/settings/smtp-providers", input);
+  return data;
+}
+
+export async function testSMTPProvider(id: string, email?: string): Promise<void> {
+  await apiClient.post(`/admin/settings/smtp-providers/${encodeURIComponent(id)}/test`, { email });
+}
+
 // ==================== Email Template Settings ====================
 
 export interface EmailTemplateOption {

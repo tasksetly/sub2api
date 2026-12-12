@@ -143,7 +143,17 @@ func emailRecipientName(email string) string {
 
 // GetSMTPConfig 从数据库获取SMTP配置
 func (s *EmailService) GetSMTPConfig(ctx context.Context) (*SMTPConfig, error) {
+	return s.getSMTPConfig(ctx, true)
+}
+
+// GetLegacySMTPConfig is used by the original single-provider configuration form.
+func (s *EmailService) GetLegacySMTPConfig(ctx context.Context) (*SMTPConfig, error) {
+	return s.getSMTPConfig(ctx, false)
+}
+
+func (s *EmailService) getSMTPConfig(ctx context.Context, includePool bool) (*SMTPConfig, error) {
 	keys := []string{
+		SettingKeySMTPPool,
 		SettingKeySMTPHost,
 		SettingKeySMTPPort,
 		SettingKeySMTPUsername,
@@ -156,6 +166,20 @@ func (s *EmailService) GetSMTPConfig(ctx context.Context) (*SMTPConfig, error) {
 	settings, err := s.settingRepo.GetMultiple(ctx, keys)
 	if err != nil {
 		return nil, fmt.Errorf("get smtp settings: %w", err)
+	}
+	if includePool {
+		pool, err := decodeSMTPPool(settings[SettingKeySMTPPool])
+		if err != nil {
+			return nil, err
+		}
+		if pool.Enabled {
+			for _, provider := range pool.Providers {
+				if provider.Enabled {
+					return provider.smtpConfig(), nil
+				}
+			}
+			return nil, ErrEmailNotConfigured
+		}
 	}
 
 	host := strings.TrimSpace(settings[SettingKeySMTPHost])
@@ -185,7 +209,14 @@ func (s *EmailService) GetSMTPConfig(ctx context.Context) (*SMTPConfig, error) {
 
 // SendEmail 发送邮件（使用数据库中保存的配置）
 func (s *EmailService) SendEmail(ctx context.Context, to, subject, body string) error {
-	config, err := s.GetSMTPConfig(ctx)
+	pool, err := s.readSMTPPool(ctx)
+	if err != nil {
+		return err
+	}
+	if pool.Enabled {
+		return s.SendEmailWithSMTPProvider(ctx, "", to, subject, body)
+	}
+	config, err := s.GetLegacySMTPConfig(ctx)
 	if err != nil {
 		return err
 	}

@@ -40,7 +40,7 @@ func (h *SettingHandler) TestSMTPConnection(c *gin.Context) {
 	req.SMTPUsername = strings.TrimSpace(req.SMTPUsername)
 
 	var savedConfig *service.SMTPConfig
-	if cfg, err := h.emailService.GetSMTPConfig(c.Request.Context()); err == nil && cfg != nil {
+	if cfg, err := h.emailService.GetLegacySMTPConfig(c.Request.Context()); err == nil && cfg != nil {
 		savedConfig = cfg
 	}
 
@@ -110,7 +110,7 @@ func (h *SettingHandler) SendTestEmail(c *gin.Context) {
 	req.SMTPFromName = strings.TrimSpace(req.SMTPFromName)
 
 	var savedConfig *service.SMTPConfig
-	if cfg, err := h.emailService.GetSMTPConfig(c.Request.Context()); err == nil && cfg != nil {
+	if cfg, err := h.emailService.GetLegacySMTPConfig(c.Request.Context()); err == nil && cfg != nil {
 		savedConfig = cfg
 	}
 

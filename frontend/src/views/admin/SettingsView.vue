@@ -8494,6 +8494,7 @@
         </div>
 
         <div v-show="activeTab === 'email'" class="space-y-6">
+          <SMTPProviderSettings @update:enabled="smtpPoolEnabled = $event" />
           <!-- Email disabled hint - show when email_verify_enabled is off -->
           <div v-if="!form.email_verify_enabled" class="card">
             <div class="p-6">
@@ -8516,7 +8517,7 @@
           </div>
 
           <!-- SMTP Settings - Only show when email verification is enabled -->
-          <div v-if="form.email_verify_enabled" class="card">
+          <div v-if="form.email_verify_enabled && !smtpPoolEnabled" class="card">
             <div
               class="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
@@ -8679,7 +8680,7 @@
           </div>
 
           <!-- Send Test Email - Only show when email verification is enabled -->
-          <div v-if="form.email_verify_enabled" class="card">
+          <div v-if="form.email_verify_enabled && !smtpPoolEnabled" class="card">
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
@@ -9064,6 +9065,7 @@ import TicketStorageSettings from "@/views/admin/settings/TicketStorageSettings.
 import NotificationWebhookSettings from "@/views/admin/settings/NotificationWebhookSettings.vue";
 import GlobalIPBlacklistSettings from "@/views/admin/settings/GlobalIPBlacklistSettings.vue";
 import EmailTemplateEditor from "@/views/admin/settings/EmailTemplateEditor.vue";
+import SMTPProviderSettings from "@/views/admin/settings/SMTPProviderSettings.vue";
 import RechargeBonusTierEditor from "@/components/admin/settings/RechargeBonusTierEditor.vue";
 import {
   normalizeRechargeBonusMode,
@@ -9198,6 +9200,7 @@ const saving = ref(false);
 const testingSmtp = ref(false);
 const sendingTestEmail = ref(false);
 const smtpPasswordManuallyEdited = ref(false);
+const smtpPoolEnabled = ref(false);
 const testEmailAddress = ref("");
 const registrationEmailSuffixWhitelistTags = ref<string[]>([]);
 const registrationEmailSuffixWhitelistDraft = ref("");

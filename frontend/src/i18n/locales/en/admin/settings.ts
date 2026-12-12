@@ -1130,6 +1130,24 @@ export default {
         enabled: 'Enable Subscription Expiry Reminder',
         enabledHint: 'When enabled, the system sends reminders 7, 3, and 1 day before expiry.'
       },
+      smtpPool: {
+        title: 'SMTP Providers',
+        enabled: 'Enable SMTP rotation',
+        name: 'Provider name',
+        providerNumber: 'Provider {number}',
+        providerEnabled: 'Enable this provider',
+        dailyLimit: 'Daily sending quota (0 for unlimited)',
+        today: 'Used today',
+        unlimited: 'Unlimited',
+        add: 'Add provider',
+        save: 'Save SMTP providers',
+        usagePolicy: 'When enabled, all email rotates through available providers and skips exhausted quotas. Each delivery attempt, including failures and test emails, counts once; connection tests do not count. Quotas reset at 00:00 in {timezone}. When disabled, the original SMTP configuration is used.',
+        conflict: 'Provider settings changed in another session. Reloading discards unsaved edits.',
+        reload: 'Reload settings',
+        loadFailed: 'Failed to load SMTP providers',
+        saveFailed: 'Failed to save SMTP providers',
+        testFailed: 'SMTP provider test failed'
+      },
       smtp: {
         title: 'SMTP Settings',
         description: 'Configure email sending for verification codes',
