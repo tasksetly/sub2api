@@ -52,16 +52,18 @@ describe('Intelligence test configuration', () => {
       await openCreate(wrapper)
       expect(listModels).toHaveBeenCalledWith(1, expect.any(AbortSignal))
       expect((wrapper.get('#intelligence-model').element as HTMLSelectElement).value).toBe('model-1')
-      await wrapper.get('input[required]').setValue('Scheduled SVG')
+      expect(wrapper.get('#intelligence-name').attributes('readonly')).toBeDefined()
+      expect((wrapper.get('#intelligence-name').element as HTMLInputElement).value).toBe('Group 1')
       await wrapper.get('#svg-test-template').setValue('4')
       expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('Draw a bird')
       await wrapper.get('#intelligence-api-key').setValue('2')
       await flushPromises()
       expect((wrapper.get('#intelligence-model').element as HTMLSelectElement).value).toBe('model-2')
+      expect((wrapper.get('#intelligence-name').element as HTMLInputElement).value).toBe('Group 2')
       expect(wrapper.find('input[placeholder="例如：gpt-4o"]').exists()).toBe(false)
       await wrapper.get('form').trigger('submit')
       await flushPromises()
-      expect(create).toHaveBeenCalledWith(expect.objectContaining({ api_key_id: 2, model_id: 'model-2', prompt_text: 'Draw a bird' }))
+      expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Group 2', api_key_id: 2, model_id: 'model-2', prompt_text: 'Draw a bird' }))
     } finally { wrapper.unmount() }
   })
 
@@ -82,13 +84,33 @@ describe('Intelligence test configuration', () => {
     } finally { wrapper.unmount() }
   })
 
+  it.each(['candy', 'svg'])('shows the current group name when editing an existing %s test', async (answerMode) => {
+    const config = {
+      id: 7, answer_mode: answerMode, name: 'Renamed group', group_name: 'Renamed group',
+      api_key_id: 1, model_id: 'model-1', model_name: 'Model 1', reasoning_effort: '',
+      prompt_text: 'Draw a bird', cron_expression: '0 * * * *', keep_count: 20, enabled: true,
+    }
+    listConfigs.mockResolvedValue([config])
+    listAPIKeys.mockResolvedValue([{ ...keys[0], group_name: 'Renamed group' }])
+    const wrapper = mountView()
+    try {
+      await flushPromises()
+      expect(wrapper.get('h3').text()).toBe('Renamed group')
+      await wrapper.get('button[title="编辑"]').trigger('click')
+      await flushPromises()
+      expect((wrapper.get('#intelligence-name').element as HTMLInputElement).value).toBe('Renamed group')
+      expect(wrapper.get('#intelligence-name').attributes('readonly')).toBeDefined()
+      expect((wrapper.get('#intelligence-api-key').element as HTMLSelectElement).value).toBe('1')
+    } finally { wrapper.unmount() }
+  })
+
   it('blocks saving when model discovery fails and retries without manual model entry', async () => {
     listModels.mockRejectedValueOnce({ message: 'Model discovery unavailable' })
     const wrapper = mountView()
     try {
       await openCreate(wrapper)
       await wrapper.get('#intelligence-mode').setValue('candy')
-      await wrapper.get('input[required]').setValue('Scheduled candy')
+      expect((wrapper.get('#intelligence-name').element as HTMLInputElement).value).toBe('Group 1')
       expect(wrapper.text()).toContain('Model discovery unavailable')
       expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
       await wrapper.get('form').trigger('submit')
@@ -98,7 +120,7 @@ describe('Intelligence test configuration', () => {
       expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
       await wrapper.get('form').trigger('submit')
       await flushPromises()
-      expect(create).toHaveBeenCalledWith(expect.objectContaining({ answer_mode: 'candy', api_key_id: 1, model_id: 'model-1' }))
+      expect(create).toHaveBeenCalledWith(expect.objectContaining({ answer_mode: 'candy', name: 'Group 1', api_key_id: 1, model_id: 'model-1' }))
     } finally { wrapper.unmount() }
   })
 })

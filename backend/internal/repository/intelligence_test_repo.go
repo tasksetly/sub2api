@@ -15,7 +15,8 @@ func NewIntelligenceTestRepository(db *sql.DB) service.IntelligenceTestRepositor
 	return &intelligenceTestRepository{db: db}
 }
 
-const intelligenceTestConfigColumns = `q.id, q.name, q.model_id, q.model_name, q.reasoning_effort, q.question_text, q.api_key_id,
+// 测试名称跟随绑定 API Key 的当前分组；保留原名称作为失去分组后的兜底。
+const intelligenceTestConfigColumns = `q.id, COALESCE(NULLIF(g.name, ''), q.name), q.model_id, q.model_name, q.reasoning_effort, q.question_text, q.api_key_id,
  q.cron_expression, q.keep_count, q.enabled, q.last_run_at, q.next_run_at, q.created_at, q.updated_at,
  COALESCE(k.name, ''), k.group_id, COALESCE(g.name, ''), q.answer_mode, COALESCE(g.i18n, '{}'::jsonb)`
 
@@ -175,8 +176,9 @@ func (r *intelligenceTestRepository) ListSVGResults(ctx context.Context, configI
 func (r *intelligenceTestRepository) listResults(ctx context.Context, configID int64, limit int, svgOnly bool) ([]*service.IntelligenceTestResult, error) {
 	if limit <= 0 { limit = 20 }
 	if limit > 100 { limit = 100 }
-	query := `SELECT r.id, r.question_id, r.api_key_id, r.group_id, r.group_name, r.model_id, r.model_name, r.reasoning_effort, r.status, r.check_ok, r.svg_content, r.error_message, r.latency_ms, r.started_at, r.finished_at, r.created_at, COALESCE(g.rate_multiplier, 1), r.answer_mode, r.response_text, r.prompt_text, COALESCE(g.i18n, '{}'::jsonb)
-FROM intelligence_test_results r LEFT JOIN groups g ON g.id = r.group_id WHERE r.question_id=$1`
+	// 展示现有分组的最新名称；快照仅用于分组已删除的历史记录，不修改原始测试数据。
+	query := `SELECT r.id, r.question_id, r.api_key_id, r.group_id, COALESCE(g.name, r.group_name), r.model_id, r.model_name, r.reasoning_effort, r.status, r.check_ok, r.svg_content, r.error_message, r.latency_ms, r.started_at, r.finished_at, r.created_at, COALESCE(g.rate_multiplier, 1), r.answer_mode, r.response_text, r.prompt_text, COALESCE(g.i18n, '{}'::jsonb)
+FROM intelligence_test_results r LEFT JOIN groups g ON g.id = r.group_id AND g.deleted_at IS NULL WHERE r.question_id=$1`
 	if svgOnly { query += ` AND r.answer_mode = 'svg' AND check_ok = TRUE AND svg_content <> ''` }
 	query += ` ORDER BY r.created_at DESC, r.id DESC LIMIT $2`
 	rows, err := r.db.QueryContext(ctx, query, configID, limit)

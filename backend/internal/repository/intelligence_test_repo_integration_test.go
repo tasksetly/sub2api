@@ -168,3 +168,112 @@ func TestIntelligenceTestScheduleUpdatesPersistAndSurviveRunningJob(t *testing.T
 	require.NoError(t, err)
 	require.True(t, updated.NextRunAt.Equal(next), "an unchanged schedule must advance after execution")
 }
+
+func TestIntelligenceTestHistoryUsesCurrentGroupNameAfterRename(t *testing.T) {
+	for _, mode := range []string{"candy", "svg"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := context.Background()
+			originalName := "history-group-" + mode
+			currentName := originalName + "-renamed"
+			var groupID int64
+			err := integrationDB.QueryRowContext(ctx, `INSERT INTO groups (name, platform, rate_multiplier, status)
+VALUES ($1, 'openai', 1, 'active') RETURNING id`, originalName).Scan(&groupID)
+			require.NoError(t, err)
+			t.Cleanup(func() {
+				_, err := integrationDB.ExecContext(ctx, `DELETE FROM groups WHERE id=$1`, groupID)
+				require.NoError(t, err)
+			})
+			var userID, keyID int64
+			err = integrationDB.QueryRowContext(ctx, `INSERT INTO users (email, password_hash) VALUES ($1, 'unused') RETURNING id`, originalName+"@test.com").Scan(&userID)
+			require.NoError(t, err)
+			t.Cleanup(func() {
+				_, err := integrationDB.ExecContext(ctx, `DELETE FROM users WHERE id=$1`, userID)
+				require.NoError(t, err)
+			})
+			err = integrationDB.QueryRowContext(ctx, `INSERT INTO api_keys (user_id, key, name, group_id) VALUES ($1, $2, 'test-key', $3) RETURNING id`, userID, "sk-"+originalName, groupID).Scan(&keyID)
+			require.NoError(t, err)
+			t.Cleanup(func() {
+				_, err := integrationDB.ExecContext(ctx, `DELETE FROM api_keys WHERE id=$1`, keyID)
+				require.NoError(t, err)
+			})
+
+			repo := NewIntelligenceTestRepository(integrationDB)
+			config, err := repo.CreateConfig(ctx, &service.IntelligenceTestConfig{
+				Name: originalName + "-custom-title", AnswerMode: mode, APIKeyID: keyID, ModelID: "test-model", ModelName: "test-model",
+				PromptText: "Test prompt", CronExpression: "0 * * * *", KeepCount: 20,
+			})
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, repo.DeleteConfig(ctx, config.ID)) })
+			require.Equal(t, originalName, config.Name, "test names must follow the bound API key's group")
+
+			now := time.Now()
+			result := &service.IntelligenceTestResult{
+				ConfigID: config.ID, AnswerMode: mode, APIKeyID: keyID, GroupID: &groupID, GroupName: originalName,
+				ModelID: "test-model", ModelName: "test-model", Status: "validated", Check: true,
+				SVGContent: "<svg/>", ResponseText: "21", StartedAt: now, FinishedAt: now,
+			}
+			require.NoError(t, repo.InsertResult(ctx, result))
+
+			readHistory := func() *service.IntelligenceTestResult {
+				t.Helper()
+				history, err := repo.ListResults(ctx, config.ID, 20)
+				require.NoError(t, err)
+				require.Len(t, history, 1)
+				if mode == "svg" {
+					svg, err := repo.ListSVGResults(ctx, config.ID, 20)
+					require.NoError(t, err)
+					require.Equal(t, history, svg)
+				}
+				return history[0]
+			}
+			require.Equal(t, originalName, readHistory().GroupName)
+
+			_, err = integrationDB.ExecContext(ctx, `UPDATE groups SET name=$2, i18n='{"en":{"name":"Renamed group"}}'::jsonb WHERE id=$1`, groupID, currentName)
+			require.NoError(t, err)
+			renamed := readHistory()
+			require.Equal(t, currentName, renamed.GroupName)
+			require.Equal(t, "Renamed group", renamed.GroupI18n.LocalizeName("en", renamed.GroupName))
+			require.NotNil(t, renamed.GroupID)
+			require.Equal(t, groupID, *renamed.GroupID)
+			updatedConfig, err := repo.GetConfig(ctx, config.ID)
+			require.NoError(t, err)
+			require.Equal(t, currentName, updatedConfig.Name)
+			require.Equal(t, keyID, updatedConfig.APIKeyID, "renaming must preserve the test's API key binding")
+			require.Equal(t, config.CronExpression, updatedConfig.CronExpression)
+			require.Equal(t, config.KeepCount, updatedConfig.KeepCount)
+			require.Equal(t, config.Enabled, updatedConfig.Enabled)
+			configs, err := repo.ListConfigs(ctx)
+			require.NoError(t, err)
+			var listed *service.IntelligenceTestConfig
+			for _, item := range configs {
+				if item.ID == config.ID {
+					listed = item
+					break
+				}
+			}
+			require.NotNil(t, listed)
+			require.Equal(t, currentName, listed.Name)
+
+			var snapshot string
+			err = integrationDB.QueryRowContext(ctx, `SELECT group_name FROM intelligence_test_results WHERE id=$1`, result.ID).Scan(&snapshot)
+			require.NoError(t, err)
+			require.Equal(t, originalName, snapshot, "reading history must not rewrite the original snapshot")
+
+			_, err = integrationDB.ExecContext(ctx, `UPDATE groups SET deleted_at=NOW() WHERE id=$1`, groupID)
+			require.NoError(t, err)
+			deleted := readHistory()
+			require.Equal(t, originalName, deleted.GroupName)
+			require.Empty(t, deleted.GroupI18n)
+
+			_, err = integrationDB.ExecContext(ctx, `DELETE FROM groups WHERE id=$1`, groupID)
+			require.NoError(t, err)
+			deleted = readHistory()
+			require.Equal(t, originalName, deleted.GroupName)
+			require.Nil(t, deleted.GroupID)
+			updatedConfig, err = repo.GetConfig(ctx, config.ID)
+			require.NoError(t, err)
+			require.Equal(t, originalName+"-custom-title", updatedConfig.Name)
+			require.Equal(t, keyID, updatedConfig.APIKeyID)
+		})
+	}
+}

@@ -60,7 +60,7 @@
       <template #actions>
         <div class="flex justify-end gap-3">
           <button
-            @click="loadApiKeys"
+            @click="refreshKeys"
             :disabled="loading"
             class="btn btn-secondary"
             :title="t('common.refresh')"
@@ -1492,8 +1492,10 @@ const groupSelectorKeyId = ref<number | null>(null)
 const candyHistoryByGroup = ref(new Map<number, IntelligenceTestItem[]>())
 const CANDY_PREVIEW_LIMIT = 50
 
-watch(() => showCreateModal.value || showEditModal.value || groupSelectorKeyId.value !== null, async (open, _, onCleanup) => {
-  if (!open) return
+watch([showCreateModal, showEditModal, groupSelectorKeyId], async ([creating, editing, keyId], _, onCleanup) => {
+  if (!creating && !editing && keyId === null) return
+  // 分组可能在其他页面改名，历史预览只按 ID 关联，不作为分组信息来源。
+  void loadGroups()
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   candyHistoryByGroup.value = new Map()
@@ -1784,11 +1786,15 @@ const loadUsageStats = async (keyIds: number[], signal: AbortSignal) => {
   }
 }
 
-const loadGroups = async () => {
+let groupLoadVersion = 0
+const loadGroups = async (openQuickCreate = false) => {
+  const version = ++groupLoadVersion
   try {
-    groups.value = await userGroupsAPI.getAvailable()
+    const availableGroups = await userGroupsAPI.getAvailable()
+    if (version !== groupLoadVersion) return
+    groups.value = availableGroups
     const quickCreateGroupID = Number(route.query.group_id)
-    const quickCreateGroup = route.query.quick_create === '1'
+    const quickCreateGroup = openQuickCreate && route.query.quick_create === '1'
       ? groups.value.find((group) => group.id === quickCreateGroupID)
       : undefined
     if (quickCreateGroup) {
@@ -1800,6 +1806,11 @@ const loadGroups = async () => {
   } catch (error) {
     console.error('Failed to load groups:', error)
   }
+}
+
+const refreshKeys = () => {
+  void loadApiKeys()
+  void loadGroups()
 }
 
 const loadUserGroupRates = async () => {
@@ -2269,7 +2280,7 @@ function formatResetTime(resetAt: string | null): string {
 onMounted(() => {
   loadSavedColumns()
   loadApiKeys()
-  loadGroups()
+  loadGroups(true)
   loadUserGroupRates()
   loadPublicSettings()
   document.addEventListener('click', closeGroupSelector)

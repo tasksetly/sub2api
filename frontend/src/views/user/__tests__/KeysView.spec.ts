@@ -751,6 +751,77 @@ describe('user KeysView column settings', () => {
       expect(optionIds(wrapper)).toEqual([6])
     })
 
+    it.each(['keys.createKey', 'common.edit', 'keys.clickToChangeGroup'])(
+      'reloads renamed groups when opening %s without using candy snapshot names',
+      async (entry) => {
+        const wrapper = await mountView()
+        const renamedGroups = availableGroups.map((group) => ({ ...group, name: `${group.name} renamed` }))
+        getAvailableGroups.mockResolvedValue(renamedGroups)
+        const run = { id: 31, group_id: 1, group_name: availableGroups[0].name, answer_mode: 'candy', status: 'validated' }
+        getIntelligenceTest.mockResolvedValue({ groups: [{ id: 1, name: availableGroups[0].name }], items: [run] })
+        getAvailableGroups.mockClear()
+
+        try {
+          const trigger = entry === 'keys.clickToChangeGroup'
+            ? wrapper.get(`button[title="${entry}"]`)
+            : getButtonByText(wrapper, messages[entry] ?? entry)
+          await trigger.trigger('click')
+          await flushPromises()
+
+          expect(getAvailableGroups).toHaveBeenCalledOnce()
+          expect(wrapper.find(`[title="intelligenceTest.candy · ${renamedGroups[0].name}"]`).exists()).toBe(true)
+          expect(wrapper.find(`[title="intelligenceTest.candy · ${availableGroups[0].name}"]`).exists()).toBe(false)
+          expect(wrapper.findComponent({ name: 'CandyHistoryStrip' }).props('items')).toEqual([run])
+          if (entry !== 'keys.clickToChangeGroup') {
+            expect(groupSelect(wrapper).props('options')[0].label).toBe(renamedGroups[0].name)
+          }
+        } finally {
+          wrapper.unmount()
+        }
+      }
+    )
+
+    it('refreshes group filters along with the key list', async () => {
+      const wrapper = await mountView()
+      const renamedGroups = availableGroups.map((group) => ({ ...group, name: `${group.name} renamed` }))
+      getAvailableGroups.mockResolvedValue(renamedGroups)
+      getAvailableGroups.mockClear()
+      listKeys.mockClear()
+
+      try {
+        await wrapper.get('button[title="Refresh"]').trigger('click')
+        await flushPromises()
+
+        expect(getAvailableGroups).toHaveBeenCalledOnce()
+        expect(listKeys).toHaveBeenCalledOnce()
+        const filterOptions = wrapper.findAllComponents({ name: 'Select' })[0].props('options')
+        expect(filterOptions.find((option: { value: number }) => option.value === 1).label).toBe(renamedGroups[0].name)
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
+    it('ignores a stale group response after reopening the picker', async () => {
+      const wrapper = await mountView()
+      let resolveStale!: (value: typeof availableGroups) => void
+      getAvailableGroups.mockImplementationOnce(() => new Promise((resolve) => { resolveStale = resolve }))
+
+      try {
+        await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
+        await wrapper.get('[data-test="close-dialog"]').trigger('click')
+        const renamedGroups = availableGroups.map((group) => ({ ...group, name: `${group.name} renamed` }))
+        getAvailableGroups.mockResolvedValue(renamedGroups)
+        await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
+        await flushPromises()
+        resolveStale(availableGroups)
+        await flushPromises()
+
+        expect(groupSelect(wrapper).props('options')[0].label).toBe(renamedGroups[0].name)
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
     it('shows a capped candy history and source link only on matching group options', async () => {
       const runs = Array.from({ length: 51 }, (_, index) => ({
         id: index + 10, group_id: '3', answer_mode: 'candy', status: 'validated'

@@ -3,6 +3,8 @@ export default {
     "combinedDescription": "View candy reasoning results and SVG works across API key groups.",
     "apiKey": "API key (binds its group)",
     "selectKey": "Select an API key",
+    "name": "Test name",
+    "nameFollowsGroup": "Candy and SVG test names follow the selected API key’s group name and update when the group is renamed.",
     "selectModel": "Select a model",
     "modelsHint": "Models load dynamically from the selected API key’s group.",
     "modelsLoadFailed": "Unable to load models. Please retry.",

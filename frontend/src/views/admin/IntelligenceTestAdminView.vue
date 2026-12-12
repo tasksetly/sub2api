@@ -59,7 +59,11 @@
           <div v-if="form.answer_mode === 'candy'" class="space-y-2 rounded-lg bg-blue-50 p-3 text-sm text-blue-800 dark:bg-blue-950 dark:text-blue-200">
             <p>{{ t('intelligenceTest.fixedPrompt') }}</p><p>{{ t('intelligenceTest.rule') }}</p><p>{{ t('intelligenceTest.publicNote') }}</p>
           </div>
-          <div><label class="input-label">测试名称</label><input v-model="form.name" class="input" required placeholder="例如：鹈鹕 SVG 测试" /></div>
+          <div>
+            <label for="intelligence-name" class="input-label">{{ t('intelligenceTest.name') }}</label>
+            <input id="intelligence-name" :value="testName" class="input" readonly :placeholder="t('intelligenceTest.selectKey')" />
+            <p class="mt-1 text-xs text-gray-500">{{ t('intelligenceTest.nameFollowsGroup') }}</p>
+          </div>
           <div class="grid gap-4 sm:grid-cols-2">
             <div>
               <label for="intelligence-api-key" class="input-label">{{ t('intelligenceTest.apiKey') }}</label>
@@ -124,8 +128,9 @@ const error = ref('')
 let runPollTimer: ReturnType<typeof setTimeout> | null = null
 const form = reactive({ answer_mode: 'svg' as 'svg' | 'candy', name: '', model_id: '', model_name: '', reasoning_effort: '', prompt_text: '', api_key_id: 0, cron_expression: '0 * * * *', keep_count: 20, enabled: true })
 
+const testName = computed(() => apiKeys.value.find(key => key.id === form.api_key_id)?.group_name || form.name)
 const modelAvailable = computed(() => modelOptions.value.some(model => model.value === form.model_id))
-const canSave = computed(() => !saving.value && !modelsLoading.value && !templateSaving.value && modelAvailable.value && !!form.name.trim() && (form.answer_mode === 'candy' || !!form.prompt_text.trim()))
+const canSave = computed(() => !saving.value && !modelsLoading.value && !templateSaving.value && modelAvailable.value && !!testName.value.trim() && (form.answer_mode === 'candy' || !!form.prompt_text.trim()))
 
 watch(() => [dialogOpen.value, form.api_key_id, modelsRefresh.value] as const, async ([open, keyId], _, onCleanup) => {
   modelOptions.value = []
@@ -156,7 +161,7 @@ async function load() {
 function resetForm() { Object.assign(form, { answer_mode: 'svg', name: '', model_id: '', model_name: '', reasoning_effort: '', prompt_text: '', api_key_id: apiKeys.value[0]?.id || 0, cron_expression: '0 * * * *', keep_count: 20, enabled: true }) }
 function openCreate() { editing.value = null; resetForm(); dialogOpen.value = true }
 function openEdit(item: IntelligenceTestConfig) { editing.value = item; Object.assign(form, { answer_mode: item.answer_mode || 'svg', name: item.name, model_id: item.model_id, model_name: item.model_name || '', reasoning_effort: item.reasoning_effort || '', prompt_text: item.prompt_text, api_key_id: item.api_key_id, cron_expression: item.cron_expression, keep_count: item.keep_count, enabled: item.enabled }); dialogOpen.value = true }
-async function save() { if (!canSave.value) return; saving.value = true; error.value = ''; try { const input = { ...form }; if (editing.value) await adminAPI.intelligenceTest.update(editing.value.id, input); else await adminAPI.intelligenceTest.create(input); dialogOpen.value = false; await load() } catch (cause) { error.value = cause instanceof Error ? cause.message : '保存失败' } finally { saving.value = false } }
+async function save() { if (!canSave.value) return; saving.value = true; error.value = ''; try { const input = { ...form, name: testName.value }; if (editing.value) await adminAPI.intelligenceTest.update(editing.value.id, input); else await adminAPI.intelligenceTest.create(input); dialogOpen.value = false; await load() } catch (cause) { error.value = cause instanceof Error ? cause.message : '保存失败' } finally { saving.value = false } }
 function scheduleRunPoll(id: number) {
   runPollTimer = setTimeout(() => { void pollRun(id) }, 3000)
 }

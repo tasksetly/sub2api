@@ -3,6 +3,8 @@ export default {
     "combinedDescription": "查看不同 API Key 分组的糖果推理结果与 SVG 生成作品。",
     "apiKey": "API Key（自动绑定分组）",
     "selectKey": "选择 API Key",
+    "name": "测试名称",
+    "nameFollowsGroup": "糖果和 SVG 测试名称自动跟随所选 API Key 的分组名称，分组改名后自动更新。",
     "selectModel": "选择模型",
     "modelsHint": "模型列表随所选 API Key 的分组动态加载。",
     "modelsLoadFailed": "模型列表加载失败，请重试。",
