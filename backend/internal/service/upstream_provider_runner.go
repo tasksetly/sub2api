@@ -132,6 +132,7 @@ func (r *UpstreamProviderSyncRunner) runOnce() {
 
 	ctx, cancelSync := context.WithTimeout(r.parentCtx, upstreamProviderSyncLockTTL-time.Minute)
 	defer cancelSync()
+	r.svc.ReconcileScheduled(ctx)
 	succeeded, failed := r.svc.SyncDue(ctx)
 	if succeeded > 0 || failed > 0 {
 		slog.Info("upstream_provider_sync_cycle",

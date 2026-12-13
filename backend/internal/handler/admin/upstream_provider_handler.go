@@ -21,6 +21,39 @@ func NewUpstreamProviderHandler(svc *service.UpstreamProviderService) *UpstreamP
 	return &UpstreamProviderHandler{svc: svc}
 }
 
+func (h *UpstreamProviderHandler) GetReconciliation(c *gin.Context) {
+	email, err := h.svc.ReconciliationEmail(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, gin.H{"email": email})
+}
+
+func (h *UpstreamProviderHandler) SetReconciliation(c *gin.Context) {
+	var req struct {
+		Email string `json:"email"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request")
+		return
+	}
+	if err := h.svc.SetReconciliationEmail(c.Request.Context(), req.Email); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, gin.H{"saved": true})
+}
+
+func (h *UpstreamProviderHandler) Reconcile(c *gin.Context) {
+	results, err := h.svc.ReconcileUpstreamCosts(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, gin.H{"results": results})
+}
+
 // CreateUpstreamProviderRequest 新增上游。
 type CreateUpstreamProviderRequest struct {
 	ProviderType string `json:"provider_type" binding:"omitempty,oneof=sub2api newapi"`
