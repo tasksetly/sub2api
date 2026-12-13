@@ -585,6 +585,7 @@ func registerUpstreamProviderRoutes(admin *gin.RouterGroup, h *handler.Handlers)
 		providers.GET("/reconciliation", h.Admin.UpstreamProvider.GetReconciliation)
 		providers.PUT("/reconciliation", h.Admin.UpstreamProvider.SetReconciliation)
 		providers.POST("/reconciliation", h.Admin.UpstreamProvider.Reconcile)
+		providers.GET("/request-ips", h.Admin.UpstreamProvider.RequestIPs)
 		// 这两条必须注册在 /:id 之前，否则会被当成 id 匹配
 		providers.POST("/sync-all", h.Admin.UpstreamProvider.SyncAll)
 		providers.GET("/groups/compare", h.Admin.UpstreamProvider.CompareGroups)

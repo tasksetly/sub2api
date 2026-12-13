@@ -54,6 +54,15 @@ func (h *UpstreamProviderHandler) Reconcile(c *gin.Context) {
 	response.Success(c, gin.H{"results": results})
 }
 
+func (h *UpstreamProviderHandler) RequestIPs(c *gin.Context) {
+	report, err := h.svc.UpstreamRequestIPs(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, report)
+}
+
 // CreateUpstreamProviderRequest 新增上游。
 type CreateUpstreamProviderRequest struct {
 	ProviderType string `json:"provider_type" binding:"omitempty,oneof=sub2api newapi"`

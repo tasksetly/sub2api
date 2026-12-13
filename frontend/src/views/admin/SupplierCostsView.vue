@@ -39,6 +39,7 @@
       </section>
 
       <UpstreamReconciliation />
+      <UpstreamRequestIPs />
       <SupplierCostTable :rows="supplierCosts" :loading="loading" />
       <UpstreamCostDailyTable :rows="upstreamCostDaily" :loading="loading" />
       <UpstreamFinancePanel />
@@ -56,6 +57,7 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import DateRangePicker from '@/components/common/DateRangePicker.vue'
 import Select, { type SelectOption } from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
+import UpstreamRequestIPs from '@/components/admin/usage/UpstreamRequestIPs.vue'
 import UpstreamReconciliation from '@/components/admin/usage/UpstreamReconciliation.vue'
 import SupplierCostTable from '@/components/admin/usage/SupplierCostTable.vue'
 import UpstreamCostDailyTable from '@/components/admin/usage/UpstreamCostDailyTable.vue'
