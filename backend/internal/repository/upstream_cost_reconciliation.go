@@ -7,7 +7,7 @@ import (
 
 func (r *upstreamProviderRepository) ReconciliationEmail(ctx context.Context) (string, error) {
 	var email string
-	err := r.sql.QueryRowContext(ctx, `SELECT email FROM upstream_cost_reconciliation_settings WHERE id = 1`).Scan(&email)
+	err := scanSingleRow(ctx, r.sql, `SELECT email FROM upstream_cost_reconciliation_settings WHERE id = 1`, nil, &email)
 	return email, err
 }
 
@@ -27,6 +27,6 @@ func (r *upstreamProviderRepository) ClaimReconciliationSlot(ctx context.Context
 
 func (r *upstreamProviderRepository) ReconciliationLocalCost(ctx context.Context, id int64, start, end time.Time) (float64, error) {
 	var cost float64
-	err := r.sql.QueryRowContext(ctx, `SELECT COALESCE(SUM(account_cost), 0) FROM upstream_cost_entries WHERE provider_id = $1 AND created_at >= $2 AND created_at < $3`, id, start, end).Scan(&cost)
+	err := scanSingleRow(ctx, r.sql, `SELECT COALESCE(SUM(account_cost), 0) FROM upstream_cost_entries WHERE provider_id = $1 AND created_at >= $2 AND created_at < $3`, []any{id, start, end}, &cost)
 	return cost, err
 }
