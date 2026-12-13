@@ -14,6 +14,7 @@
     </form>
     <p v-if="!email" class="text-sm text-amber-700 dark:text-amber-400">{{ t('usage.supplierCost.reconciliationNoEmail') }}</p>
     <p v-if="results && !results.length" class="text-sm text-gray-500">{{ t('usage.supplierCost.reconciliationEmpty') }}</p>
+    <p v-if="successfulCount" class="text-sm text-gray-600 dark:text-gray-300">{{ t('usage.supplierCost.reconciliationTotal', { total: totalDifference.toFixed(6), count: successfulCount }) }}</p>
     <div v-if="results && results.length" class="overflow-x-auto">
       <table class="w-full text-left text-sm">
         <thead class="text-gray-500"><tr><th class="py-2 pr-4">{{ t('usage.supplierCost.reconciliationProvider') }}</th><th class="py-2 pr-4">{{ t('usage.supplierCost.reconciliationUpstream') }}</th><th class="py-2 pr-4">{{ t('usage.supplierCost.reconciliationLocal') }}</th><th class="py-2 pr-4">{{ t('usage.supplierCost.reconciliationDifference') }}</th><th class="py-2">{{ t('usage.supplierCost.reconciliationStatus') }}</th></tr></thead>
@@ -28,7 +29,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getReconciliationEmail, saveReconciliationEmail, reconcileUpstreams, type UpstreamReconciliationResult } from '@/api/admin/upstreamReconciliation'
 import { useAppStore } from '@/stores/app'
@@ -39,6 +40,9 @@ const email = ref('')
 const saving = ref(false)
 const checking = ref(false)
 const results = ref<UpstreamReconciliationResult[] | null>(null)
+const successfulResults = computed(() => (results.value || []).filter((row) => !row.error))
+const successfulCount = computed(() => successfulResults.value.length)
+const totalDifference = computed(() => successfulResults.value.reduce((sum, row) => sum + row.difference, 0))
 onMounted(async () => {
   try { email.value = await getReconciliationEmail() }
   catch { app.showError(t('usage.supplierCost.reconciliationLoadFailed')) }

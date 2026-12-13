@@ -34,6 +34,8 @@ type UpstreamReconciliationResult struct {
 	EmailError   string    `json:"email_error,omitempty"`
 }
 
+const upstreamReconciliationAlertThresholdUSD = 5.0
+
 func (s *UpstreamProviderService) ReconciliationEmail(ctx context.Context) (string, error) {
 	repo, ok := s.repo.(upstreamReconciliationRepository)
 	if !ok {
@@ -82,20 +84,48 @@ func (s *UpstreamProviderService) ReconcileUpstreamCosts(ctx context.Context) ([
 			results = append(results, result)
 			continue
 		}
-		if result.Difference > 0 && email != "" {
-			if s.emailService == nil {
-				result.EmailError = "email service unavailable"
-			} else {
-				subject := "上游成本核对异常 / Upstream cost discrepancy"
-				body := fmt.Sprintf("<p>上游消费高于本地记录，请检查是否存在未授权使用。差异也可能由记账延迟或计价口径不同引起。</p><p>上游: %s</p><p>区间: %s — %s</p><p>上游成本: %.8f USD<br>本地成本: %.8f USD<br>差额: %.8f USD</p>", html.EscapeString(p.Name), html.EscapeString(result.Start.Format(time.RFC3339)), html.EscapeString(result.End.Format(time.RFC3339)), result.UpstreamCost, result.LocalCost, result.Difference)
-				if err := s.emailService.SendEmail(ctx, email, subject, body); err != nil {
-					result.EmailError = err.Error()
-				}
-			}
-		}
 		results = append(results, result)
 	}
+	if email != "" {
+		s.notifyUpstreamReconciliation(ctx, email, results)
+	}
 	return results, nil
+}
+
+func (s *UpstreamProviderService) notifyUpstreamReconciliation(ctx context.Context, email string, results []UpstreamReconciliationResult) {
+	var upstreamTotal, localTotal, totalDifference float64
+	var body strings.Builder
+	var firstSuccessful = -1
+	var failed []string
+	for i, result := range results {
+		if result.Error != "" {
+			failed = append(failed, html.EscapeString(result.Provider))
+			continue
+		}
+		if firstSuccessful < 0 {
+			firstSuccessful = i
+		}
+		upstreamTotal += result.UpstreamCost
+		localTotal += result.LocalCost
+		totalDifference += result.Difference
+		fmt.Fprintf(&body, "<tr><td>%s</td><td>%.8f</td><td>%.8f</td><td>%.8f</td><td>%s — %s</td></tr>",
+			html.EscapeString(result.Provider), result.UpstreamCost, result.LocalCost, result.Difference,
+			html.EscapeString(result.Start.Format(time.RFC3339)), html.EscapeString(result.End.Format(time.RFC3339)))
+	}
+	if firstSuccessful < 0 || totalDifference <= upstreamReconciliationAlertThresholdUSD {
+		return
+	}
+	message := fmt.Sprintf("<p>已成功核对的上游成本合计超过本地成本 %.8f USD，请检查是否存在未授权使用。记账延迟或计价口径不同也可能产生差异。</p><p>上游成本合计：%.8f USD<br>本地成本合计：%.8f USD</p><table border=1 cellpadding=6><tr><th>上游</th><th>上游成本 USD</th><th>本地成本 USD</th><th>差额 USD</th><th>核对区间</th></tr>%s</table>", totalDifference, upstreamTotal, localTotal, body.String())
+	if len(failed) > 0 {
+		message += "<p>以下上游核对失败，未计入合计：" + strings.Join(failed, "、") + "</p>"
+	}
+	if s.emailService == nil {
+		results[firstSuccessful].EmailError = "email service unavailable"
+		return
+	}
+	if err := s.emailService.SendEmail(ctx, email, "上游成本核对汇总异常 / Upstream cost discrepancy", message); err != nil {
+		results[firstSuccessful].EmailError = err.Error()
+	}
 }
 
 func (s *UpstreamProviderService) reconcileProvider(ctx context.Context, repo upstreamReconciliationRepository, p *UpstreamProvider, result *UpstreamReconciliationResult) error {
