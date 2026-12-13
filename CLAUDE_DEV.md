@@ -237,6 +237,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | 日期 | 功能 | 说明 | 主要文件 | Commit |
 |------|------|------|----------|--------|
+| 2026-12-13 | 智商检测仅列出当前账号 Key | Key 选项从登录身份获取用户 ID 并在数据库查询中过滤，拒绝无有效身份的请求；保留启用、未删除及已绑定分组条件；补充账号隔离与身份校验回归用例，仅静态检查，未编译、构建或运行测试 | `backend/internal/handler/admin/intelligence_test_handler.go`<br>`backend/internal/service/intelligence_test_service.go`<br>`backend/internal/repository/intelligence_test_repo.go` | 见本次提交 |
 | 2026-12-13 | 上游成本差异汇总邮件 | 手动及定时核对时汇总成功上游的正负差额，合计大于 5 美元才发送一封含各上游明细的邮件；失败上游不计入合计；补充回归用例，仅静态检查，未编译、构建或运行测试 | `backend/internal/service/upstream_cost_reconciliation.go`<br>`frontend/src/components/admin/usage/UpstreamReconciliation.vue` | 见本次提交 |
 | 2026-12-13 | 合并上游 v0.2.29 | 合并上游 GPT-6.3、OpenAI 配额自动重置与计费调整，保留现有定制及禁用的工作流；构建 Docker 镜像验证 | `backend/internal/service/openai_gateway_forward.go`<br>`backend/internal/service/openai_quota_auto_reset.go`<br>`frontend/src/components/account/`<br>`Dockerfile` | 见本次提交 |
 | 2026-12-13 | 上游请求来源 IP 汇总 | 成本管理查询上游当天用量日志，按上游和跨上游去重汇总来源 IP、请求次数与缺失记录，提示分页不完整及查询错误；支持 Sub2API 与具备日志权限的 NewAPI PAT；仅静态检查，未编译、构建或测试 | `backend/internal/service/upstream_request_ips.go`<br>`frontend/src/components/admin/usage/UpstreamRequestIPs.vue` | 见本次提交 |

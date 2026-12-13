@@ -91,7 +91,7 @@ type IntelligenceTestRepository interface {
 	DeleteConfig(context.Context, int64) error
 	ListDueConfigs(context.Context, time.Time) ([]*IntelligenceTestConfig, error)
 	UpdateRun(context.Context, int64, time.Time, time.Time, *time.Time) error
-	ListAPIKeyOptions(context.Context) ([]*IntelligenceTestAPIKeyOption, error)
+	ListAPIKeyOptions(context.Context, int64) ([]*IntelligenceTestAPIKeyOption, error)
 	InsertResult(context.Context, *IntelligenceTestResult) error
 	UpdateAccountResult(context.Context, *IntelligenceTestResult) error
 	FailInterruptedAccountResults(context.Context, int64) error
@@ -226,7 +226,9 @@ func (s *IntelligenceTestService) Stop() {
 
 func (s *IntelligenceTestService) ListConfigs(ctx context.Context) ([]*IntelligenceTestConfig, error) { return s.repo.ListConfigs(ctx) }
 func (s *IntelligenceTestService) GetConfig(ctx context.Context, id int64) (*IntelligenceTestConfig, error) { return s.repo.GetConfig(ctx, id) }
-func (s *IntelligenceTestService) ListAPIKeyOptions(ctx context.Context) ([]*IntelligenceTestAPIKeyOption, error) { return s.repo.ListAPIKeyOptions(ctx) }
+func (s *IntelligenceTestService) ListAPIKeyOptions(ctx context.Context, userID int64) ([]*IntelligenceTestAPIKeyOption, error) {
+	return s.repo.ListAPIKeyOptions(ctx, userID)
+}
 func (s *IntelligenceTestService) ListResults(ctx context.Context, id int64, limit int) ([]*IntelligenceTestResult, error) { return s.repo.ListResults(ctx, id, limit) }
 
 // GetModelListAPIKey supplies the selected key's group to the existing gateway model listing.

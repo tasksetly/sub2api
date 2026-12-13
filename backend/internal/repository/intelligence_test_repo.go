@@ -125,11 +125,11 @@ updated_at=NOW() WHERE id=$1`, id, lastRun, nextRun, previousNextRun)
 	return err
 }
 
-func (r *intelligenceTestRepository) ListAPIKeyOptions(ctx context.Context) ([]*service.IntelligenceTestAPIKeyOption, error) {
+func (r *intelligenceTestRepository) ListAPIKeyOptions(ctx context.Context, userID int64) ([]*service.IntelligenceTestAPIKeyOption, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT k.id, COALESCE(NULLIF(k.name, ''), 'API Key #' || k.id::text), LEFT(k.key, 8), k.status, k.group_id, COALESCE(g.name, '')
 FROM api_keys k LEFT JOIN groups g ON g.id = k.group_id
-WHERE k.deleted_at IS NULL AND k.status = 'active' AND k.group_id IS NOT NULL
-ORDER BY g.name, k.name, k.id`)
+WHERE k.user_id = $1 AND k.deleted_at IS NULL AND k.status = 'active' AND k.group_id IS NOT NULL
+ORDER BY g.name, k.name, k.id`, userID)
 	if err != nil { return nil, err }
 	defer rows.Close()
 	items := make([]*service.IntelligenceTestAPIKeyOption, 0)

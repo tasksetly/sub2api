@@ -36,8 +36,16 @@ func (h *IntelligenceTestHandler) ListConfigs(c *gin.Context) {
 }
 
 func (h *IntelligenceTestHandler) ListAPIKeys(c *gin.Context) {
-	items, err := h.svc.ListAPIKeyOptions(c.Request.Context())
-	if err != nil { response.InternalError(c, err.Error()); return }
+	subject, ok := middleware.GetAuthSubjectFromContext(c)
+	if !ok || subject.UserID <= 0 {
+		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+	items, err := h.svc.ListAPIKeyOptions(c.Request.Context(), subject.UserID)
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
 	c.JSON(http.StatusOK, items)
 }
 
