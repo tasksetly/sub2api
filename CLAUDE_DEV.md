@@ -237,6 +237,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | 日期 | 功能 | 说明 | 主要文件 | Commit |
 |------|------|------|----------|--------|
+| 2026-12-13 | 合并上游 v0.2.29 | 合并上游 GPT-6.3、OpenAI 配额自动重置与计费调整，保留现有定制及禁用的工作流；构建 Docker 镜像验证 | `backend/internal/service/openai_gateway_forward.go`<br>`backend/internal/service/openai_quota_auto_reset.go`<br>`frontend/src/components/account/`<br>`Dockerfile` | 见本次提交 |
 | 2026-12-13 | 上游请求来源 IP 汇总 | 成本管理查询上游当天用量日志，按上游和跨上游去重汇总来源 IP、请求次数与缺失记录，提示分页不完整及查询错误；支持 Sub2API 与具备日志权限的 NewAPI PAT；仅静态检查，未编译、构建或测试 | `backend/internal/service/upstream_request_ips.go`<br>`frontend/src/components/admin/usage/UpstreamRequestIPs.vue` | 见本次提交 |
 | 2026-12-13 | 修复上游成本核对构建 | 查询复用现有单行 SQL 辅助函数，修复仓储接口不支持 QueryRowContext 导致的后端编译错误 | `backend/internal/repository/upstream_cost_reconciliation.go` | 见本次提交 |
 | 2026-12-13 | 上游成本核对与邮件提醒 | 成本管理配置告警邮箱并手动核对；按服务器时区 06:00、12:00、18:00 对启用同步的上游比较当天账单和本地逐笔成本，差额为正时发邮件；支持 Sub2API 和具备账单权限的 NewAPI PAT，失败显示原因；仅静态检查，未编译、构建、测试或真实发信 | `backend/internal/service/upstream_cost_reconciliation.go`<br>`backend/internal/repository/upstream_cost_reconciliation.go`<br>`backend/migrations/271_upstream_cost_reconciliation.sql`<br>`frontend/src/components/admin/usage/UpstreamReconciliation.vue` | 见本次提交 |
