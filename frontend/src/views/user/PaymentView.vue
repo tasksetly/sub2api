@@ -80,7 +80,7 @@
                   >
                     <template #link>
                       <a
-                        href="https://catfk.com/shop/R23FLX4Q"
+                        href="https://wzyp.cn/shop/A6PY6ZUC"
                         target="_blank"
                         rel="noopener noreferrer"
                         class="font-medium text-primary-600 underline dark:text-primary-400"
