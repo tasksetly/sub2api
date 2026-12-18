@@ -17,7 +17,9 @@ import type {
   UpdateUpstreamProviderRequest,
   ProvisionAccountsRequest,
   ProvisionAccountsResponse,
-  SyncAllResult
+  SyncAllResult,
+  AddUpstreamKeyIPWhitelistRequest,
+  UpstreamKeyIPWhitelistResult
 } from '@/types/upstreamProvider'
 
 /**
@@ -158,6 +160,20 @@ export async function provisionAccounts(
   return data
 }
 
+/**
+ * 批量把一个 IP 追加到所有上游账号下全部 Key 的白名单
+ */
+export async function addKeysIPWhitelist(
+  payload: AddUpstreamKeyIPWhitelistRequest
+): Promise<UpstreamKeyIPWhitelistResult> {
+  const { data } = await apiClient.post<UpstreamKeyIPWhitelistResult>(
+    '/admin/upstream-providers/keys/ip-whitelist',
+    payload,
+    { timeout: 540000 }
+  )
+  return data
+}
+
 export const upstreamProvidersAPI = {
   list,
   getBalanceSummary,
@@ -170,7 +186,8 @@ export const upstreamProvidersAPI = {
   syncAll,
   listGroups,
   compareGroups,
-  provisionAccounts
+  provisionAccounts,
+  addKeysIPWhitelist
 }
 
 export default upstreamProvidersAPI

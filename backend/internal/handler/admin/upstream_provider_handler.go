@@ -63,6 +63,32 @@ func (h *UpstreamProviderHandler) RequestIPs(c *gin.Context) {
 	response.Success(c, report)
 }
 
+// SetKeysIPWhitelistRequest 批量把 IP 追加到所有上游 Key 的白名单。
+type SetKeysIPWhitelistRequest struct {
+	IP string `json:"ip" binding:"required"`
+	// Concurrency 省略或为 0 时默认取上游数量 × 2。
+	Concurrency int `json:"concurrency"`
+}
+
+// AddKeysIPWhitelist 批量把一个 IP 设置到所有上游 Key 的白名单里。
+// POST /api/v1/admin/upstream-providers/keys/ip-whitelist
+func (h *UpstreamProviderHandler) AddKeysIPWhitelist(c *gin.Context) {
+	var req SetKeysIPWhitelistRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request")
+		return
+	}
+	result, err := h.svc.AddIPToUpstreamKeysWhitelist(c.Request.Context(), service.UpstreamKeyIPWhitelistInput{
+		IP:          req.IP,
+		Concurrency: req.Concurrency,
+	})
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, result)
+}
+
 // CreateUpstreamProviderRequest 新增上游。
 type CreateUpstreamProviderRequest struct {
 	ProviderType string `json:"provider_type" binding:"omitempty,oneof=sub2api newapi"`

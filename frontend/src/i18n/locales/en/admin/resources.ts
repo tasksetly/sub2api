@@ -199,6 +199,27 @@ export default {
       provisionSummary: '{succeeded} created, {failed} failed',
       provisionNoGroupSelected: 'Select at least one group',
 
+      keyWhitelist: 'Batch Key Whitelist',
+      keyWhitelistTitle: 'Batch set IP whitelist on upstream keys',
+      keyWhitelistHint:
+        'Appends the IP to every API key whitelist under all upstream accounts. Existing entries are kept; keys that already include it are skipped. Works for sub2api and NewAPI (requires a Dashboard PAT).',
+      keyWhitelistIP: 'IP address',
+      keyWhitelistIPPlaceholder: 'e.g. 1.2.3.4 or 10.0.0.0/24',
+      keyWhitelistConcurrency: 'Concurrency',
+      keyWhitelistConcurrencyHelp:
+        'Defaults to {count} (upstreams × 2). Batches are interleaved by site so different sites are processed together first, reducing per-site rate limiting.',
+      keyWhitelistSubmit: 'Apply',
+      keyWhitelistRunning: 'Applying…',
+      keyWhitelistResultTitle: 'Result',
+      keyWhitelistSummary: '{keys} keys: {updated} updated, {skipped} skipped, {failed} failed',
+      keyWhitelistProviderSummary: '{keys} keys: {updated} updated, {skipped} skipped, {failed} failed',
+      keyWhitelistOkBadge: 'Done',
+      keyWhitelistFailedBadge: 'Failed',
+      keyWhitelistSuccess: 'Done: {updated} keys updated, {skipped} skipped',
+      keyWhitelistFailed: 'Partially failed: {updated} updated, {skipped} skipped, {failed} failed',
+      keyWhitelistProviderFailed:
+        'Some upstreams failed: {updated} updated, {skipped} skipped, {providers} upstream(s) failed',
+
       neverSynced: 'Never synced',
       syncFailed: 'Sync failed',
       lastSyncErrorLabel: 'Reason',

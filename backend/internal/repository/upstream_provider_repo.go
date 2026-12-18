@@ -445,6 +445,20 @@ func (r *upstreamProviderRepository) attachGroupRateRange(
 	return rows.Err()
 }
 
+func (r *upstreamProviderRepository) ListAll(ctx context.Context) ([]service.UpstreamProvider, error) {
+	entities, err := r.client.UpstreamProvider.Query().
+		Order(dbent.Asc(upstreamprovider.FieldID)).
+		All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	providers := make([]service.UpstreamProvider, 0, len(entities))
+	for _, entity := range entities {
+		providers = append(providers, *r.entityToService(entity))
+	}
+	return providers, nil
+}
+
 func (r *upstreamProviderRepository) ListSyncable(ctx context.Context) ([]service.UpstreamProvider, error) {
 	entities, err := r.client.UpstreamProvider.Query().
 		Where(

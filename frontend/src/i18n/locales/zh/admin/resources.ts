@@ -193,6 +193,27 @@ export default {
       provisionSummary: '成功 {succeeded} 个，失败 {failed} 个',
       provisionNoGroupSelected: '请至少勾选一个分组',
 
+      // 批量设置上游 Key 的 IP 白名单
+      keyWhitelist: '批量设置 Key 白名单',
+      keyWhitelistTitle: '批量设置上游 Key 的 IP 白名单',
+      keyWhitelistHint:
+        '把输入的 IP 追加到所有上游账号下全部 API Key 的白名单中，已有条目会保留；已包含该 IP 的 Key 会跳过。sub2api 与 NewAPI（需 Dashboard PAT）都会处理。',
+      keyWhitelistIP: 'IP 地址',
+      keyWhitelistIPPlaceholder: '例如 1.2.3.4 或 10.0.0.0/24',
+      keyWhitelistConcurrency: '并发数',
+      keyWhitelistConcurrencyHelp:
+        '默认 {count}（上游数量 × 2）。分批处理时按站点轮询交错，优先把不同站点的 Key 放在同一批，减少单个站点被限流。',
+      keyWhitelistSubmit: '开始设置',
+      keyWhitelistRunning: '正在设置…',
+      keyWhitelistResultTitle: '设置结果',
+      keyWhitelistSummary: '共 {keys} 个 Key：更新 {updated}，跳过 {skipped}，失败 {failed}',
+      keyWhitelistProviderSummary: '{keys} 个 Key：更新 {updated}，跳过 {skipped}，失败 {failed}',
+      keyWhitelistOkBadge: '完成',
+      keyWhitelistFailedBadge: '有失败',
+      keyWhitelistSuccess: '已完成：更新 {updated} 个 Key，跳过 {skipped} 个',
+      keyWhitelistFailed: '部分失败：更新 {updated} 个，跳过 {skipped} 个，失败 {failed} 个',
+      keyWhitelistProviderFailed: '部分上游失败：更新 {updated} 个，跳过 {skipped} 个，{providers} 个上游处理失败',
+
       // 状态与错误
       neverSynced: '从未同步',
       syncFailed: '同步失败',

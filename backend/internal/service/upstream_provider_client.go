@@ -492,6 +492,100 @@ func (c *UpstreamProviderClient) CreateNewAPIRelayKey(
 	return &UpstreamCreatedKey{Key: revealed.Key, Name: uniqueName, Group: group}, nil
 }
 
+// UpstreamKeySummary 是上游 sub2api API Key 的 IP 白名单摘要。
+type UpstreamKeySummary struct {
+	ID          int64    `json:"id"`
+	Name        string   `json:"name"`
+	IPWhitelist []string `json:"ip_whitelist"`
+}
+
+// ListAPIKeys 分页列出上游 sub2api 当前账号下的 API Key。
+func (c *UpstreamProviderClient) ListAPIKeys(
+	ctx context.Context, baseURL, token string, page, pageSize int,
+) ([]UpstreamKeySummary, int64, error) {
+	path := fmt.Sprintf("/api/v1/keys?page=%d&page_size=%d", page, pageSize)
+	body, err := c.do(ctx, baseURL, http.MethodGet, path, token, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	var data struct {
+		Items []UpstreamKeySummary `json:"items"`
+		Total int64                `json:"total"`
+	}
+	if err := json.Unmarshal(body, &data); err != nil {
+		return nil, 0, fmt.Errorf("parse upstream api keys: %w", err)
+	}
+	return data.Items, data.Total, nil
+}
+
+// UpdateAPIKeyIPWhitelist 只提交 ip_whitelist 字段更新上游 sub2api API Key，
+// 避免覆盖其他字段。
+func (c *UpstreamProviderClient) UpdateAPIKeyIPWhitelist(
+	ctx context.Context, baseURL, token string, keyID int64, whitelist []string,
+) error {
+	payload := map[string]any{"ip_whitelist": whitelist}
+	_, err := c.do(ctx, baseURL, http.MethodPut, fmt.Sprintf("/api/v1/keys/%d", keyID), token, payload)
+	return err
+}
+
+// UpstreamNewAPIToken 是 NewAPI Token 中更新白名单时需要原样回传的字段。
+type UpstreamNewAPIToken struct {
+	ID                  int64   `json:"id"`
+	Name                string  `json:"name"`
+	ExpiredTime         int64   `json:"expired_time"`
+	RemainQuota         int     `json:"remain_quota"`
+	UnlimitedQuota      bool    `json:"unlimited_quota"`
+	ModelLimitsEnabled  bool    `json:"model_limits_enabled"`
+	ModelLimits         string  `json:"model_limits"`
+	AllowIps            *string `json:"allow_ips"`
+	Group               string  `json:"group"`
+	CrossGroupRetry     bool    `json:"cross_group_retry"`
+	AllowUserQuotaQuery *bool   `json:"allow_user_quota_query"`
+}
+
+// ListNewAPITokens 分页列出 NewAPI 当前用户的 Token。
+func (c *UpstreamProviderClient) ListNewAPITokens(
+	ctx context.Context, baseURL, dashboardToken string, page, size int,
+) ([]UpstreamNewAPIToken, int64, error) {
+	path := fmt.Sprintf("/api/token/?p=%d&size=%d", page, size)
+	body, err := c.do(ctx, baseURL, http.MethodGet, path, dashboardToken, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	var data struct {
+		Items []UpstreamNewAPIToken `json:"items"`
+		Total int64                 `json:"total"`
+	}
+	if err := json.Unmarshal(body, &data); err != nil {
+		return nil, 0, fmt.Errorf("parse NewAPI tokens: %w", err)
+	}
+	return data.Items, data.Total, nil
+}
+
+// UpdateNewAPITokenAllowIPs 更新 NewAPI Token 的 IP 白名单。
+// NewAPI 的 PUT /api/token/ 会整体覆盖可编辑字段，所以必须把原值一并回传。
+func (c *UpstreamProviderClient) UpdateNewAPITokenAllowIPs(
+	ctx context.Context, baseURL, dashboardToken string, token UpstreamNewAPIToken, allowIPs string,
+) error {
+	payload := map[string]any{
+		"id":                   token.ID,
+		"name":                 token.Name,
+		"expired_time":         token.ExpiredTime,
+		"remain_quota":         token.RemainQuota,
+		"unlimited_quota":      token.UnlimitedQuota,
+		"model_limits_enabled": token.ModelLimitsEnabled,
+		"model_limits":         token.ModelLimits,
+		"allow_ips":            allowIPs,
+		"group":                token.Group,
+		"cross_group_retry":    token.CrossGroupRetry,
+	}
+	if token.AllowUserQuotaQuery != nil {
+		payload["allow_user_quota_query"] = *token.AllowUserQuotaQuery
+	}
+	_, err := c.do(ctx, baseURL, http.MethodPut, "/api/token/", dashboardToken, payload)
+	return err
+}
+
 func uniqueNewAPIKeyName(name string) string {
 	suffix := fmt.Sprintf("-%d", time.Now().UnixNano())
 	name = strings.TrimSpace(name)

@@ -221,3 +221,32 @@ export interface SyncAllResult {
   succeeded: number
   failed: number
 }
+
+/** 批量设置上游 Key 的 IP 白名单入参 */
+export interface AddUpstreamKeyIPWhitelistRequest {
+  ip: string
+  /** 省略或为 0 时默认取上游数量 × 2 */
+  concurrency?: number
+}
+
+export interface UpstreamKeyIPWhitelistProviderResult {
+  provider_id: number
+  provider: string
+  provider_type: string
+  keys: number
+  updated: number
+  skipped: number
+  failed: number
+  errors?: string[]
+  error?: string
+}
+
+export interface UpstreamKeyIPWhitelistResult {
+  ip: string
+  concurrency: number
+  keys: number
+  updated: number
+  skipped: number
+  failed: number
+  providers: UpstreamKeyIPWhitelistProviderResult[]
+}

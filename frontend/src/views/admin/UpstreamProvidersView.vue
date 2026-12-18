@@ -37,6 +37,15 @@
               <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
             </button>
             <button
+              @click="openKeyWhitelistModal"
+              :disabled="loading || total === 0"
+              class="btn btn-secondary"
+              :title="t('admin.upstreamProviders.keyWhitelist')"
+            >
+              <Icon name="shield" size="md" class="mr-2" />
+              {{ t('admin.upstreamProviders.keyWhitelist') }}
+            </button>
+            <button
               @click="handleSyncAll"
               :disabled="syncingAll || loading"
               class="btn btn-secondary"
@@ -127,6 +136,15 @@
       @submit="handleProvision"
     />
 
+    <UpstreamKeyIPWhitelistDialog
+      :show="showKeyWhitelistModal"
+      :submitting="keyWhitelistSubmitting"
+      :result="keyWhitelistResult"
+      :provider-count="total"
+      @close="closeKeyWhitelistModal"
+      @submit="handleKeyWhitelistSubmit"
+    />
+
     <ConfirmDialog
       :show="showDeleteConfirm"
       :title="t('admin.upstreamProviders.deleteProvider')"
@@ -153,7 +171,9 @@ import type {
   ProvisionedAccount,
   CreateUpstreamProviderRequest,
   UpdateUpstreamProviderRequest,
-  ProvisionAccountsRequest
+  ProvisionAccountsRequest,
+  AddUpstreamKeyIPWhitelistRequest,
+  UpstreamKeyIPWhitelistResult
 } from '@/types/upstreamProvider'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
@@ -165,6 +185,7 @@ import Icon from '@/components/icons/Icon.vue'
 import UpstreamProviderTable from '@/components/admin/upstream/UpstreamProviderTable.vue'
 import UpstreamProviderFormDialog from '@/components/admin/upstream/UpstreamProviderFormDialog.vue'
 import UpstreamProvisionDialog from '@/components/admin/upstream/UpstreamProvisionDialog.vue'
+import UpstreamKeyIPWhitelistDialog from '@/components/admin/upstream/UpstreamKeyIPWhitelistDialog.vue'
 import UpstreamGroupComparisonTable from '@/components/admin/upstream/UpstreamGroupComparisonTable.vue'
 import UpstreamFinanceTable from '@/components/admin/upstream/UpstreamFinanceTable.vue'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
@@ -209,6 +230,10 @@ const presetRemoteGroupIDs = ref<number[]>([])
 
 const showDeleteConfirm = ref(false)
 const deletingProvider = ref<UpstreamProviderWithStats | null>(null)
+
+const showKeyWhitelistModal = ref(false)
+const keyWhitelistSubmitting = ref(false)
+const keyWhitelistResult = ref<UpstreamKeyIPWhitelistResult | null>(null)
 
 // 同步后比价表要一起刷新，否则看到的还是旧倍率
 const comparisonTable = ref<{ reload: () => Promise<void> } | null>(null)
@@ -485,6 +510,53 @@ async function handleProvision(payload: ProvisionAccountsRequest) {
 function confirmDelete(provider: UpstreamProviderWithStats) {
   deletingProvider.value = provider
   showDeleteConfirm.value = true
+}
+
+function openKeyWhitelistModal() {
+  keyWhitelistResult.value = null
+  showKeyWhitelistModal.value = true
+}
+
+function closeKeyWhitelistModal() {
+  showKeyWhitelistModal.value = false
+  keyWhitelistResult.value = null
+}
+
+async function handleKeyWhitelistSubmit(payload: AddUpstreamKeyIPWhitelistRequest) {
+  keyWhitelistSubmitting.value = true
+  try {
+    const result = await adminAPI.upstreamProviders.addKeysIPWhitelist(payload)
+    keyWhitelistResult.value = result
+    const providerErrorCount = result.providers.filter((item) => !!item.error).length
+    if (result.failed > 0) {
+      appStore.showError(
+        t('admin.upstreamProviders.keyWhitelistFailed', {
+          updated: result.updated,
+          skipped: result.skipped,
+          failed: result.failed
+        })
+      )
+    } else if (providerErrorCount > 0) {
+      appStore.showError(
+        t('admin.upstreamProviders.keyWhitelistProviderFailed', {
+          updated: result.updated,
+          skipped: result.skipped,
+          providers: providerErrorCount
+        })
+      )
+    } else {
+      appStore.showSuccess(
+        t('admin.upstreamProviders.keyWhitelistSuccess', {
+          updated: result.updated,
+          skipped: result.skipped
+        })
+      )
+    }
+  } catch (error) {
+    appStore.showError(resolveError(error))
+  } finally {
+    keyWhitelistSubmitting.value = false
+  }
 }
 
 async function handleDelete() {
