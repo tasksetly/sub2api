@@ -191,6 +191,24 @@ func TestExtractOutTradeNo(t *testing.T) {
 			rawBody:     `{"order_id":"sub2_bep_123","trade_id":"trade-123"}`,
 			want:        "sub2_bep_123",
 		},
+		{
+			name:        "stripe payment intent metadata",
+			providerKey: payment.TypeStripe,
+			rawBody:     `{"type":"payment_intent.succeeded","data":{"object":{"metadata":{"orderId":"sub2_stripe_123"}}}}`,
+			want:        "sub2_stripe_123",
+		},
+		{
+			name:        "stripe event without order metadata",
+			providerKey: payment.TypeStripe,
+			rawBody:     `{"type":"customer.created","data":{"object":{"id":"cus_123"}}}`,
+			want:        "",
+		},
+		{
+			name:        "invalid stripe JSON payload",
+			providerKey: payment.TypeStripe,
+			rawBody:     `{"data":`,
+			want:        "",
+		},
 	}
 
 	for _, tt := range tests {

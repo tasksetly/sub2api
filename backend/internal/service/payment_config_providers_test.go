@@ -461,6 +461,98 @@ func TestUpdateProviderInstancePersistsEnabledAndSupportedTypes(t *testing.T) {
 	require.Equal(t, "alipay,wxpay", saved.SupportedTypes)
 }
 
+func TestUpdateProviderInstanceAllowsSwitchingWithExistingOrders(t *testing.T) {
+	t.Parallel()
+
+	actions := []struct {
+		name          string
+		request       UpdateProviderInstanceRequest
+		wantEnabled   bool
+		wantSupported string
+	}{
+		{
+			name:          "disable provider",
+			request:       UpdateProviderInstanceRequest{Enabled: boolPtrValue(false)},
+			wantEnabled:   false,
+			wantSupported: "alipay,wxpay",
+		},
+		{
+			name:          "remove payment type",
+			request:       UpdateProviderInstanceRequest{SupportedTypes: []string{payment.TypeWxpay}},
+			wantEnabled:   true,
+			wantSupported: "wxpay",
+		},
+		{
+			name:          "remove all payment types",
+			request:       UpdateProviderInstanceRequest{SupportedTypes: []string{}},
+			wantEnabled:   true,
+			wantSupported: "",
+		},
+	}
+	states := []struct {
+		name         string
+		status       string
+		expiryOffset time.Duration
+	}{
+		{name: "pending", status: OrderStatusPending, expiryOffset: time.Hour},
+		{name: "overdue pending", status: OrderStatusPending, expiryOffset: -time.Hour},
+		{name: "expired", status: OrderStatusExpired, expiryOffset: -time.Hour},
+		{name: "paid", status: OrderStatusPaid, expiryOffset: time.Hour},
+		{name: "recharging", status: OrderStatusRecharging, expiryOffset: time.Hour},
+	}
+
+	for _, action := range actions {
+		for _, state := range states {
+			t.Run(action.name+"/"+state.name, func(t *testing.T) {
+				t.Parallel()
+
+				ctx := context.Background()
+				client := newPaymentConfigServiceTestClient(t)
+				svc := &PaymentConfigService{entClient: client}
+				instance, err := svc.CreateProviderInstance(ctx, CreateProviderInstanceRequest{
+					ProviderKey:    payment.TypeEasyPay,
+					Name:           "switch-provider",
+					Config:         validEasyPayProviderConfig(t),
+					SupportedTypes: []string{payment.TypeAlipay, payment.TypeWxpay},
+					Enabled:        true,
+				})
+				require.NoError(t, err)
+
+				order := createPendingProviderConfigOrder(t, ctx, client, instance)
+				order, err = order.Update().
+					SetStatus(state.status).
+					SetExpiresAt(time.Now().Add(state.expiryOffset)).
+					Save(ctx)
+				require.NoError(t, err)
+
+				_, err = svc.UpdateProviderInstance(ctx, instance.ID, action.request)
+				require.NoError(t, err)
+
+				saved, err := client.PaymentProviderInstance.Get(ctx, instance.ID)
+				require.NoError(t, err)
+				require.Equal(t, action.wantEnabled, saved.Enabled)
+				require.Equal(t, action.wantSupported, saved.SupportedTypes)
+				require.Equal(t, instance.Config, saved.Config)
+
+				savedOrder, err := client.PaymentOrder.Get(ctx, order.ID)
+				require.NoError(t, err)
+				require.Equal(t, order.Status, savedOrder.Status)
+				require.True(t, order.ExpiresAt.Equal(savedOrder.ExpiresAt))
+				require.Equal(t, order.ProviderInstanceID, savedOrder.ProviderInstanceID)
+				require.Equal(t, order.PaymentType, savedOrder.PaymentType)
+
+				paymentSvc := &PaymentService{
+					entClient:    client,
+					loadBalancer: payment.NewDefaultLoadBalancer(client, nil),
+				}
+				prov, err := paymentSvc.GetWebhookProvider(ctx, payment.TypeEasyPay, order.OutTradeNo)
+				require.NoError(t, err)
+				require.Equal(t, payment.TypeEasyPay, prov.ProviderKey())
+			})
+		}
+	}
+}
+
 func TestUpdateProviderInstanceRejectsProtectedConfigChangesWhilePendingOrders(t *testing.T) {
 	t.Parallel()
 
@@ -716,7 +808,7 @@ func TestUpdateProviderInstanceClearsAirwallexAccountID(t *testing.T) {
 	require.Equal(t, "client-id-test", cfg["clientId"])
 }
 
-func createPendingProviderConfigOrder(t *testing.T, ctx context.Context, client *dbent.Client, instance *dbent.PaymentProviderInstance) {
+func createPendingProviderConfigOrder(t *testing.T, ctx context.Context, client *dbent.Client, instance *dbent.PaymentProviderInstance) *dbent.PaymentOrder {
 	t.Helper()
 
 	user, err := client.User.Create().
@@ -727,7 +819,7 @@ func createPendingProviderConfigOrder(t *testing.T, ctx context.Context, client 
 	require.NoError(t, err)
 
 	instanceID := strconv.FormatInt(instance.ID, 10)
-	_, err = client.PaymentOrder.Create().
+	order, err := client.PaymentOrder.Create().
 		SetUserID(user.ID).
 		SetUserEmail(user.Email).
 		SetUserName(user.Username).
@@ -747,6 +839,7 @@ func createPendingProviderConfigOrder(t *testing.T, ctx context.Context, client 
 		SetProviderKey(instance.ProviderKey).
 		Save(ctx)
 	require.NoError(t, err)
+	return order
 }
 
 func providerPendingOrderPaymentType(providerKey string) string {

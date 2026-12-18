@@ -332,6 +332,51 @@ func TestGetWebhookProviderRejectsAmbiguousRegistryFallback(t *testing.T) {
 	require.Len(t, providers, 2)
 }
 
+func TestGetWebhookProvidersIncludesDisabledWxpayInstance(t *testing.T) {
+	ctx := context.Background()
+	client := newPaymentConfigServiceTestClient(t)
+	_, err := client.PaymentProviderInstance.Create().
+		SetProviderKey(payment.TypeWxpay).
+		SetName("wxpay-disabled").
+		SetConfig(encryptValidWebhookWxpayConfig(t, "disabled")).
+		SetSupportedTypes("").
+		SetEnabled(false).
+		Save(ctx)
+	require.NoError(t, err)
+
+	svc := &PaymentService{
+		entClient:    client,
+		loadBalancer: newWebhookProviderTestLoadBalancer(client),
+	}
+	providers, err := svc.GetWebhookProviders(ctx, payment.TypeWxpay, "")
+	require.NoError(t, err)
+	require.Len(t, providers, 1)
+	require.Equal(t, payment.TypeWxpay, providers[0].ProviderKey())
+}
+
+func TestGetWebhookProviderResolvesDisabledStripeInstance(t *testing.T) {
+	ctx := context.Background()
+	client := newPaymentConfigServiceTestClient(t)
+	configSvc := &PaymentConfigService{entClient: client}
+	instance, err := configSvc.CreateProviderInstance(ctx, CreateProviderInstanceRequest{
+		ProviderKey:    payment.TypeStripe,
+		Name:           "stripe-disabled",
+		Config:         validStripeProviderConfig(t),
+		SupportedTypes: []string{},
+		Enabled:        false,
+	})
+	require.NoError(t, err)
+	order := createPendingProviderConfigOrder(t, ctx, client, instance)
+
+	svc := &PaymentService{
+		entClient:    client,
+		loadBalancer: payment.NewDefaultLoadBalancer(client, nil),
+	}
+	prov, err := svc.GetWebhookProvider(ctx, payment.TypeStripe, order.OutTradeNo)
+	require.NoError(t, err)
+	require.Equal(t, payment.TypeStripe, prov.ProviderKey())
+}
+
 func TestGetWebhookProvidersRejectAmbiguousFallbackForNonWxpay(t *testing.T) {
 	ctx := context.Background()
 	client := newPaymentConfigServiceTestClient(t)
@@ -458,8 +503,8 @@ func TestGetWebhookProviderUsesProviderSnapshotBeforeWxpayFallback(t *testing.T)
 		SetProviderKey(payment.TypeWxpay).
 		SetName("wxpay-snapshot-a").
 		SetConfig(wxpayConfigA).
-		SetSupportedTypes("wxpay").
-		SetEnabled(true).
+		SetSupportedTypes("").
+		SetEnabled(false).
 		Save(ctx)
 	require.NoError(t, err)
 	_, err = client.PaymentProviderInstance.Create().

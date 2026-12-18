@@ -379,24 +379,12 @@ func validateBepusdtCustomMethods(config map[string]string, supportedTypes strin
 }
 
 // UpdateProviderInstance updates a provider instance by ID (patch semantics).
-// NOTE: This function exceeds 30 lines due to per-field nil-check patch update
-// boilerplate and pending-order safety checks.
+// Enabled and supported types control new orders; existing orders keep their
+// original instance binding for callbacks, status queries, and refunds.
 func (s *PaymentConfigService) UpdateProviderInstance(ctx context.Context, id int64, req UpdateProviderInstanceRequest) (*dbent.PaymentProviderInstance, error) {
 	current, err := s.entClient.PaymentProviderInstance.Get(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("load provider instance: %w", err)
-	}
-	var pendingOrderCount *int
-	getPendingOrderCount := func() (int, error) {
-		if pendingOrderCount != nil {
-			return *pendingOrderCount, nil
-		}
-		count, err := s.countPendingOrders(ctx, id)
-		if err != nil {
-			return 0, fmt.Errorf("check pending orders: %w", err)
-		}
-		pendingOrderCount = &count
-		return count, nil
 	}
 	nextEnabled := current.Enabled
 	if req.Enabled != nil {
@@ -420,24 +408,14 @@ func (s *PaymentConfigService) UpdateProviderInstance(ctx context.Context, id in
 			return nil, err
 		}
 		if hasPendingOrderProtectedConfigChange(current.ProviderKey, currentConfig, mergedConfig) {
-			count, err := getPendingOrderCount()
+			count, err := s.countPendingOrders(ctx, id)
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("check pending orders: %w", err)
 			}
 			if count > 0 {
 				return nil, infraerrors.Conflict("PENDING_ORDERS", "instance has pending orders").
 					WithMetadata(map[string]string{"count": strconv.Itoa(count)})
 			}
-		}
-	}
-	if req.Enabled != nil && !*req.Enabled {
-		count, err := getPendingOrderCount()
-		if err != nil {
-			return nil, err
-		}
-		if count > 0 {
-			return nil, infraerrors.Conflict("PENDING_ORDERS", "instance has pending orders").
-				WithMetadata(map[string]string{"count": strconv.Itoa(count)})
 		}
 	}
 	configToValidate := mergedConfig
@@ -481,33 +459,6 @@ func (s *PaymentConfigService) UpdateProviderInstance(ctx context.Context, id in
 		u.SetConfig(enc)
 	}
 	if req.SupportedTypes != nil {
-		// Check pending orders before removing payment types
-		count, err := getPendingOrderCount()
-		if err != nil {
-			return nil, err
-		}
-		if count > 0 {
-			// Load current instance to compare types
-			oldTypes := strings.Split(current.SupportedTypes, ",")
-			newTypes := req.SupportedTypes
-			for _, ot := range oldTypes {
-				ot = strings.TrimSpace(ot)
-				if ot == "" {
-					continue
-				}
-				found := false
-				for _, nt := range newTypes {
-					if strings.TrimSpace(nt) == ot {
-						found = true
-						break
-					}
-				}
-				if !found {
-					return nil, infraerrors.Conflict("PENDING_ORDERS", "cannot remove payment types while instance has pending orders").
-						WithMetadata(map[string]string{"count": strconv.Itoa(count)})
-				}
-			}
-		}
 		u.SetSupportedTypes(joinTypes(req.SupportedTypes))
 	}
 	if req.Enabled != nil {
