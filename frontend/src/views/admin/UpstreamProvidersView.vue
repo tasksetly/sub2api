@@ -38,7 +38,7 @@
             </button>
             <button
               @click="openKeyWhitelistModal"
-              :disabled="loading || total === 0"
+              :disabled="loading"
               class="btn btn-secondary"
               :title="t('admin.upstreamProviders.keyWhitelist')"
             >
@@ -140,7 +140,7 @@
       :show="showKeyWhitelistModal"
       :submitting="keyWhitelistSubmitting"
       :result="keyWhitelistResult"
-      :provider-count="total"
+      :provider-count="allProviderCount"
       @close="closeKeyWhitelistModal"
       @submit="handleKeyWhitelistSubmit"
     />
@@ -234,6 +234,8 @@ const deletingProvider = ref<UpstreamProviderWithStats | null>(null)
 const showKeyWhitelistModal = ref(false)
 const keyWhitelistSubmitting = ref(false)
 const keyWhitelistResult = ref<UpstreamKeyIPWhitelistResult | null>(null)
+// 批量白名单处理的是全部上游，不受列表当前筛选条件影响
+const allProviderCount = ref(0)
 
 // 同步后比价表要一起刷新，否则看到的还是旧倍率
 const comparisonTable = ref<{ reload: () => Promise<void> } | null>(null)
@@ -512,8 +514,14 @@ function confirmDelete(provider: UpstreamProviderWithStats) {
   showDeleteConfirm.value = true
 }
 
-function openKeyWhitelistModal() {
+async function openKeyWhitelistModal() {
   keyWhitelistResult.value = null
+  try {
+    const response = await adminAPI.upstreamProviders.list(1, 1, {})
+    allProviderCount.value = response.total ?? total.value
+  } catch {
+    allProviderCount.value = total.value
+  }
   showKeyWhitelistModal.value = true
 }
 

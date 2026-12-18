@@ -63,6 +63,10 @@ func (f *fakeUpstreamProviderRepo) ListSyncable(context.Context) ([]UpstreamProv
 	return nil, nil
 }
 
+func (f *fakeUpstreamProviderRepo) ListAll(context.Context) ([]UpstreamProvider, error) {
+	return nil, nil
+}
+
 func (f *fakeUpstreamProviderRepo) ExistsByName(context.Context, string, int64) (bool, error) {
 	return false, nil
 }
