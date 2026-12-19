@@ -19,7 +19,7 @@ func NewPublicTransitHandler(publicTransitService *service.PublicTransitService)
 }
 
 func (h *PublicTransitHandler) Discovery(c *gin.Context) {
-	payload, err := h.publicTransitService.Discovery(c.Request.Context(), h.requestBaseURL(c))
+	payload, err := h.publicTransitService.Discovery(c.Request.Context(), requestBaseURL(c))
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -28,7 +28,7 @@ func (h *PublicTransitHandler) Discovery(c *gin.Context) {
 }
 
 func (h *PublicTransitHandler) Snapshot(c *gin.Context) {
-	payload, err := h.publicTransitService.Snapshot(c.Request.Context(), h.requestBaseURL(c))
+	payload, err := h.publicTransitService.Snapshot(c.Request.Context(), requestBaseURL(c))
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -37,23 +37,23 @@ func (h *PublicTransitHandler) Snapshot(c *gin.Context) {
 	c.JSON(http.StatusOK, payload)
 }
 
-func (h *PublicTransitHandler) requestBaseURL(c *gin.Context) string {
+func requestBaseURL(c *gin.Context) string {
 	if c == nil || c.Request == nil {
 		return ""
 	}
-	baseURL := h.publicTransitService.FrontendURL(c.Request.Context())
-	if baseURL != "" {
-		return baseURL
+	scheme := strings.TrimSpace(c.Request.Header.Get("X-Forwarded-Proto"))
+	if scheme == "" {
+		scheme = "http"
+		if c.Request.TLS != nil {
+			scheme = "https"
+		}
 	}
-	scheme := "http"
-	if c.Request.TLS != nil {
-		scheme = "https"
+	host := strings.TrimSpace(c.Request.Header.Get("X-Forwarded-Host"))
+	if host == "" {
+		host = c.Request.Host
 	}
-	if forwardedScheme := strings.TrimSpace(c.Request.Header.Get("X-Forwarded-Proto")); forwardedScheme == "http" || forwardedScheme == "https" {
-		scheme = forwardedScheme
-	}
-	if c.Request.Host == "" {
+	if host == "" {
 		return ""
 	}
-	return scheme + "://" + c.Request.Host
+	return scheme + "://" + host
 }

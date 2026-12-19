@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
@@ -30,9 +29,6 @@ type PublicTransitService struct {
 	paymentConfig  *PaymentConfigService
 	groupRepo      GroupRepository
 	usageRepo      UsageLogRepository
-	cacheUsageMu   sync.Mutex
-	cacheUsage     map[int64]PublicTransitCacheUsage
-	cacheUsageAt   time.Time
 }
 
 func NewPublicTransitService(
@@ -99,13 +95,6 @@ func (s *PublicTransitService) PageEnabled(ctx context.Context) bool {
 		return false
 	}
 	return s.settingService.GetPublicTransitRuntime(ctx).PageEnabled
-}
-
-func (s *PublicTransitService) FrontendURL(ctx context.Context) string {
-	if s == nil || s.settingService == nil {
-		return ""
-	}
-	return strings.TrimRight(strings.TrimSpace(s.settingService.GetFrontendURL(ctx)), "/")
 }
 
 type PublicTransitDiscovery struct {
@@ -495,6 +484,38 @@ func buildPublicTransitGroups(configuredGroups []Group, channels []AvailableChan
 		}
 	}
 
+	// Export exact models configured by the group allowlist. This keeps the
+	// public catalog useful for groups whose model list is not fully represented
+	// by the active channel catalog.
+	for _, g := range configuredGroups {
+		if g.Status != "" && g.Status != StatusActive {
+			continue
+		}
+		if g.IsExclusive || !g.ModelAllowlistEnabled() {
+			continue
+		}
+		key := groupKey{id: g.ID, name: g.Name, platform: g.Platform}
+		out, ok := byKey[key]
+		if !ok {
+			continue
+		}
+		for _, modelName := range g.ModelAllowlist.Models {
+			modelName = strings.TrimSpace(modelName)
+			if modelName == "" || strings.Contains(modelName, "*") {
+				continue
+			}
+			modelKey := strings.ToLower(g.Platform + "\x00" + modelName)
+			if _, exists := modelSeen[key][modelKey]; exists {
+				continue
+			}
+			modelSeen[key][modelKey] = struct{}{}
+			out.Models = append(out.Models, toPublicTransitModel(
+				supportedModelFromPublicCatalog(g.Platform, modelName, pricingService),
+				g,
+			))
+		}
+	}
+
 	groups := make([]PublicTransitGroup, 0, len(byKey))
 	for _, g := range byKey {
 		sort.SliceStable(g.Models, func(i, j int) bool {
@@ -519,12 +540,18 @@ func publicPricingService(channelService *ChannelService) *PricingService {
 }
 
 func supportedModelFromPublicCatalog(platform, name string, pricingService *PricingService) SupportedModel {
-	out := SupportedModel{Name: name, Platform: platform}
+	out := SupportedModel{
+		Name:          name,
+		Platform:      platform,
+		PricingSource: ModelPriceSourceUnknown,
+		CatalogSource: ModelCatalogSourceGroupModelsList,
+	}
 	if pricingService == nil {
 		return out
 	}
 	if lp := pricingService.GetModelPricing(name); lp != nil {
 		out.Pricing = synthesizePricingFromLiteLLM(lp, nil)
+		out.PricingSource = ModelPriceSourceStandard
 	}
 	return out
 }
@@ -647,12 +674,7 @@ func (s *PublicTransitService) publicGroupCacheUsage(ctx context.Context) (map[i
 	if s == nil || s.usageRepo == nil {
 		return map[int64]PublicTransitCacheUsage{}, nil
 	}
-	s.cacheUsageMu.Lock()
-	defer s.cacheUsageMu.Unlock()
 	now := time.Now().UTC()
-	if s.cacheUsage != nil && now.Sub(s.cacheUsageAt) < time.Minute {
-		return s.cacheUsage, nil
-	}
 	reader, ok := s.usageRepo.(interface {
 		GetGroupCacheUsageSummary(context.Context, time.Time, time.Time) ([]PublicTransitGroupCacheUsageSummary, error)
 	})
@@ -671,8 +693,6 @@ func (s *PublicTransitService) publicGroupCacheUsage(ctx context.Context) (map[i
 			Total:   row.Total,
 		}
 	}
-	s.cacheUsage = out
-	s.cacheUsageAt = now
 	return out, nil
 }
 
