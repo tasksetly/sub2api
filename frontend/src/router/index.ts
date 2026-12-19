@@ -197,6 +197,12 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/public/transit',
+    name: 'PublicTransit',
+    component: () => import('@/views/public/PublicTransitView.vue'),
+    meta: { requiresAuth: false, title: 'Public Data', titleKey: 'publicTransit.title' }
+  },
+  {
     path: '/pelican-test',
     alias: '/intelligence-test',
     name: 'IntelligenceTest',
@@ -905,7 +911,7 @@ let authInitialized = false
 const navigationLoading = useNavigationLoadingState()
 // 延迟初始化预加载，传入 router 实例
 let routePrefetch: ReturnType<typeof useRoutePrefetch> | null = null
-const BACKEND_MODE_ALLOWED_PATHS = ['/login', '/key-usage', '/setup', '/payment/result', '/payment/airwallex', '/legal', '/invite', '/pelican-test', '/intelligence-test']
+const BACKEND_MODE_ALLOWED_PATHS = ['/login', '/key-usage', '/setup', '/payment/result', '/payment/airwallex', '/legal', '/invite', '/pelican-test', '/intelligence-test', '/public/transit']
 const BACKEND_MODE_CALLBACK_PATHS = [
   '/auth/callback',
   '/auth/linuxdo/callback',
@@ -1012,6 +1018,22 @@ router.beforeEach(async (to, _from, next) => {
       // Backend mode:登录的非管理员也不可见(匿名由下方公共拦截处理,广场不在白名单)
       if (appStore.backendModeEnabled && authStore.isAuthenticated && !authStore.isAdmin) {
         next('/login')
+        return
+      }
+    }
+    if (to.path === '/public/transit') {
+      if (!appStore.publicSettingsLoaded) {
+        try {
+          await appStore.fetchPublicSettings()
+        } catch {
+          // The route guard fails closed when settings cannot be loaded.
+        }
+      }
+      if (
+        appStore.cachedPublicSettings?.public_transit_enabled !== true ||
+        appStore.cachedPublicSettings?.public_transit_page_enabled !== true
+      ) {
+        next('/home')
         return
       }
     }

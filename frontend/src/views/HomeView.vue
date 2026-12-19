@@ -48,6 +48,14 @@
 
         <!-- Nav Actions -->
         <div class="flex items-center gap-3">
+          <router-link
+            v-if="publicTransitEnabled"
+            to="/public/transit"
+            class="hidden items-center rounded-full border border-gray-200 bg-white/70 px-3 py-1 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100 dark:border-dark-700 dark:bg-dark-800/70 dark:text-dark-200 dark:hover:bg-dark-700 sm:inline-flex"
+          >
+            {{ t('publicTransit.nav') }}
+          </router-link>
+
           <!-- Language Switcher -->
           <LocaleSwitcher />
 
@@ -141,6 +149,13 @@
               >
                 {{ isAuthenticated ? t('home.goToDashboard') : registrationEnabled ? t('home.getStarted') : t('home.login') }}
                 <Icon name="arrowRight" size="md" class="ml-2" :stroke-width="2" />
+              </router-link>
+              <router-link
+                v-if="publicTransitEnabled"
+                to="/public/transit"
+                class="btn btn-secondary ml-3 px-6 py-3 text-base"
+              >
+                {{ t('publicTransit.nav') }}
               </router-link>
             </div>
           </div>
@@ -459,6 +474,10 @@ const appStore = useAppStore()
 // Site settings - directly from appStore (already initialized from injected config)
 const siteName = computed(() => appStore.cachedPublicSettings?.site_name || appStore.siteName || 'Sub2API')
 const siteLogo = computed(() => sanitizeUrl(appStore.cachedPublicSettings?.site_logo || appStore.siteLogo || '', { allowRelative: true, allowDataUrl: true }))
+const publicTransitEnabled = computed(() =>
+  appStore.cachedPublicSettings?.public_transit_enabled === true &&
+  appStore.cachedPublicSettings?.public_transit_page_enabled === true
+)
 const siteSubtitle = computed(() => resolveHomeSubtitle(
   appStore.cachedPublicSettings?.site_subtitle || 'API access for AI coding tools',
   String(locale.value),

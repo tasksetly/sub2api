@@ -170,6 +170,15 @@ export default {
           priceDescription: 'Pricing notes (Markdown)',
           priceDescriptionHint: 'Rendered at the top of the plaza page. Use it for billing rules, exchange rates, promotions, etc.',
         },
+        publicTransit: {
+          title: 'Public Transit Export',
+          description: 'Expose the standard ai-transit.v1 snapshot API, with an optional visual public page for PriceAI or third-party crawlers to ingest model pricing and monitoring data.',
+          configureLink: 'Open public data page',
+          apiEnabled: 'Public data API',
+          apiEnabledHint: 'Enabled by default. Exposes /.well-known/ai-transit.json and /api/public/transit/v1/snapshot. Accounts, keys, cookies and internal channel IDs stay private.',
+          pageEnabled: 'Public data page',
+          pageEnabledHint: 'Optional. Exposes the /public/transit visual page; when off, the API can still stay available for crawlers.',
+        },
         pluginManagement: {
           title: 'Plugin Management',
           description: 'Controls whether the plugin management entry appears in the admin sidebar. This switch does not control plugin runtime state.',

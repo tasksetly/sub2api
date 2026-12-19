@@ -114,6 +114,11 @@ export const FeatureFlags = {
     mode: 'opt-in',
     label: 'Model Plaza',
   }),
+  publicTransit: defineFlag({
+    key: 'public_transit_page_enabled',
+    mode: 'opt-in',
+    label: 'Public Transit Page',
+  }),
   pluginManagement: defineFlag({
     key: 'plugin_management_enabled',
     mode: 'opt-in',

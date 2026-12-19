@@ -241,6 +241,8 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		SettingKeyModelPlazaEnabled,
 		SettingKeyModelPlazaRequireAuth,
 		SettingKeyPluginManagementEnabled,
+		SettingKeyPublicTransitEnabled,
+		SettingKeyPublicTransitPageEnabled,
 		SettingKeyAffiliateEnabled,
 		SettingKeyAffiliateRebateRate,
 		SettingKeyRiskControlEnabled,
@@ -384,6 +386,8 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		ModelPlazaEnabled:       settings[SettingKeyModelPlazaEnabled] == "true",
 		ModelPlazaRequireAuth:   settings[SettingKeyModelPlazaRequireAuth] == "true",
 		PluginManagementEnabled: settings[SettingKeyPluginManagementEnabled] == "true",
+		PublicTransitEnabled:     !isFalseSettingValue(settings[SettingKeyPublicTransitEnabled]),
+		PublicTransitPageEnabled: settings[SettingKeyPublicTransitPageEnabled] == "true",
 
 		AffiliateEnabled: settings[SettingKeyAffiliateEnabled] == "true",
 
@@ -658,6 +662,8 @@ type PublicSettingsInjectionPayload struct {
 	ModelPlazaEnabled             bool `json:"model_plaza_enabled"`
 	ModelPlazaRequireAuth         bool `json:"model_plaza_require_auth"`
 	PluginManagementEnabled       bool `json:"plugin_management_enabled"`
+	PublicTransitEnabled          bool `json:"public_transit_enabled"`
+	PublicTransitPageEnabled      bool `json:"public_transit_page_enabled"`
 	// Affiliate 邀请返利开关与全局返现比例（比例供未登录的拉新落地页展示）。
 	AffiliateEnabled           bool    `json:"affiliate_enabled"`
 	AffiliateRebateRate        float64 `json:"affiliate_rebate_rate"`
@@ -747,6 +753,8 @@ func (s *SettingService) GetPublicSettingsForInjection(ctx context.Context) (any
 		ModelPlazaEnabled:                    settings.ModelPlazaEnabled,
 		ModelPlazaRequireAuth:                settings.ModelPlazaRequireAuth,
 		PluginManagementEnabled:              settings.PluginManagementEnabled,
+		PublicTransitEnabled:                 settings.PublicTransitEnabled,
+		PublicTransitPageEnabled:             settings.PublicTransitPageEnabled,
 		AffiliateEnabled:                     settings.AffiliateEnabled,
 		AffiliateRebateRate:                  settings.AffiliateRebateRate,
 		RiskControlEnabled:                   settings.RiskControlEnabled,

@@ -288,6 +288,8 @@ export interface PublicSettings {
   model_plaza_enabled: boolean
   model_plaza_require_auth: boolean
   plugin_management_enabled: boolean
+  public_transit_enabled: boolean
+  public_transit_page_enabled: boolean
   service_quota_enabled: boolean
   affiliate_enabled: boolean
   /** 邀请返现的全局比例（百分比），供未登录的拉新落地页展示 */

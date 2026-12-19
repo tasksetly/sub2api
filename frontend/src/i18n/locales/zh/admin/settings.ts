@@ -170,6 +170,15 @@ export default {
           priceDescription: '价格说明（Markdown）',
           priceDescriptionHint: '展示在模型广场页面顶部，可用于说明计费规则、汇率、优惠活动等。',
         },
+        publicTransit: {
+          title: '公开资料出口',
+          description: '公开标准 ai-transit.v1 快照接口，并可选开放可视化页面，供 PriceAI 或第三方采集器自动抓取模型价格与监测数据。',
+          configureLink: '打开公开资料页面',
+          apiEnabled: '公开资料接口',
+          apiEnabledHint: '默认开启。开放 /.well-known/ai-transit.json 和 /api/public/transit/v1/snapshot，不公开账号、密钥、Cookie 或内部渠道 ID。',
+          pageEnabled: '公开资料页面',
+          pageEnabledHint: '可选开启。开放 /public/transit 可视化页面；关闭后仍可保留接口供采集器抓取。',
+        },
         pluginManagement: {
           title: '插件管理',
           description: '控制管理员侧边栏是否显示插件管理入口。此开关不控制插件运行状态。',

@@ -11,6 +11,7 @@ import misc from './misc'
 import tickets from './tickets'
 import intelligenceTest from './intelligenceTest'
 import invite from './invite'
+import publicTransit from './publicTransit'
 
 export default {
   adminAccessKeys,
@@ -26,4 +27,5 @@ export default {
   ...tickets,
   ...intelligenceTest,
   ...invite,
+  ...publicTransit,
 }

@@ -17,7 +17,7 @@ import (
 // 并为后台类页面加 noindex，未知路径返回 404，避免软 404 与重复内容。
 
 // seoTemplateVersion 参与 ETag 计算；修改本文件的页面文案/结构时递增，避免浏览器沿用旧 304。
-const seoTemplateVersion = "seo2"
+const seoTemplateVersion = "seo3"
 
 // FrontendURLProvider 可选接口：提供站点对外访问地址（用于生成 canonical 绝对 URL）。
 type FrontendURLProvider interface {
@@ -46,7 +46,7 @@ var seoKnownTopSegments = map[string]struct{}{
 	"admin": {}, "affiliate": {}, "auth": {}, "available-channels": {}, "batch-image": {},
 	"custom": {}, "dashboard": {}, "email-verify": {}, "forgot-password": {}, "home": {},
 	"intelligence-test": {}, "invite": {}, "key-usage": {}, "keys": {}, "legal": {}, "login": {},
-	"model-plaza": {}, "monitor": {}, "oauth": {}, "orders": {}, "payment": {},
+	"model-plaza": {}, "monitor": {}, "oauth": {}, "orders": {}, "payment": {}, "public": {},
 	"pelican-test": {}, "playground": {}, "profile": {}, "purchase": {}, "redeem": {},
 	"register": {}, "reset-password": {}, "settings": {}, "setup": {}, "subscriptions": {},
 	"tickets": {}, "usage": {},
@@ -71,6 +71,14 @@ func resolveRouteSEO(path, siteName string) *routeSEO {
 			Description: "按分组浏览 " + siteName + " 当前可用的 Claude、GPT、Gemini 等模型，查看输入、输出与缓存价格。",
 			Heading:     "模型广场",
 			Body:        "按分组浏览当前可用模型与价格，包括 Anthropic、OpenAI、Gemini 等分组。",
+		}
+	case clean == "/public/transit":
+		return &routeSEO{
+			Path:        "/public/transit",
+			Title:       "公开模型价格与可用性数据",
+			Description: siteName + " 的标准化公开模型价格、充值倍率、分组倍率与可用性监测数据。",
+			Heading:     "公开中转资料",
+			Body:        "浏览公开模型价格、充值倍率、分组倍率与可用性监测。采集器可通过公开发现接口和快照接口读取结构化资料。",
 		}
 	case clean == "/pelican-test":
 		return &routeSEO{
@@ -128,6 +136,9 @@ func resolveRouteSEO(path, siteName string) *routeSEO {
 func isKnownFrontendPath(path string) bool {
 	trimmed := strings.Trim(path, "/")
 	first, _, _ := strings.Cut(trimmed, "/")
+	if first == "public" {
+		return strings.Trim(path, "/") == "public/transit"
+	}
 	_, ok := seoKnownTopSegments[first]
 	return ok
 }
