@@ -344,6 +344,7 @@ export default {
       applyTitle: 'Submit Invoice Application',
       selectedSummary: '{count} selected · {amount} total',
       amountSummary: '{count} orders · invoice amount {amount}',
+      noRefundNotice: 'Accepted invoice applications make the selected payment orders non-refundable. If an application is rejected, the orders become refundable again.',
       alreadyApplied: 'Applied',
       ineligible: 'Unavailable',
       noOrders: 'No eligible payment orders',

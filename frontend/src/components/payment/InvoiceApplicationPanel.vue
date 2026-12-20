@@ -105,6 +105,9 @@
       <p class="rounded-lg bg-gray-50 p-3 text-sm text-gray-700 dark:bg-dark-800 dark:text-gray-200">
         {{ t('payment.invoice.amountSummary', { count: selectedOrders.length, amount: formatPaymentAmount(selectedAmount, 'CNY') }) }}
       </p>
+      <p class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-300">
+        {{ t('payment.invoice.noRefundNotice') }}
+      </p>
       <div class="grid gap-4 sm:grid-cols-2">
         <div>
           <label class="input-label">{{ t('payment.invoice.invoiceType') }}</label>

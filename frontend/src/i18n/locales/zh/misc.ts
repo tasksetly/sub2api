@@ -369,6 +369,7 @@ export default {
       applyTitle: '提交开票申请',
       selectedSummary: '已选 {count} 笔，合计 {amount}',
       amountSummary: '{count} 笔订单，票面金额 {amount}',
+      noRefundNotice: '开票申请受理后，所选支付订单不可退款。申请被拒绝时，订单会恢复可退款状态。',
       alreadyApplied: '已申请',
       ineligible: '暂不可开票',
       noOrders: '暂无可开票的支付订单',
