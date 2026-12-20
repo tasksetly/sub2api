@@ -48,6 +48,16 @@ func RegisterPaymentRoutes(
 		authenticated.GET("/plans", paymentHandler.GetPlans)
 		authenticated.GET("/limits", paymentHandler.GetLimits)
 
+		invoices := authenticated.Group("/invoices")
+		{
+			invoices.GET("/options", paymentHandler.GetInvoiceOptions)
+			invoices.POST("/preview", paymentHandler.PreviewInvoice)
+			invoices.POST("", paymentHandler.CreateInvoice)
+			invoices.GET("", paymentHandler.ListInvoices)
+			invoices.GET("/:id/pdf", paymentHandler.DownloadInvoicePDF)
+			invoices.GET("/:id", paymentHandler.GetInvoice)
+		}
+
 		orders := authenticated.Group("/orders")
 		{
 			orders.POST("", paymentHandler.CreateOrder)

@@ -1377,3 +1377,13 @@ image_storage:
   presign_expiry_hours: 24
   # 当上游返回的是图片 url 时，下载该图片再转存的字节上限（默认 32MB）
   max_download_bytes: 33554432
+
+# =============================================================================
+# Agent-QQ Invoice API (快捷开票台服务端接口)
+# =============================================================================
+# These credentials are used only by the server. Environment variables are
+# INVOICE_BASE_URL, INVOICE_KEY_ID, and INVOICE_SECRET.
+invoice:
+  base_url: "https://agent-qq.com"
+  key_id: ""
+  secret: ""

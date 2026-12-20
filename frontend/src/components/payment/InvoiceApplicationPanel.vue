@@ -1,0 +1,420 @@
+<template>
+  <section class="card space-y-4 p-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h3 class="text-base font-semibold text-gray-900 dark:text-white">{{ t('payment.invoice.title') }}</h3>
+        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('payment.invoice.description') }}</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button class="btn btn-secondary" :disabled="loading" @click="loadData">
+          <Icon name="refresh" size="sm" :class="loading ? 'animate-spin' : ''" />
+        </button>
+      </div>
+    </div>
+
+    <div v-if="loadError" class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-300">
+      {{ loadError }}
+    </div>
+
+    <template v-else>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm text-gray-600 dark:text-gray-300">
+          {{ t('payment.invoice.selectedSummary', { count: selectedOrders.length, amount: formatPaymentAmount(selectedAmount, 'CNY') }) }}
+        </p>
+        <button class="btn btn-primary" :disabled="selectedOrders.length === 0 || selectedAmountCents <= 10000" @click="showDialog = true">
+          {{ t('payment.invoice.apply') }}
+        </button>
+      </div>
+
+      <div class="space-y-2">
+        <label
+          v-for="order in orders"
+          :key="order.id"
+          class="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 px-3 py-2.5 dark:border-dark-700"
+          :class="invoiceable(order) ? 'cursor-pointer hover:border-primary-300 dark:hover:border-primary-700' : 'opacity-55'"
+        >
+          <input
+            type="checkbox"
+            class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+            :checked="isSelected(order.id)"
+            :disabled="!invoiceable(order)"
+            @change="toggleOrder(order)"
+          />
+          <span class="min-w-0 flex-1 text-sm text-gray-800 dark:text-gray-100">
+            #{{ order.id }} · {{ order.out_trade_no }}
+            <span class="ml-2 text-xs text-gray-500">{{ new Date(order.created_at).toLocaleDateString() }}</span>
+          </span>
+          <span class="text-sm font-medium text-gray-900 dark:text-white">{{ formatPaymentAmount(order.pay_amount, order.currency) }}</span>
+          <span v-if="claimedOrderIDs.has(order.id)" class="text-xs text-gray-500">{{ t('payment.invoice.alreadyApplied') }}</span>
+          <span v-else-if="!invoiceable(order)" class="text-xs text-gray-500">{{ t('payment.invoice.ineligible') }}</span>
+        </label>
+        <p v-if="orders.length === 0 && !ordersLoading" class="rounded-lg bg-gray-50 p-4 text-center text-sm text-gray-500 dark:bg-dark-800">
+          {{ t('payment.invoice.noOrders') }}
+        </p>
+      </div>
+      <Pagination
+        v-if="orderPagination.total > 0"
+        :page="orderPagination.page"
+        :total="orderPagination.total"
+        :page-size="orderPagination.page_size"
+        @update:page="changeOrderPage"
+        @update:pageSize="changeOrderPageSize"
+      />
+
+      <div v-if="applications.length" class="space-y-2 border-t border-gray-100 pt-4 dark:border-dark-700">
+        <h4 class="text-sm font-semibold text-gray-800 dark:text-gray-100">{{ t('payment.invoice.history') }}</h4>
+        <article v-for="application in applications" :key="application.id" class="rounded-xl bg-gray-50 p-3 dark:bg-dark-800">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="truncate text-sm font-medium text-gray-900 dark:text-white">{{ application.title }}</p>
+              <p class="mt-1 text-xs text-gray-500">
+                {{ t('payment.invoice.applicationAmount', { amount: application.amount }) }}
+                · {{ t('payment.invoice.orderCount', { count: application.order_ids.length }) }}
+                · {{ new Date(application.created_at).toLocaleString() }}
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span :class="statusClass(application.status)" class="rounded-full px-2 py-1 text-xs font-medium">{{ statusLabel(application.status) }}</span>
+              <button v-if="application.status !== 'rejected'" class="btn btn-secondary !px-2 !py-1" :disabled="refreshingID === application.id" @click="refreshApplication(application)">
+                {{ t('payment.invoice.refreshStatus') }}
+              </button>
+              <button v-if="application.status === 'issued'" class="btn btn-primary !px-2 !py-1" @click="downloadPDF(application)">
+                {{ t('payment.invoice.download') }}
+              </button>
+            </div>
+          </div>
+          <p v-if="application.charged_amount !== '0.00'" class="mt-2 text-xs text-gray-500">
+            {{ t('payment.invoice.chargedAmount', { amount: application.charged_amount }) }}
+          </p>
+          <p v-if="application.error_message" class="mt-2 text-xs text-red-600 dark:text-red-400">{{ application.error_message }}</p>
+          <div v-if="remoteString(application.remote_data, 'category') || remoteString(application.remote_data, 'companyLabel') || remoteString(application.remote_data, 'issuerCompany')" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600 dark:text-gray-300">
+            <span v-if="remoteString(application.remote_data, 'category')">{{ t('payment.invoice.finalCategory') }} {{ remoteString(application.remote_data, 'category') }}</span>
+            <span v-if="remoteString(application.remote_data, 'companyLabel')">{{ t('payment.invoice.companyLabel') }} {{ remoteString(application.remote_data, 'companyLabel') }}</span>
+            <span v-if="remoteString(application.remote_data, 'issuerCompany')">{{ t('payment.invoice.issuerCompany') }} {{ remoteString(application.remote_data, 'issuerCompany') }}</span>
+          </div>
+          <ul v-if="ruleMessages(application).length" class="mt-2 list-disc pl-5 text-xs text-blue-700 dark:text-blue-300">
+            <li v-for="message in ruleMessages(application)" :key="message">{{ message }}</li>
+          </ul>
+        </article>
+      </div>
+    </template>
+  </section>
+
+  <BaseDialog :show="showDialog" :title="t('payment.invoice.applyTitle')" width="wide" @close="closeDialog">
+    <form class="space-y-4" @submit.prevent="createApplication">
+      <p class="rounded-lg bg-gray-50 p-3 text-sm text-gray-700 dark:bg-dark-800 dark:text-gray-200">
+        {{ t('payment.invoice.amountSummary', { count: selectedOrders.length, amount: formatPaymentAmount(selectedAmount, 'CNY') }) }}
+      </p>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label class="input-label">{{ t('payment.invoice.invoiceType') }}</label>
+          <input v-model.trim="form.invoice_type" class="input mt-1 w-full" list="invoice-type-options" required maxlength="80" />
+          <datalist id="invoice-type-options"><option v-for="value in options.types || []" :key="value" :value="value" /></datalist>
+        </div>
+        <div>
+          <label class="input-label">{{ t('payment.invoice.category') }}</label>
+          <input v-model.trim="form.category" class="input mt-1 w-full" list="invoice-category-options" required maxlength="80" />
+          <datalist id="invoice-category-options"><option v-for="value in options.categories || []" :key="value" :value="value" /></datalist>
+        </div>
+        <div>
+          <label class="input-label">{{ t('payment.invoice.titleLabel') }}</label>
+          <input v-model.trim="form.title" class="input mt-1 w-full" required maxlength="120" />
+        </div>
+        <div>
+          <label class="input-label">{{ t('payment.invoice.taxNumber') }}</label>
+          <input v-model.trim="form.tax_number" class="input mt-1 w-full" maxlength="40" autocomplete="off" />
+        </div>
+        <div>
+          <label class="input-label">{{ t('payment.invoice.recipientEmail') }}</label>
+          <input v-model.trim="form.recipient_email" class="input mt-1 w-full" type="email" />
+        </div>
+        <div v-if="companyOptions.length">
+          <label class="input-label">{{ t('payment.invoice.companyOption') }}</label>
+          <select v-model="form.company_option" class="input mt-1 w-full">
+            <option v-for="option in companyOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+          </select>
+        </div>
+        <div v-else>
+          <label class="input-label">{{ t('payment.invoice.companyMode') }}</label>
+          <select v-model="form.company_mode" class="input mt-1 w-full">
+            <option value="random">{{ t('payment.invoice.companyRandom') }}</option>
+            <option value="fixed">{{ t('payment.invoice.companyFixed') }}</option>
+          </select>
+        </div>
+        <div v-if="!companyOptions.length && (companyOptionsList.length || form.company_mode === 'fixed')">
+          <label class="input-label">{{ t('payment.invoice.companyName') }}</label>
+          <input v-model.trim="form.company_name" class="input mt-1 w-full" list="invoice-company-options" maxlength="120" />
+          <datalist id="invoice-company-options"><option v-for="company in companyOptionsList" :key="company.value" :value="company.value" /></datalist>
+        </div>
+      </div>
+      <div>
+        <label class="input-label">{{ t('payment.invoice.remark') }}</label>
+        <textarea v-model="form.invoice_remark" class="input mt-1 w-full" rows="3" maxlength="1000" />
+      </div>
+      <div v-if="preview" class="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-900/40 dark:bg-blue-900/20 dark:text-blue-200">
+        <div class="flex flex-wrap justify-between gap-2">
+          <span>{{ t('payment.invoice.previewInvoiceAmount') }} {{ preview.invoiceAmount || formatPaymentAmount(selectedAmount, 'CNY') }}</span>
+          <span>{{ t('payment.invoice.previewCharge') }} {{ preview.chargedAmount || preview.payableAmount || '0.00' }}</span>
+        </div>
+        <div v-if="remoteString(preview, 'category') || remoteString(preview, 'companyLabel') || remoteString(preview, 'issuerCompany')" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+          <span v-if="remoteString(preview, 'category')">{{ t('payment.invoice.finalCategory') }} {{ remoteString(preview, 'category') }}</span>
+          <span v-if="remoteString(preview, 'companyLabel')">{{ t('payment.invoice.companyLabel') }} {{ remoteString(preview, 'companyLabel') }}</span>
+          <span v-if="remoteString(preview, 'issuerCompany')">{{ t('payment.invoice.issuerCompany') }} {{ remoteString(preview, 'issuerCompany') }}</span>
+        </div>
+        <p v-if="preview.balanceSufficient === false" class="mt-2 text-amber-700 dark:text-amber-300">{{ t('payment.invoice.balanceInsufficient') }}</p>
+        <ul v-if="previewRuleMessages.length" class="mt-2 list-disc pl-5">
+          <li v-for="message in previewRuleMessages" :key="message">{{ message }}</li>
+        </ul>
+      </div>
+      <p v-if="selectedAmountCents <= 10000" class="text-sm text-amber-700 dark:text-amber-300">{{ t('payment.invoice.minimumAmount') }}</p>
+    </form>
+    <template #footer>
+      <div class="flex flex-wrap justify-end gap-2">
+        <button type="button" class="btn btn-secondary" @click="closeDialog">{{ t('common.cancel') }}</button>
+        <button type="button" class="btn btn-secondary" :disabled="dialogLoading || selectedAmountCents <= 10000" @click="previewApplication">
+          {{ dialogLoading && action === 'preview' ? t('common.processing') : t('payment.invoice.preview') }}
+        </button>
+        <button type="button" class="btn btn-primary" :disabled="dialogLoading || selectedAmountCents <= 10000 || !form.invoice_type || !form.category || !form.title" @click="createApplication">
+          {{ dialogLoading && action === 'create' ? t('common.processing') : t('payment.invoice.submit') }}
+        </button>
+      </div>
+    </template>
+  </BaseDialog>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useAppStore } from '@/stores'
+import { paymentAPI } from '@/api/payment'
+import { extractI18nErrorMessage } from '@/utils/apiError'
+import type { InvoiceApplication, InvoiceApplicationInput, InvoiceOptionValue, InvoiceOptions, PaymentOrder } from '@/types/payment'
+import { formatPaymentAmount, normalizePaymentCurrency } from '@/components/payment/currency'
+import BaseDialog from '@/components/common/BaseDialog.vue'
+import Pagination from '@/components/common/Pagination.vue'
+import Icon from '@/components/icons/Icon.vue'
+
+const { t } = useI18n()
+const appStore = useAppStore()
+const loading = ref(false)
+const ordersLoading = ref(false)
+const dialogLoading = ref(false)
+const refreshingID = ref<number | null>(null)
+const action = ref<'preview' | 'create' | ''>('')
+const loadError = ref('')
+const showDialog = ref(false)
+const options = ref<InvoiceOptions>({})
+const orders = ref<PaymentOrder[]>([])
+const applications = ref<InvoiceApplication[]>([])
+const selected = reactive(new Map<number, PaymentOrder>())
+const preview = ref<Record<string, unknown> | null>(null)
+const orderPagination = reactive({ page: 1, page_size: 20, total: 0 })
+const form = reactive({
+  invoice_type: '',
+  category: '',
+  company_mode: 'random' as 'random' | 'fixed',
+  company_option: '',
+  company_name: '',
+  title: '',
+  tax_number: '',
+  recipient_email: '',
+  invoice_remark: '',
+})
+
+const claimedOrderIDs = computed(() => new Set(applications.value.filter((item) => item.status !== 'rejected').flatMap((item) => item.order_ids)))
+const selectedOrders = computed(() => [...selected.values()])
+const selectedAmountCents = computed(() => selectedOrders.value.reduce((sum, order) => sum + Math.round(Number(order.pay_amount || 0) * 100), 0))
+const selectedAmount = computed(() => selectedAmountCents.value / 100)
+const previewRuleMessages = computed(() => Array.isArray(preview.value?.ruleMessages) ? preview.value.ruleMessages.filter((item): item is string => typeof item === 'string') : [])
+const companyOptions = computed(() => normalizeOptions(options.value.companyOptions))
+const companyOptionsList = computed(() => normalizeOptions(options.value.companies))
+
+async function loadData() {
+  loading.value = true
+  loadError.value = ''
+  try {
+    const [optionResponse, invoiceResponse] = await Promise.all([paymentAPI.getInvoiceOptions(), paymentAPI.listInvoices()])
+    options.value = optionResponse.data || {}
+    applications.value = invoiceResponse.data || []
+    for (const orderID of claimedOrderIDs.value) selected.delete(orderID)
+    if (!form.invoice_type) form.invoice_type = options.value.types?.[0] || ''
+    if (!form.category) form.category = options.value.categories?.[0] || ''
+    if (!form.company_option) form.company_option = companyOptions.value[0]?.value || ''
+    if (!companyOptions.value.length && (options.value.companyMode === 'random' || options.value.companyMode === 'fixed')) {
+      form.company_mode = options.value.companyMode
+    }
+    if (!form.company_name && options.value.fixedCompany) form.company_name = options.value.fixedCompany
+    await loadOrders()
+  } catch (err: unknown) {
+    loadError.value = extractI18nErrorMessage(err, t, 'payment.errors', t('payment.invoice.unavailable'))
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadOrders() {
+  ordersLoading.value = true
+  try {
+    const response = await paymentAPI.getMyOrders({ page: orderPagination.page, page_size: orderPagination.page_size, status: 'COMPLETED' })
+    orders.value = response.data.items || []
+    orderPagination.total = response.data.total || 0
+  } catch (err: unknown) {
+    appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+  } finally {
+    ordersLoading.value = false
+  }
+}
+
+function invoiceable(order: PaymentOrder) {
+  return order.status === 'COMPLETED' && Number(order.refund_amount) === 0 && normalizePaymentCurrency(order.currency) === 'CNY' && !claimedOrderIDs.value.has(order.id)
+}
+
+function isSelected(orderID: number) { return selected.has(orderID) }
+
+function toggleOrder(order: PaymentOrder) {
+  if (selected.has(order.id)) selected.delete(order.id)
+  else selected.set(order.id, order)
+}
+
+function changeOrderPage(page: number) {
+  orderPagination.page = page
+  void loadOrders()
+}
+
+function changeOrderPageSize(size: number) {
+  orderPagination.page_size = size
+  orderPagination.page = 1
+  void loadOrders()
+}
+
+function normalizeOptions(values?: InvoiceOptionValue[]) {
+  return (values || []).map((item) => {
+    if (typeof item === 'string') return { value: item, label: item }
+    const value = item.value ?? item.option ?? item.id ?? item.name ?? ''
+    const label = item.label ?? item.name ?? item.companyName ?? value
+    return { value: String(value), label: String(label) }
+  }).filter((item) => item.value !== '')
+}
+
+function buildInput(): InvoiceApplicationInput {
+  return {
+    payment_order_ids: selectedOrders.value.map((order) => order.id),
+    invoice_type: form.invoice_type.trim(),
+    invoice_subject_type: 'company',
+    ...(form.company_option ? { company_option: form.company_option } : { company_mode: form.company_mode }),
+    ...(form.company_name.trim() ? { company_name: form.company_name.trim() } : {}),
+    title: form.title.trim(),
+    tax_number: form.tax_number.trim(),
+    recipient_email: form.recipient_email.trim(),
+    category: form.category.trim(),
+    invoice_remark: form.invoice_remark,
+  }
+}
+
+async function previewApplication() {
+  action.value = 'preview'
+  dialogLoading.value = true
+  try {
+    preview.value = (await paymentAPI.previewInvoice(buildInput())).data
+  } catch (err: unknown) {
+    appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+  } finally {
+    dialogLoading.value = false
+    action.value = ''
+  }
+}
+
+async function createApplication() {
+  if (selectedAmountCents.value <= 10000) return
+  action.value = 'create'
+  dialogLoading.value = true
+  try {
+    await paymentAPI.createInvoice(buildInput())
+    showDialog.value = false
+    selected.clear()
+    preview.value = null
+    await loadData()
+    appStore.showSuccess(t('payment.invoice.submitSuccess'))
+  } catch (err: unknown) {
+    appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+    await refreshHistory()
+  } finally {
+    dialogLoading.value = false
+    action.value = ''
+  }
+}
+
+function closeDialog() {
+  showDialog.value = false
+  preview.value = null
+}
+
+async function refreshHistory() {
+  try { applications.value = (await paymentAPI.listInvoices()).data || [] } catch { /* current history stays visible */ }
+}
+
+async function refreshApplication(application: InvoiceApplication) {
+  refreshingID.value = application.id
+  try {
+    const updated = (await paymentAPI.getInvoice(application.id)).data
+    applications.value = applications.value.map((item) => item.id === updated.id ? updated : item)
+  } catch (err: unknown) {
+    appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+  } finally {
+    refreshingID.value = null
+  }
+}
+
+async function downloadPDF(application: InvoiceApplication) {
+  try {
+    const response = await paymentAPI.downloadInvoicePDF(application.id)
+    const blobURL = URL.createObjectURL(response.data)
+    const anchor = document.createElement('a')
+    anchor.href = blobURL
+    anchor.download = invoiceFilename(response.headers['content-disposition'])
+    anchor.click()
+    URL.revokeObjectURL(blobURL)
+  } catch (err: unknown) {
+    appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+  }
+}
+
+function invoiceFilename(contentDisposition?: string) {
+  const encoded = contentDisposition?.match(/filename\*=UTF-8''([^;]+)/i)?.[1]
+  if (encoded) {
+    try { return decodeURIComponent(encoded) } catch { return 'invoice.pdf' }
+  }
+  return contentDisposition?.match(/filename="?([^";]+)"?/i)?.[1] || 'invoice.pdf'
+}
+
+function statusLabel(status: string) {
+  const labels: Record<string, string> = {
+    submitting: t('payment.invoice.statusSubmitting'),
+    processing: t('payment.invoice.statusProcessing'),
+    issued: t('payment.invoice.statusIssued'),
+    failed: t('payment.invoice.statusFailed'),
+    rejected: t('payment.invoice.statusRejected'),
+  }
+  return labels[status] || status
+}
+
+function statusClass(status: string) {
+  if (status === 'issued') return 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
+  if (status === 'failed' || status === 'rejected') return 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
+  return 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
+}
+
+function ruleMessages(application: InvoiceApplication) {
+  const messages = application.remote_data?.ruleMessages
+  return Array.isArray(messages) ? messages.filter((item): item is string => typeof item === 'string') : []
+}
+
+function remoteString(data: Record<string, unknown> | null | undefined, key: string) {
+  const value = data?.[key]
+  if (typeof value === 'string') return value
+  if (value && typeof value === 'object') return JSON.stringify(value)
+  return ''
+}
+
+onMounted(() => { void loadData() })
+</script>

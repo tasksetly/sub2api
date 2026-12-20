@@ -120,6 +120,50 @@ export interface PaymentOrder {
   provider_instance_id?: string
 }
 
+export type InvoiceOptionValue = string | Record<string, unknown>
+
+export interface InvoiceOptions {
+  types?: string[]
+  categories?: string[]
+  companies?: InvoiceOptionValue[]
+  companyOptions?: InvoiceOptionValue[]
+  companySelectionRules?: unknown
+  companyMode?: 'random' | 'fixed' | string
+  fixedCompany?: string
+}
+
+export interface InvoiceApplicationInput {
+  payment_order_ids: number[]
+  invoice_type: string
+  invoice_subject_type?: 'company'
+  company_mode?: 'random' | 'fixed'
+  company_option?: string
+  company_name?: string
+  title: string
+  tax_number?: string
+  recipient_email?: string
+  category: string
+  invoice_remark?: string
+}
+
+export interface InvoiceApplication {
+  id: number
+  client_order_no: string
+  remote_order_id?: string
+  status: 'submitting' | 'processing' | 'issued' | 'failed' | 'rejected' | string
+  invoice_type: string
+  title: string
+  category: string
+  amount: string
+  charged_amount: string
+  order_ids: number[]
+  remote_data?: Record<string, unknown>
+  error_code?: string
+  error_message?: string
+  created_at: string
+  updated_at: string
+}
+
 // ==================== Plans & Channels ====================
 
 export interface SubscriptionPlan {

@@ -11,7 +11,10 @@ import type {
   CheckoutInfoResponse,
   CreateOrderRequest,
   CreateOrderResult,
-  PaymentOrder
+  PaymentOrder,
+  InvoiceApplication,
+  InvoiceApplicationInput,
+  InvoiceOptions
 } from '@/types/payment'
 import type { BasePaginationResponse } from '@/types'
 
@@ -52,6 +55,51 @@ export const paymentAPI = {
   /** Get current user's orders */
   getMyOrders(params?: { page?: number; page_size?: number; status?: string }) {
     return apiClient.get<BasePaginationResponse<PaymentOrder>>('/payment/orders/my', { params })
+  },
+
+  getInvoiceOptions() {
+    return apiClient.get<InvoiceOptions>('/payment/invoices/options')
+  },
+
+  previewInvoice(data: InvoiceApplicationInput) {
+    return apiClient.post<Record<string, unknown>>('/payment/invoices/preview', data)
+  },
+
+  createInvoice(data: InvoiceApplicationInput) {
+    return apiClient.post<InvoiceApplication>('/payment/invoices', data)
+  },
+
+  listInvoices() {
+    return apiClient.get<InvoiceApplication[]>('/payment/invoices')
+  },
+
+  getInvoice(id: number) {
+    return apiClient.get<InvoiceApplication>(`/payment/invoices/${id}`)
+  },
+
+  async downloadInvoicePDF(id: number) {
+    const response = await apiClient.get<Blob>(`/payment/invoices/${id}/pdf`, {
+      responseType: 'blob',
+      validateStatus: () => true,
+    })
+    if (response.status < 200 || response.status >= 300) {
+      let payload: Record<string, unknown> = {}
+      if (response.data instanceof Blob) {
+        try {
+          payload = JSON.parse(await response.data.text()) as Record<string, unknown>
+        } catch {
+          payload = {}
+        }
+      }
+      throw {
+        status: response.status,
+        code: payload.code,
+        message: payload.message || `Invoice PDF request failed with status ${response.status}`,
+        reason: payload.reason,
+        metadata: payload.metadata,
+      }
+    }
+    return response
   },
 
   /** Get a specific order by ID */

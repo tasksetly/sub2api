@@ -2,6 +2,8 @@ package handler
 
 import (
 	"fmt"
+	"mime"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -383,6 +385,108 @@ func (h *PaymentHandler) GetOrder(c *gin.Context) {
 		return
 	}
 	response.Success(c, sanitizePaymentOrderForResponse(order))
+}
+
+func (h *PaymentHandler) GetInvoiceOptions(c *gin.Context) {
+	if _, ok := requireAuth(c); !ok {
+		return
+	}
+	data, err := h.paymentService.InvoiceApplications().Options(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, data)
+}
+
+func (h *PaymentHandler) PreviewInvoice(c *gin.Context) {
+	subject, ok := requireAuth(c)
+	if !ok {
+		return
+	}
+	var input service.InvoiceApplicationInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		response.BadRequest(c, "Invalid invoice request")
+		return
+	}
+	data, err := h.paymentService.InvoiceApplications().Preview(c.Request.Context(), subject.UserID, input)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, data)
+}
+
+func (h *PaymentHandler) CreateInvoice(c *gin.Context) {
+	subject, ok := requireAuth(c)
+	if !ok {
+		return
+	}
+	var input service.InvoiceApplicationInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		response.BadRequest(c, "Invalid invoice request")
+		return
+	}
+	application, err := h.paymentService.InvoiceApplications().Create(c.Request.Context(), subject.UserID, input)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, application)
+}
+
+func (h *PaymentHandler) ListInvoices(c *gin.Context) {
+	subject, ok := requireAuth(c)
+	if !ok {
+		return
+	}
+	applications, err := h.paymentService.InvoiceApplications().List(c.Request.Context(), subject.UserID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, applications)
+}
+
+func (h *PaymentHandler) GetInvoice(c *gin.Context) {
+	subject, ok := requireAuth(c)
+	if !ok {
+		return
+	}
+	applicationID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || applicationID <= 0 {
+		response.BadRequest(c, "Invalid invoice ID")
+		return
+	}
+	application, err := h.paymentService.InvoiceApplications().Get(c.Request.Context(), subject.UserID, applicationID, true)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, application)
+}
+
+func (h *PaymentHandler) DownloadInvoicePDF(c *gin.Context) {
+	subject, ok := requireAuth(c)
+	if !ok {
+		return
+	}
+	applicationID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || applicationID <= 0 {
+		response.BadRequest(c, "Invalid invoice ID")
+		return
+	}
+	file, err := h.paymentService.InvoiceApplications().DownloadPDF(c.Request.Context(), subject.UserID, applicationID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	filename := path.Base(strings.ReplaceAll(file.Filename, "\\", "/"))
+	if filename == "." || filename == "/" || filename == "" {
+		filename = "invoice.pdf"
+	}
+	c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filename}))
+	c.Data(200, "application/pdf", file.Body)
 }
 
 // CancelOrder cancels a pending order for the authenticated user.

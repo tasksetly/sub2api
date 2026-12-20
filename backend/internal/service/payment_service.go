@@ -200,6 +200,7 @@ type PaymentService struct {
 	resumeService            *PaymentResumeService
 	affiliateService         *AffiliateService
 	notificationEmailService *NotificationEmailService
+	invoiceApplications      *InvoiceApplicationService
 }
 
 func NewPaymentService(entClient *dbent.Client, registry *payment.Registry, loadBalancer payment.LoadBalancer, redeemService *RedeemService, subscriptionSvc *SubscriptionService, configService *PaymentConfigService, userRepo UserRepository, groupRepo GroupRepository, affiliateService *AffiliateService) *PaymentService {
@@ -210,6 +211,14 @@ func NewPaymentService(entClient *dbent.Client, registry *payment.Registry, load
 
 func (s *PaymentService) SetNotificationEmailService(notificationEmailService *NotificationEmailService) {
 	s.notificationEmailService = notificationEmailService
+}
+
+func (s *PaymentService) SetInvoiceApplicationService(invoiceService *InvoiceApplicationService) {
+	s.invoiceApplications = invoiceService
+}
+
+func (s *PaymentService) InvoiceApplications() *InvoiceApplicationService {
+	return s.invoiceApplications
 }
 
 // --- Provider Registry ---

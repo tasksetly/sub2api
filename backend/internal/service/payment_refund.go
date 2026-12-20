@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	stdsql "database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -169,6 +170,13 @@ func (s *PaymentService) RequestRefund(ctx context.Context, oid, uid int64, reas
 	nr := strings.TrimSpace(reason)
 	now := time.Now()
 	by := fmt.Sprintf("%d", uid)
+	if s.invoiceApplications != nil && s.invoiceApplications.db != nil {
+		if err := s.transitionOrderForRefund(ctx, oid, uid, []string{OrderStatusCompleted}, OrderStatusRefundRequested, now, nr, by, o.Amount); err != nil {
+			return err
+		}
+		s.writeAuditLog(ctx, oid, "REFUND_REQUESTED", fmt.Sprintf("user:%d", uid), map[string]any{"amount": o.Amount, "reason": nr})
+		return nil
+	}
 	c, err := s.entClient.PaymentOrder.Update().Where(paymentorder.IDEQ(oid), paymentorder.UserIDEQ(uid), paymentorder.StatusEQ(OrderStatusCompleted), paymentorder.OrderTypeEQ(payment.OrderTypeBalance)).SetStatus(OrderStatusRefundRequested).SetRefundRequestedAt(now).SetRefundRequestReason(nr).SetRefundRequestedBy(by).SetRefundAmount(o.Amount).Save(ctx)
 	if err != nil {
 		return fmt.Errorf("update: %w", err)
@@ -206,6 +214,9 @@ func (s *PaymentService) validateRefundRequest(ctx context.Context, oid, uid int
 }
 
 func (s *PaymentService) PrepareRefund(ctx context.Context, oid int64, amt float64, reason string, force, deduct bool) (*RefundPlan, *RefundResult, error) {
+	if err := s.ensureOrderNotInvoiced(ctx, oid); err != nil {
+		return nil, nil, err
+	}
 	o, err := s.entClient.PaymentOrder.Get(ctx, oid)
 	if err != nil {
 		return nil, nil, infraerrors.NotFound("NOT_FOUND", "order not found")
@@ -305,12 +316,18 @@ func (s *PaymentService) invalidateRefundBalanceCache(ctx context.Context, userI
 }
 
 func (s *PaymentService) ExecuteRefund(ctx context.Context, p *RefundPlan) (*RefundResult, error) {
-	c, err := s.entClient.PaymentOrder.Update().Where(paymentorder.IDEQ(p.OrderID), paymentorder.StatusIn(OrderStatusCompleted, OrderStatusRefundRequested, OrderStatusRefundFailed)).SetStatus(OrderStatusRefunding).Save(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("lock: %w", err)
-	}
-	if c == 0 {
-		return nil, infraerrors.Conflict("CONFLICT", "order status changed")
+	if s.invoiceApplications != nil && s.invoiceApplications.db != nil {
+		if err := s.transitionOrderForRefund(ctx, p.OrderID, 0, []string{OrderStatusCompleted, OrderStatusRefundRequested, OrderStatusRefundFailed}, OrderStatusRefunding, time.Time{}, "", "", 0); err != nil {
+			return nil, err
+		}
+	} else {
+		c, err := s.entClient.PaymentOrder.Update().Where(paymentorder.IDEQ(p.OrderID), paymentorder.StatusIn(OrderStatusCompleted, OrderStatusRefundRequested, OrderStatusRefundFailed)).SetStatus(OrderStatusRefunding).Save(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("lock: %w", err)
+		}
+		if c == 0 {
+			return nil, infraerrors.Conflict("CONFLICT", "order status changed")
+		}
 	}
 	if p.DeductionType == payment.DeductionTypeBalance && p.BalanceToDeduct > 0 {
 		// Skip balance deduction on retry if previous attempt already deducted
@@ -355,6 +372,62 @@ func (s *PaymentService) ExecuteRefund(ctx context.Context, p *RefundPlan) (*Ref
 		return s.handleGwFail(ctx, p, err)
 	}
 	return s.finishRefund(ctx, p, resp)
+}
+
+func (s *PaymentService) ensureOrderNotInvoiced(ctx context.Context, orderID int64) error {
+	if s.invoiceApplications == nil || s.invoiceApplications.db == nil {
+		return nil
+	}
+	var reserved bool
+	if err := s.invoiceApplications.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM invoice_application_orders WHERE payment_order_id = $1 AND reserved = TRUE)`, orderID).Scan(&reserved); err != nil {
+		return fmt.Errorf("check invoice application before refund: %w", err)
+	}
+	if reserved {
+		return infraerrors.Conflict("ORDER_HAS_INVOICE", "an invoiced payment order cannot be refunded")
+	}
+	return nil
+}
+
+func (s *PaymentService) transitionOrderForRefund(ctx context.Context, orderID, userID int64, allowedStatuses []string, nextStatus string, requestedAt time.Time, requestReason, requestedBy string, refundAmount float64) error {
+	database := s.invoiceApplications.db
+	tx, err := database.BeginTx(ctx, &stdsql.TxOptions{Isolation: stdsql.LevelReadCommitted})
+	if err != nil {
+		return fmt.Errorf("begin refund transition: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var currentStatus string
+	var currentUserID int64
+	if err := tx.QueryRowContext(ctx, `SELECT status, user_id FROM payment_orders WHERE id = $1 FOR UPDATE`, orderID).Scan(&currentStatus, &currentUserID); err != nil {
+		if errors.Is(err, stdsql.ErrNoRows) {
+			return infraerrors.NotFound("NOT_FOUND", "order not found")
+		}
+		return fmt.Errorf("lock payment order for refund: %w", err)
+	}
+	if userID > 0 && currentUserID != userID {
+		return infraerrors.NotFound("NOT_FOUND", "order not found")
+	}
+	if !psSliceContains(allowedStatuses, currentStatus) {
+		return infraerrors.Conflict("CONFLICT", "order status changed")
+	}
+	var reserved bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM invoice_application_orders WHERE payment_order_id = $1 AND reserved = TRUE)`, orderID).Scan(&reserved); err != nil {
+		return fmt.Errorf("check invoice application before refund: %w", err)
+	}
+	if reserved {
+		return infraerrors.Conflict("ORDER_HAS_INVOICE", "an invoiced payment order cannot be refunded")
+	}
+	if nextStatus == OrderStatusRefundRequested {
+		_, err = tx.ExecContext(ctx, `UPDATE payment_orders SET status = $2, refund_requested_at = $3, refund_request_reason = $4, refund_requested_by = $5, refund_amount = $6, updated_at = NOW() WHERE id = $1`, orderID, nextStatus, requestedAt, requestReason, requestedBy, refundAmount)
+	} else {
+		_, err = tx.ExecContext(ctx, `UPDATE payment_orders SET status = $2, updated_at = NOW() WHERE id = $1`, orderID, nextStatus)
+	}
+	if err != nil {
+		return fmt.Errorf("update payment order refund status: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit refund transition: %w", err)
+	}
+	return nil
 }
 
 func (s *PaymentService) gwRefund(ctx context.Context, p *RefundPlan) (*payment.RefundResponse, error) {

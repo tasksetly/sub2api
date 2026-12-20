@@ -109,6 +109,7 @@ type Config struct {
 	Idempotency             IdempotencyConfig             `mapstructure:"idempotency"`
 	BatchImage              BatchImageConfig              `mapstructure:"batch_image"`
 	ImageStorage            ImageStorageConfig            `mapstructure:"image_storage"`
+	Invoice                 InvoiceAPIConfig               `mapstructure:"invoice"`
 	SupportTicket           SupportTicketConfig           `mapstructure:"support_ticket"`
 	Plugins                 PluginConfig                  `mapstructure:"plugins"`
 
@@ -1821,6 +1822,17 @@ type TurnstileConfig struct {
 	Required bool `mapstructure:"required"`
 }
 
+// InvoiceAPIConfig configures the server-side agent-qq invoice API client.
+type InvoiceAPIConfig struct {
+	BaseURL string `mapstructure:"base_url"`
+	KeyID   string `mapstructure:"key_id"`
+	Secret  string `mapstructure:"secret"`
+}
+
+func (c InvoiceAPIConfig) IsConfigured() bool {
+	return strings.TrimSpace(c.KeyID) != "" && strings.TrimSpace(c.Secret) != ""
+}
+
 type DefaultConfig struct {
 	AdminEmail      string  `mapstructure:"admin_email"`
 	AdminPassword   string  `mapstructure:"admin_password"`
@@ -2806,6 +2818,9 @@ func setDefaults() {
 // environment. Any subsystem that wants a richer default still applies it after
 // unmarshal, exactly as before.
 func setEnvReachableDefaults() {
+	viper.SetDefault("invoice.base_url", "https://agent-qq.com")
+	viper.SetDefault("invoice.key_id", "")
+	viper.SetDefault("invoice.secret", "")
 	viper.SetDefault("gateway.forced_codex_instructions_template_file", "")
 	viper.SetDefault("gateway.session_idle_timeout_minutes", 0)
 	viper.SetDefault("gateway.user_message_queue.mode", "")
