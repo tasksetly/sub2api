@@ -83,7 +83,13 @@
               </button>
             </div>
           </div>
-          <p v-if="application.charged_amount !== '0.00'" class="mt-2 text-xs text-gray-500">
+          <p v-if="application.balance_charged_amount !== undefined" class="mt-2 text-xs text-gray-500">
+            {{ t('payment.invoice.balanceCharged', { amount: application.balance_charged_amount }) }}
+          </p>
+          <p v-else-if="application.balance_hold_amount !== undefined" class="mt-2 text-xs text-gray-500">
+            {{ t('payment.invoice.balanceHeld', { amount: application.balance_hold_amount }) }}
+          </p>
+          <p v-else-if="application.charged_amount !== '0.00'" class="mt-2 text-xs text-gray-500">
             {{ t('payment.invoice.chargedAmount', { amount: application.charged_amount }) }}
           </p>
           <p v-if="application.error_message" class="mt-2 text-xs text-red-600 dark:text-red-400">{{ application.error_message }}</p>
@@ -108,6 +114,7 @@
       <p class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-300">
         {{ t('payment.invoice.noRefundNotice') }}
       </p>
+      <p class="text-sm text-gray-600 dark:text-gray-300">{{ t('payment.invoice.balanceChargeNotice') }}</p>
       <div class="grid gap-4 sm:grid-cols-2">
         <div>
           <label class="input-label">{{ t('payment.invoice.invoiceType') }}</label>
@@ -157,7 +164,7 @@
       <div v-if="preview" class="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-900/40 dark:bg-blue-900/20 dark:text-blue-200">
         <div class="flex flex-wrap justify-between gap-2">
           <span>{{ t('payment.invoice.previewInvoiceAmount') }} {{ preview.invoiceAmount || formatPaymentAmount(selectedAmount, 'CNY') }}</span>
-          <span>{{ t('payment.invoice.previewCharge') }} {{ preview.chargedAmount || preview.payableAmount || '0.00' }}</span>
+          <span>{{ t('payment.invoice.previewCharge', { amount: preview.chargedAmount }) }}</span>
         </div>
         <div v-if="remoteString(preview, 'category') || remoteString(preview, 'companyLabel') || remoteString(preview, 'issuerCompany')" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
           <span v-if="remoteString(preview, 'category')">{{ t('payment.invoice.finalCategory') }} {{ remoteString(preview, 'category') }}</span>
@@ -165,6 +172,7 @@
           <span v-if="remoteString(preview, 'issuerCompany')">{{ t('payment.invoice.issuerCompany') }} {{ remoteString(preview, 'issuerCompany') }}</span>
         </div>
         <p v-if="preview.balanceSufficient === false" class="mt-2 text-amber-700 dark:text-amber-300">{{ t('payment.invoice.balanceInsufficient') }}</p>
+        <p v-if="preview.userBalanceSufficient === false" class="mt-2 text-amber-700 dark:text-amber-300">{{ t('payment.invoice.userBalanceInsufficient') }}</p>
         <ul v-if="previewRuleMessages.length" class="mt-2 list-disc pl-5">
           <li v-for="message in previewRuleMessages" :key="message">{{ message }}</li>
         </ul>
@@ -177,7 +185,7 @@
         <button type="button" class="btn btn-secondary" :disabled="dialogLoading || selectedAmountCents <= 10000" @click="previewApplication">
           {{ dialogLoading && action === 'preview' ? t('common.processing') : t('payment.invoice.preview') }}
         </button>
-        <button type="button" class="btn btn-primary" :disabled="dialogLoading || selectedAmountCents <= 10000 || !form.invoice_type || !form.category || !form.title" @click="createApplication">
+        <button type="button" class="btn btn-primary" :disabled="dialogLoading || !canSubmit" @click="createApplication">
           {{ dialogLoading && action === 'create' ? t('common.processing') : t('payment.invoice.submit') }}
         </button>
       </div>
@@ -188,10 +196,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useAppStore } from '@/stores'
+import { useAppStore, useAuthStore } from '@/stores'
 import { paymentAPI } from '@/api/payment'
-import { extractI18nErrorMessage } from '@/utils/apiError'
-import type { InvoiceApplication, InvoiceApplicationInput, InvoiceOptionValue, InvoiceOptions, PaymentOrder } from '@/types/payment'
+import { extractApiErrorCode, extractI18nErrorMessage } from '@/utils/apiError'
+import type { InvoiceApplication, InvoiceApplicationInput, InvoiceFeePreview, InvoiceOptionValue, InvoiceOptions, PaymentOrder } from '@/types/payment'
 import { formatPaymentAmount, normalizePaymentCurrency } from '@/components/payment/currency'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Pagination from '@/components/common/Pagination.vue'
@@ -199,6 +207,7 @@ import Icon from '@/components/icons/Icon.vue'
 
 const { t } = useI18n()
 const appStore = useAppStore()
+const authStore = useAuthStore()
 const loading = ref(false)
 const ordersLoading = ref(false)
 const dialogLoading = ref(false)
@@ -210,7 +219,7 @@ const options = ref<InvoiceOptions>({})
 const orders = ref<PaymentOrder[]>([])
 const applications = ref<InvoiceApplication[]>([])
 const selected = reactive(new Map<number, PaymentOrder>())
-const preview = ref<Record<string, unknown> | null>(null)
+const feePreview = ref<{ input: string; data: InvoiceFeePreview } | null>(null)
 const orderPagination = reactive({ page: 1, page_size: 20, total: 0 })
 const form = reactive({
   invoice_type: '',
@@ -228,6 +237,8 @@ const claimedOrderIDs = computed(() => new Set(applications.value.filter((item) 
 const selectedOrders = computed(() => [...selected.values()])
 const selectedAmountCents = computed(() => selectedOrders.value.reduce((sum, order) => sum + Math.round(Number(order.pay_amount || 0) * 100), 0))
 const selectedAmount = computed(() => selectedAmountCents.value / 100)
+const preview = computed(() => feePreview.value?.input === JSON.stringify(buildInput()) ? feePreview.value.data : null)
+const canSubmit = computed(() => selectedAmountCents.value > 10000 && preview.value?.balanceSufficient === true && preview.value.userBalanceSufficient)
 const previewRuleMessages = computed(() => Array.isArray(preview.value?.ruleMessages) ? preview.value.ruleMessages.filter((item): item is string => typeof item === 'string') : [])
 const companyOptions = computed(() => normalizeOptions(options.value.companyOptions))
 const companyOptionsList = computed(() => normalizeOptions(options.value.companies))
@@ -315,10 +326,12 @@ function buildInput(): InvoiceApplicationInput {
 }
 
 async function previewApplication() {
+  const input = buildInput()
   action.value = 'preview'
   dialogLoading.value = true
+  feePreview.value = null
   try {
-    preview.value = (await paymentAPI.previewInvoice(buildInput())).data
+    feePreview.value = { input: JSON.stringify(input), data: (await paymentAPI.previewInvoice(input)).data }
   } catch (err: unknown) {
     appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
   } finally {
@@ -328,20 +341,29 @@ async function previewApplication() {
 }
 
 async function createApplication() {
-  if (selectedAmountCents.value <= 10000) return
+  if (!canSubmit.value || !preview.value || dialogLoading.value) return
   action.value = 'create'
   dialogLoading.value = true
   try {
-    await paymentAPI.createInvoice(buildInput())
+    const { data: application } = await paymentAPI.createInvoice({ ...buildInput(), confirmed_fee: preview.value.chargedAmount })
     showDialog.value = false
     selected.clear()
-    preview.value = null
+    feePreview.value = null
     await loadData()
-    appStore.showSuccess(t('payment.invoice.submitSuccess'))
+    if (application.status === 'submitting') {
+      appStore.showSuccess(t('payment.invoice.submitPending'))
+    } else {
+      appStore.showSuccess(t('payment.invoice.submitSuccess'))
+    }
   } catch (err: unknown) {
-    appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+    const code = extractApiErrorCode(err)
+    if (code === 'INVOICE_FEE_CHANGED' || code === 'INVOICE_USER_BALANCE_INSUFFICIENT') {
+      feePreview.value = null
+    }
+    appStore.showError(extractI18nErrorMessage(err, t, 'payment.invoice.errors', t('common.error')))
     await refreshHistory()
   } finally {
+    void authStore.refreshUser().catch(() => {})
     dialogLoading.value = false
     action.value = ''
   }
@@ -349,7 +371,7 @@ async function createApplication() {
 
 function closeDialog() {
   showDialog.value = false
-  preview.value = null
+  feePreview.value = null
 }
 
 async function refreshHistory() {
@@ -364,6 +386,7 @@ async function refreshApplication(application: InvoiceApplication) {
   } catch (err: unknown) {
     appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
   } finally {
+    void authStore.refreshUser().catch(() => {})
     refreshingID.value = null
   }
 }

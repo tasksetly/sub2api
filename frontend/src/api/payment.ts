@@ -14,6 +14,7 @@ import type {
   PaymentOrder,
   InvoiceApplication,
   InvoiceApplicationInput,
+  InvoiceFeePreview,
   InvoiceOptions
 } from '@/types/payment'
 import type { BasePaginationResponse } from '@/types'
@@ -62,7 +63,7 @@ export const paymentAPI = {
   },
 
   previewInvoice(data: InvoiceApplicationInput) {
-    return apiClient.post<Record<string, unknown>>('/payment/invoices/preview', data)
+    return apiClient.post<InvoiceFeePreview>('/payment/invoices/preview', data)
   },
 
   createInvoice(data: InvoiceApplicationInput) {

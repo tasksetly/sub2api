@@ -35,35 +35,39 @@ type InvoiceApplicationInput struct {
 	RecipientEmail     string  `json:"recipient_email,omitempty"`
 	Category           string  `json:"category"`
 	InvoiceRemark      string  `json:"invoice_remark,omitempty"`
+	ConfirmedFee       string  `json:"confirmed_fee,omitempty"`
 }
 
 type InvoiceApplication struct {
-	ID             int64           `json:"id"`
-	ClientOrderNo  string          `json:"client_order_no"`
-	RemoteOrderID  string          `json:"remote_order_id,omitempty"`
-	Status         string          `json:"status"`
-	InvoiceType    string          `json:"invoice_type"`
-	Title          string          `json:"title"`
-	Category       string          `json:"category"`
-	Amount         string          `json:"amount"`
-	ChargedAmount  string          `json:"charged_amount"`
-	OrderIDs       []int64         `json:"order_ids"`
-	RemoteData     json.RawMessage `json:"remote_data,omitempty"`
-	ErrorCode      string          `json:"error_code,omitempty"`
-	ErrorMessage   string          `json:"error_message,omitempty"`
-	CreatedAt      time.Time       `json:"created_at"`
-	UpdatedAt      time.Time       `json:"updated_at"`
-	LastSubmitAt   *time.Time      `json:"last_submit_at,omitempty"`
+	ID                   int64           `json:"id"`
+	ClientOrderNo        string          `json:"client_order_no"`
+	RemoteOrderID        string          `json:"remote_order_id,omitempty"`
+	Status               string          `json:"status"`
+	InvoiceType          string          `json:"invoice_type"`
+	Title                string          `json:"title"`
+	Category             string          `json:"category"`
+	Amount               string          `json:"amount"`
+	ChargedAmount        string          `json:"charged_amount"`
+	BalanceHoldAmount    *string         `json:"balance_hold_amount,omitempty"`
+	BalanceChargedAmount *string         `json:"balance_charged_amount,omitempty"`
+	OrderIDs             []int64         `json:"order_ids"`
+	RemoteData           json.RawMessage `json:"remote_data,omitempty"`
+	ErrorCode            string          `json:"error_code,omitempty"`
+	ErrorMessage         string          `json:"error_message,omitempty"`
+	CreatedAt            time.Time       `json:"created_at"`
+	UpdatedAt            time.Time       `json:"updated_at"`
 }
 
 type InvoiceApplicationService struct {
 	db     *sql.DB
 	client *invoice.Client
+	redeem *RedeemService
 }
 
-func NewInvoiceApplicationService(database *sql.DB, cfg config.InvoiceAPIConfig) *InvoiceApplicationService {
+func NewInvoiceApplicationService(database *sql.DB, cfg config.InvoiceAPIConfig, redeem *RedeemService) *InvoiceApplicationService {
 	return &InvoiceApplicationService{
-		db: database,
+		db:     database,
+		redeem: redeem,
 		client: invoice.NewClient(invoice.Config{
 			BaseURL: cfg.BaseURL,
 			KeyID:   cfg.KeyID,
@@ -98,11 +102,19 @@ func (s *InvoiceApplicationService) Preview(ctx context.Context, userID int64, i
 	if err != nil {
 		return nil, err
 	}
-	data, err := s.callJSON(ctx, "POST", "/openapi/v1/orders/preview", body)
+	quote, err := s.previewFee(ctx, body)
 	if err != nil {
 		return nil, err
 	}
-	return sanitizeInvoiceData(data), nil
+	var balanceSufficient bool
+	err = s.db.QueryRowContext(ctx, `
+		SELECT $2::numeric = 0 OR balance >= $2::numeric
+		FROM users WHERE id = $1 AND deleted_at IS NULL`, userID, quote.fee.StringFixed(2)).Scan(&balanceSufficient)
+	if err != nil {
+		return nil, fmt.Errorf("check user balance for invoice preview: %w", err)
+	}
+	quote.data["userBalanceSufficient"] = json.RawMessage(strconv.FormatBool(balanceSufficient))
+	return json.Marshal(quote.data)
 }
 
 func (s *InvoiceApplicationService) Create(ctx context.Context, userID int64, input InvoiceApplicationInput) (*InvoiceApplication, error) {
@@ -113,6 +125,24 @@ func (s *InvoiceApplicationService) Create(ctx context.Context, userID int64, in
 	if err != nil {
 		return nil, err
 	}
+	confirmedFee, err := parseInvoiceAmount(input.ConfirmedFee)
+	if err != nil {
+		return nil, infraerrors.BadRequest("INVOICE_FEE_CONFIRMATION_REQUIRED", "preview and confirm the invoice service fee")
+	}
+	previewBody, err := marshalInvoicePayload(input, amount, "")
+	if err != nil {
+		return nil, err
+	}
+	quote, err := s.previewFee(ctx, previewBody)
+	if err != nil {
+		return nil, err
+	}
+	if !quote.fee.Equal(confirmedFee) {
+		return nil, infraerrors.Conflict("INVOICE_FEE_CHANGED", "invoice service fee changed, preview it again")
+	}
+	if !quote.providerBalanceSufficient {
+		return nil, infraerrors.ServiceUnavailable("INVOICE_PROVIDER_BALANCE_INSUFFICIENT", "invoice service wallet balance is insufficient")
+	}
 	clientOrderNo, err := newInvoiceClientOrderNo()
 	if err != nil {
 		return nil, infraerrors.InternalServer("INVOICE_ORDER_CREATE_FAILED", "could not create invoice application")
@@ -121,11 +151,14 @@ func (s *InvoiceApplicationService) Create(ctx context.Context, userID int64, in
 	if err != nil {
 		return nil, err
 	}
-	applicationID, err := s.persistApplication(ctx, userID, clientOrderNo, input, amount, orderIDs, body)
+	applicationID, err := s.persistApplication(ctx, userID, clientOrderNo, input, amount, orderIDs, body, quote.fee)
 	if err != nil {
 		return nil, err
 	}
-	return s.submit(ctx, applicationID, body)
+	if quote.fee.IsPositive() {
+		s.invalidateBalanceCache(ctx, userID)
+	}
+	return s.submit(ctx, userID, applicationID)
 }
 
 func (s *InvoiceApplicationService) List(ctx context.Context, userID int64) ([]InvoiceApplication, error) {
@@ -135,7 +168,7 @@ func (s *InvoiceApplicationService) List(ctx context.Context, userID int64) ([]I
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, client_order_no, COALESCE(remote_order_id, ''), status, invoice_type, title,
 		       category, amount::text, charged_amount::text, remote_data, error_code, error_message,
-		       created_at, updated_at, last_submit_at
+		       created_at, updated_at, balance_hold_amount::text, balance_charged_amount::text
 		FROM invoice_applications
 		WHERE user_id = $1
 		ORDER BY created_at DESC
@@ -222,59 +255,80 @@ func (s *InvoiceApplicationService) refresh(ctx context.Context, userID int64, a
 	}
 	data, err := s.client.CallJSON(ctx, "GET", target, nil)
 	if err == nil {
-		if updateErr := s.updateRemoteData(ctx, application.ID, data); updateErr != nil {
+		if updateErr := s.updateRemoteData(ctx, userID, application.ID, data); updateErr != nil {
 			return nil, updateErr
 		}
-		return s.loadApplication(ctx, userID, application.ID)
+		application, err = s.loadApplication(ctx, userID, application.ID)
+		if err != nil || application.BalanceHoldAmount == nil {
+			return application, err
+		}
+		// A status response may omit the fee. Replay the accepted order to obtain its original charge.
+		return s.submit(ctx, userID, application.ID)
 	}
 	var apiErr *invoice.APIError
-	if errors.As(err, &apiErr) && apiErr.StatusCode == 404 && application.RemoteOrderID == "" && application.LastSubmitAt != nil && time.Since(*application.LastSubmitAt) >= 5*time.Second {
-		body, loadErr := s.loadApplicationRequestBody(ctx, application.ID)
-		if loadErr != nil {
-			return nil, loadErr
-		}
-		return s.submit(ctx, application.ID, body)
-	}
 	if errors.As(err, &apiErr) && apiErr.StatusCode == 404 {
+		if application.RemoteOrderID == "" || application.BalanceHoldAmount != nil {
+			return s.submit(ctx, userID, application.ID)
+		}
 		return application, nil
 	}
 	return nil, mapInvoiceAPIError(err)
 }
 
-func (s *InvoiceApplicationService) submit(ctx context.Context, applicationID int64, body []byte) (*InvoiceApplication, error) {
-	if _, err := s.db.ExecContext(ctx, `UPDATE invoice_applications SET last_submit_at = NOW(), updated_at = NOW() WHERE id = $1`, applicationID); err != nil {
+func (s *InvoiceApplicationService) submit(ctx context.Context, userID, applicationID int64) (*InvoiceApplication, error) {
+	// Once the hold is committed, record the upstream result even if the browser disconnects.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 25*time.Second)
+	defer cancel()
+	var persistedBody string
+	var retry bool
+	err := s.db.QueryRowContext(ctx, `
+		WITH attempt AS (
+		    SELECT id, last_submit_at FROM invoice_applications
+		    WHERE id = $1 AND user_id = $2 AND status <> 'rejected'
+		      AND (status = 'submitting' OR balance_hold_amount IS NOT NULL)
+		      AND (last_submit_at IS NULL OR last_submit_at <= NOW() - INTERVAL '25 seconds')
+		    FOR UPDATE
+		)
+		UPDATE invoice_applications AS application SET last_submit_at = NOW(), updated_at = NOW()
+		FROM attempt WHERE application.id = attempt.id
+		RETURNING application.request_body, attempt.last_submit_at IS NOT NULL`, applicationID, userID).Scan(&persistedBody, &retry)
+	if errors.Is(err, sql.ErrNoRows) {
+		return s.loadApplication(ctx, userID, applicationID)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("record invoice submission attempt: %w", err)
 	}
-	data, err := s.client.CallJSON(ctx, "POST", "/openapi/v1/orders", body)
+	data, err := s.client.CallJSON(ctx, "POST", "/openapi/v1/orders", []byte(persistedBody))
 	if err != nil {
 		var apiErr *invoice.APIError
-		if errors.As(err, &apiErr) && apiErr.StatusCode < 500 && apiErr.Code != "IDEMPOTENCY_CONFLICT" {
-			if updateErr := s.rejectApplication(ctx, applicationID, apiErr); updateErr != nil {
+		if errors.As(err, &apiErr) && definitiveInvoiceRejection(apiErr, retry) {
+			rejected, updateErr := s.rejectApplication(ctx, userID, applicationID, apiErr)
+			if updateErr != nil {
 				return nil, updateErr
 			}
-			return nil, mapInvoiceAPIError(err)
+			if rejected {
+				return nil, mapInvoiceAPIError(err)
+			}
 		}
-		return s.loadApplicationByID(ctx, applicationID)
+		return s.loadApplication(ctx, userID, applicationID)
 	}
-	var result struct {
-		OrderID      string `json:"orderId"`
-		ChargedAmount string `json:"chargedAmount"`
+	if err := s.updateRemoteData(ctx, userID, applicationID, data); err != nil {
+		return nil, err
 	}
-	if err := json.Unmarshal(data, &result); err != nil || !validInvoiceRemoteID(result.OrderID) {
-		return s.loadApplicationByID(ctx, applicationID)
+	return s.loadApplication(ctx, userID, applicationID)
+}
+
+func definitiveInvoiceRejection(err *invoice.APIError, retry bool) bool {
+	switch err.Code {
+	case "INVALID_REQUEST", "BALANCE_INSUFFICIENT":
+		return err.StatusCode == 400 || err.StatusCode == 409 || err.StatusCode == 413
+	case "AUTH_INVALID", "SERVER_CALL_REQUIRED", "REQUEST_REJECTED", "FORBIDDEN",
+		"MEMBER_DISABLED", "NOTIFICATION_BINDING_REQUIRED", "RATE_LIMITED", "API_NOT_CONFIGURED":
+		// These errors may occur before an earlier accepted order is looked up.
+		return !retry
+	default:
+		return false
 	}
-	chargedAmount, err := parseInvoiceAmount(result.ChargedAmount)
-	if err != nil {
-		return s.loadApplicationByID(ctx, applicationID)
-	}
-	if _, err := s.db.ExecContext(ctx, `
-		UPDATE invoice_applications
-		SET remote_order_id = $2, status = 'processing', charged_amount = $3,
-		    remote_data = $4::jsonb, error_code = '', error_message = '', updated_at = NOW()
-		WHERE id = $1`, applicationID, result.OrderID, chargedAmount.StringFixed(2), string(sanitizeInvoiceData(data))); err != nil {
-		return nil, fmt.Errorf("save accepted invoice application: %w", err)
-	}
-	return s.loadApplicationByID(ctx, applicationID)
 }
 
 func (s *InvoiceApplicationService) reserveOrders(ctx context.Context, userID int64, input InvoiceApplicationInput) (decimal.Decimal, []int64, error) {
@@ -486,8 +540,8 @@ func marshalInvoicePayload(input InvoiceApplicationInput, amount decimal.Decimal
 	return json.Marshal(payload)
 }
 
-func (s *InvoiceApplicationService) persistApplication(ctx context.Context, userID int64, clientOrderNo string, input InvoiceApplicationInput, amount decimal.Decimal, orderIDs []int64, body []byte) (int64, error) {
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+func (s *InvoiceApplicationService) persistApplication(ctx context.Context, userID int64, clientOrderNo string, input InvoiceApplicationInput, amount decimal.Decimal, orderIDs []int64, body []byte, fee decimal.Decimal) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("begin invoice persistence: %w", err)
 	}
@@ -499,7 +553,7 @@ func (s *InvoiceApplicationService) persistApplication(ctx context.Context, user
 	if !currentAmount.Equal(amount) {
 		return 0, infraerrors.Conflict("INVOICE_ORDER_CHANGED", "payment order amounts changed, refresh and try again")
 	}
-	applicationID, err := insertInvoiceApplication(ctx, tx, userID, clientOrderNo, input, amount, body)
+	applicationID, err := insertInvoiceApplication(ctx, tx, userID, clientOrderNo, input, amount, body, fee)
 	if err != nil {
 		return 0, err
 	}
@@ -512,18 +566,21 @@ func (s *InvoiceApplicationService) persistApplication(ctx context.Context, user
 			return 0, infraerrors.Conflict("INVOICE_ORDER_RESERVED", "one or more payment orders already belong to an invoice application")
 		}
 	}
+	if err := holdInvoiceBalance(ctx, tx, userID, fee); err != nil {
+		return 0, err
+	}
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("commit invoice application: %w", err)
 	}
 	return applicationID, nil
 }
 
-func insertInvoiceApplication(ctx context.Context, tx *sql.Tx, userID int64, clientOrderNo string, input InvoiceApplicationInput, amount decimal.Decimal, body []byte) (int64, error) {
+func insertInvoiceApplication(ctx context.Context, tx *sql.Tx, userID int64, clientOrderNo string, input InvoiceApplicationInput, amount decimal.Decimal, body []byte, fee decimal.Decimal) (int64, error) {
 	var id int64
 	err := tx.QueryRowContext(ctx, `
-		INSERT INTO invoice_applications(user_id, client_order_no, status, invoice_type, title, category, amount, request_body, last_submit_at)
-		VALUES ($1, $2, 'submitting', $3, $4, $5, $6, $7, NOW())
-		RETURNING id`, userID, clientOrderNo, strings.TrimSpace(input.InvoiceType), strings.TrimSpace(input.Title), strings.TrimSpace(input.Category), amount.StringFixed(2), string(body)).Scan(&id)
+		INSERT INTO invoice_applications(user_id, client_order_no, status, invoice_type, title, category, amount, request_body, balance_hold_amount)
+		VALUES ($1, $2, 'submitting', $3, $4, $5, $6, $7, $8)
+		RETURNING id`, userID, clientOrderNo, strings.TrimSpace(input.InvoiceType), strings.TrimSpace(input.Title), strings.TrimSpace(input.Category), amount.StringFixed(2), string(body), fee.StringFixed(2)).Scan(&id)
 	if err != nil {
 		return 0, fmt.Errorf("save invoice application: %w", err)
 	}
@@ -537,7 +594,7 @@ func (s *InvoiceApplicationService) loadApplication(ctx context.Context, userID,
 	row := s.db.QueryRowContext(ctx, `
 		SELECT id, client_order_no, COALESCE(remote_order_id, ''), status, invoice_type, title,
 		       category, amount::text, charged_amount::text, remote_data, error_code, error_message,
-		       created_at, updated_at, last_submit_at
+		       created_at, updated_at, balance_hold_amount::text, balance_charged_amount::text
 		FROM invoice_applications WHERE id = $1 AND user_id = $2`, applicationID, userID)
 	application, err := scanInvoiceApplication(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -562,17 +619,6 @@ func (s *InvoiceApplicationService) loadApplication(ctx context.Context, userID,
 	return application, rows.Err()
 }
 
-func (s *InvoiceApplicationService) loadApplicationByID(ctx context.Context, applicationID int64) (*InvoiceApplication, error) {
-	var userID int64
-	if err := s.db.QueryRowContext(ctx, `SELECT user_id FROM invoice_applications WHERE id = $1`, applicationID).Scan(&userID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, infraerrors.NotFound("INVOICE_NOT_FOUND", "invoice application not found")
-		}
-		return nil, fmt.Errorf("load invoice application owner: %w", err)
-	}
-	return s.loadApplication(ctx, userID, applicationID)
-}
-
 type invoiceScanner interface {
 	Scan(...any) error
 }
@@ -581,11 +627,10 @@ func scanInvoiceApplication(row invoiceScanner) (*InvoiceApplication, error) {
 	var application InvoiceApplication
 	var remoteID, errorCode, errorMessage sql.NullString
 	var remoteData []byte
-	var lastSubmit sql.NullTime
 	if err := row.Scan(&application.ID, &application.ClientOrderNo, &remoteID, &application.Status,
 		&application.InvoiceType, &application.Title, &application.Category, &application.Amount,
 		&application.ChargedAmount, &remoteData, &errorCode, &errorMessage, &application.CreatedAt,
-		&application.UpdatedAt, &lastSubmit); err != nil {
+		&application.UpdatedAt, &application.BalanceHoldAmount, &application.BalanceChargedAmount); err != nil {
 		return nil, err
 	}
 	application.RemoteOrderID = remoteID.String
@@ -594,13 +639,10 @@ func scanInvoiceApplication(row invoiceScanner) (*InvoiceApplication, error) {
 	if len(remoteData) > 0 {
 		application.RemoteData = append(json.RawMessage(nil), remoteData...)
 	}
-	if lastSubmit.Valid {
-		application.LastSubmitAt = &lastSubmit.Time
-	}
 	return &application, nil
 }
 
-func (s *InvoiceApplicationService) updateRemoteData(ctx context.Context, applicationID int64, data json.RawMessage) error {
+func (s *InvoiceApplicationService) updateRemoteData(ctx context.Context, userID, applicationID int64, data json.RawMessage) error {
 	var remote struct {
 		OrderID       string `json:"orderId"`
 		Status        string `json:"status"`
@@ -609,29 +651,60 @@ func (s *InvoiceApplicationService) updateRemoteData(ctx context.Context, applic
 	if err := json.Unmarshal(data, &remote); err != nil {
 		return fmt.Errorf("decode remote invoice status: %w", err)
 	}
-	status := "processing"
-	if remote.Status == "issued" {
-		status = "issued"
-	} else if remote.Status == "failed" {
-		status = "failed"
-	}
 	remoteID := strings.TrimSpace(remote.OrderID)
 	if !validInvoiceRemoteID(remoteID) {
-		remoteID = ""
+		return infraerrors.ServiceUnavailable("INVOICE_API_UNAVAILABLE", "invoice service returned an invalid order ID")
 	}
-	chargedAmount := ""
-	if value, err := parseInvoiceAmount(remote.ChargedAmount); err == nil {
-		chargedAmount = value.StringFixed(2)
+	status := remote.Status
+	if status != "issued" && status != "failed" {
+		status = "processing"
 	}
-	sanitized := sanitizeInvoiceData(data)
-	_, err := s.db.ExecContext(ctx, `
+	var fee *string
+	if amount, err := parseInvoiceAmount(remote.ChargedAmount); err == nil {
+		value := amount.StringFixed(2)
+		fee = &value
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin accepted invoice update: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var hold sql.NullString
+	err = tx.QueryRowContext(ctx, `
+		SELECT balance_hold_amount::text
+		FROM invoice_applications
+		WHERE id = $1 AND user_id = $2 AND status <> 'rejected'
+		  AND (remote_order_id IS NULL OR remote_order_id = $3)
+		FOR UPDATE`, applicationID, userID, remoteID).Scan(&hold)
+	if err != nil {
+		return fmt.Errorf("lock accepted invoice application: %w", err)
+	}
+	settle := hold.Valid && fee != nil
+	if settle {
+		if err := settleInvoiceBalance(ctx, tx, userID, hold.String, *fee); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
 		UPDATE invoice_applications
-		SET remote_order_id = COALESCE(NULLIF($2, ''), remote_order_id), status = $3,
-		    charged_amount = CASE WHEN $4::text = '' THEN charged_amount ELSE $4::numeric END,
+		SET remote_order_id = $2,
+		    status = CASE WHEN $3 = 'processing' AND status IN ('issued', 'failed') THEN status ELSE $3 END,
+		    charged_amount = COALESCE(balance_charged_amount, $4::numeric, charged_amount),
 		    remote_data = COALESCE(remote_data, '{}'::jsonb) || $5::jsonb,
+		    balance_hold_amount = CASE WHEN $6 THEN NULL ELSE balance_hold_amount END,
+		    balance_charged_amount = CASE WHEN $6 THEN $4::numeric ELSE balance_charged_amount END,
 		    error_code = '', error_message = '', updated_at = NOW()
-		WHERE id = $1`, applicationID, remoteID, status, chargedAmount, string(sanitized))
-	return err
+		WHERE id = $1`, applicationID, remoteID, status, fee, string(sanitizeInvoiceData(data)), settle); err != nil {
+		return fmt.Errorf("save accepted invoice application: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit accepted invoice update: %w", err)
+	}
+	if settle && (hold.String != "0.00" || *fee != "0.00") {
+		s.invalidateBalanceCache(ctx, userID)
+	}
+	return nil
 }
 
 func sanitizeInvoiceData(data json.RawMessage) json.RawMessage {
@@ -650,24 +723,44 @@ func sanitizeInvoiceData(data json.RawMessage) json.RawMessage {
 	return sanitized
 }
 
-func (s *InvoiceApplicationService) rejectApplication(ctx context.Context, applicationID int64, apiErr *invoice.APIError) error {
+func (s *InvoiceApplicationService) rejectApplication(ctx context.Context, userID, applicationID int64, apiErr *invoice.APIError) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("begin rejected invoice update: %w", err)
+		return false, fmt.Errorf("begin rejected invoice update: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	var hold sql.NullString
+	err = tx.QueryRowContext(ctx, `
+		SELECT balance_hold_amount::text FROM invoice_applications
+		WHERE id = $1 AND user_id = $2 AND status = 'submitting' AND remote_order_id IS NULL
+		FOR UPDATE`, applicationID, userID).Scan(&hold)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("lock rejected invoice application: %w", err)
+	}
+	if hold.Valid {
+		if err := settleInvoiceBalance(ctx, tx, userID, hold.String, "0.00"); err != nil {
+			return false, err
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE invoice_applications SET status = 'rejected', error_code = $2, error_message = $3, updated_at = NOW()
+		UPDATE invoice_applications
+		SET status = 'rejected', balance_hold_amount = NULL, error_code = $2, error_message = $3, updated_at = NOW()
 		WHERE id = $1`, applicationID, apiErr.Code, apiErr.Message); err != nil {
-		return fmt.Errorf("save rejected invoice application: %w", err)
+		return false, fmt.Errorf("save rejected invoice application: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE invoice_application_orders SET reserved = FALSE WHERE application_id = $1`, applicationID); err != nil {
-		return fmt.Errorf("release rejected invoice payment orders: %w", err)
+		return false, fmt.Errorf("release rejected invoice payment orders: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit rejected invoice update: %w", err)
+		return false, fmt.Errorf("commit rejected invoice update: %w", err)
 	}
-	return nil
+	if hold.Valid && hold.String != "0.00" {
+		s.invalidateBalanceCache(ctx, userID)
+	}
+	return true, nil
 }
 
 func (s *InvoiceApplicationService) requireConfigured() error {
@@ -721,11 +814,12 @@ func mapInvoiceAPIError(err error) error {
 }
 
 func parseInvoiceAmount(value string) (decimal.Decimal, error) {
-	amount, err := decimal.NewFromString(strings.TrimSpace(value))
-	if err != nil || amount.IsNegative() || amount.GreaterThan(decimal.RequireFromString("9999999999.99")) {
+	whole, fraction, hasFraction := strings.Cut(value, ".")
+	if len(whole) == 0 || len(whole) > 10 || strings.Trim(whole, "0123456789") != "" ||
+		(hasFraction && (len(fraction) == 0 || len(fraction) > 2 || strings.Trim(fraction, "0123456789") != "")) {
 		return decimal.Zero, errors.New("invalid invoice amount")
 	}
-	return amount.Round(2), nil
+	return decimal.NewFromString(value)
 }
 
 func uniquePositiveOrderIDs(values []int64) []int64 {
@@ -768,12 +862,4 @@ func validInvoiceRemoteID(value string) bool {
 		}
 	}
 	return true
-}
-
-func (s *InvoiceApplicationService) loadApplicationRequestBody(ctx context.Context, applicationID int64) ([]byte, error) {
-	var body string
-	if err := s.db.QueryRowContext(ctx, `SELECT request_body FROM invoice_applications WHERE id = $1`, applicationID).Scan(&body); err != nil {
-		return nil, fmt.Errorf("load invoice retry payload: %w", err)
-	}
-	return []byte(body), nil
 }

@@ -133,6 +133,7 @@ export interface InvoiceOptions {
 }
 
 export interface InvoiceApplicationInput {
+  confirmed_fee?: string
   payment_order_ids: number[]
   invoice_type: string
   invoice_subject_type?: 'company'
@@ -146,6 +147,13 @@ export interface InvoiceApplicationInput {
   invoice_remark?: string
 }
 
+export interface InvoiceFeePreview extends Record<string, unknown> {
+  chargedAmount: string
+  invoiceAmount?: string
+  balanceSufficient: boolean
+  userBalanceSufficient: boolean
+}
+
 export interface InvoiceApplication {
   id: number
   client_order_no: string
@@ -156,6 +164,8 @@ export interface InvoiceApplication {
   category: string
   amount: string
   charged_amount: string
+  balance_hold_amount?: string
+  balance_charged_amount?: string
   order_ids: number[]
   remote_data?: Record<string, unknown>
   error_code?: string
