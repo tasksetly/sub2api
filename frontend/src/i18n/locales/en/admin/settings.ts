@@ -800,7 +800,7 @@ export default {
         apiBaseUrl: 'API Base URL',
         apiBaseUrlPlaceholder: 'https://api.example.com',
         apiBaseUrlHint:
-          'Used for "Use Key", "Import to CC Switch", and callback URL suggestions. Leave empty to use current site URL.',
+          'Used for "Use Key", "Quick Setup", and callback URL suggestions. Leave empty to use current site URL.',
         tablePreferencesTitle: 'Global Table Preferences',
         tablePreferencesDescription: 'Configure default pagination behavior for shared table components',
         tableDefaultPageSize: 'Default Rows Per Page',
@@ -847,8 +847,8 @@ export default {
         redeemStoreUrlHint: 'Embedded as an iframe on the left side of the Card Store Top-up page. Only http(s) URLs are supported; leave blank to hide it. The target site must allow iframe embedding.',
         compactHome: 'Compact Home Page',
         compactHomeHint: 'Show a restrained site identity page when no custom home page content is set.',
-        hideCcsImportButton: 'Hide CCS Import Button',
-        hideCcsImportButtonHint: 'When enabled, the "Import to CCS" button will be hidden on the API Keys page'
+        hideCcsImportButton: 'Hide Quick Setup Button',
+        hideCcsImportButtonHint: 'When enabled, the "Quick Setup" button will be hidden on the API Keys page'
       },
       purchase: {
         title: 'Recharge / Subscription Page',

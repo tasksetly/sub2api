@@ -791,7 +791,7 @@ export default {
         siteSubtitleHint: '显示在登录和注册页面',
         siteSubtitlePlaceholder: '面向 AI 编程工具用户的 API 接入服务',
         apiBaseUrl: 'API 端点地址',
-        apiBaseUrlHint: '用于"使用密钥"、"导入到 CC Switch"和回调地址建议，留空则使用当前站点地址',
+        apiBaseUrlHint: '用于"使用密钥"、"一键配置"和回调地址建议，留空则使用当前站点地址',
         apiBaseUrlPlaceholder: 'https://api.example.com',
         tablePreferencesTitle: '通用表格设置',
         tablePreferencesDescription: '设置后台与用户侧表格组件的默认分页行为',
@@ -844,8 +844,8 @@ export default {
         redeemStoreUrlHint: '卡网充值页左侧以 iframe 嵌入该地址，仅支持 http(s) 链接，留空则不显示。目标站点需允许被 iframe 嵌入。',
         compactHome: '简洁首页',
         compactHomeHint: '未设置自定义首页内容时，展示简洁的站点信息页面。',
-        hideCcsImportButton: '隐藏 CCS 导入按钮',
-        hideCcsImportButtonHint: '启用后将在 API Keys 页面隐藏"导入 CCS"按钮'
+        hideCcsImportButton: '隐藏一键配置按钮',
+        hideCcsImportButtonHint: '启用后将在 API Keys 页面隐藏"一键配置"按钮'
       },
       purchase: {
         title: '充值/订阅页面',

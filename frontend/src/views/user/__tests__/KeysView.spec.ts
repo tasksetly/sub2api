@@ -337,14 +337,15 @@ describe('user KeysView column settings', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
 
     try {
-      const importButton = getButtonByText(wrapper, 'keys.importToCcSwitch')
-      await importButton.trigger('click')
+      const quickConfigButton = getButtonByText(wrapper, 'keys.quickConfig')
+      await quickConfigButton.trigger('click')
       expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
       await wrapper.get('[data-test="close-dialog"]').trigger('click')
       expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
       expect(open).not.toHaveBeenCalled()
 
-      await importButton.trigger('click')
+      await quickConfigButton.trigger('click')
+      await getButtonByText(wrapper, 'keys.quickConfigDialog.ccSwitch').trigger('click')
       await getButtonByText(wrapper, `keys.ccsClientSelect.${choice}`).trigger('click')
       expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
       expect(open).toHaveBeenCalledTimes(1)

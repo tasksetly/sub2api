@@ -430,14 +430,14 @@
                 <Icon name="terminal" size="sm" />
                 <span class="text-xs">{{ t('keys.useKey') }}</span>
               </button>
-              <!-- Import to CC Switch Button -->
+              <!-- Quick Config Button -->
               <button
                 v-if="!publicSettings?.hide_ccs_import_button"
-                @click="importToCcswitch(row)"
+                @click="openQuickConfig(row)"
                 class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/20 dark:hover:text-blue-400"
               >
                 <Icon name="upload" size="sm" />
-                <span class="text-xs">{{ t('keys.importToCcSwitch') }}</span>
+                <span class="text-xs">{{ t('keys.quickConfig') }}</span>
               </button>
               <!-- Toggle Status Button -->
               <button
@@ -1150,6 +1150,65 @@
       @close="closeUseKeyModal"
     />
 
+    <!-- Quick config client selection -->
+    <BaseDialog
+      :show="quickConfigRow !== null"
+      :title="t('keys.quickConfigDialog.title')"
+      width="narrow"
+      @close="closeQuickConfig"
+    >
+      <div class="space-y-4">
+        <p class="text-sm text-gray-600 dark:text-gray-400">
+          {{ t('keys.quickConfigDialog.description') }}
+        </p>
+        <div class="grid grid-cols-2 gap-3">
+          <button
+            type="button"
+            @click="selectQuickConfigClient('ccswitch')"
+            class="flex flex-col items-center gap-2 p-4 rounded-xl border-2 border-gray-200 dark:border-dark-600 hover:border-primary-500 dark:hover:border-primary-500 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all"
+          >
+            <Icon name="upload" size="xl" class="text-gray-600 dark:text-gray-400" />
+            <span class="font-medium text-gray-900 dark:text-white">
+              {{ t('keys.quickConfigDialog.ccSwitch') }}
+            </span>
+            <span class="text-xs text-gray-500 dark:text-gray-400">
+              {{ t('keys.quickConfigDialog.ccSwitchDesc') }}
+            </span>
+          </button>
+          <button
+            v-if="quickConfigRow && supportsWorkBuddy(quickConfigRow.group?.platform)"
+            type="button"
+            @click="selectQuickConfigClient('workbuddy')"
+            class="flex flex-col items-center gap-2 p-4 rounded-xl border-2 border-gray-200 dark:border-dark-600 hover:border-primary-500 dark:hover:border-primary-500 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all"
+          >
+            <Icon name="sparkles" size="xl" class="text-gray-600 dark:text-gray-400" />
+            <span class="font-medium text-gray-900 dark:text-white">
+              {{ t('keys.quickConfigDialog.workBuddy') }}
+            </span>
+            <span class="text-xs text-gray-500 dark:text-gray-400">
+              {{ t('keys.quickConfigDialog.workBuddyDesc') }}
+            </span>
+          </button>
+        </div>
+      </div>
+      <template #footer>
+        <div class="flex justify-end">
+          <button @click="closeQuickConfig" class="btn btn-secondary">
+            {{ t('common.cancel') }}
+          </button>
+        </div>
+      </template>
+    </BaseDialog>
+
+    <!-- WorkBuddy models.json config -->
+    <WorkBuddyConfigModal
+      :show="workBuddyRow !== null"
+      :api-key="workBuddyRow?.key || ''"
+      :base-url="apiBaseUrl"
+      :vendor="quickConfigProviderName"
+      @close="closeWorkBuddyConfig"
+    />
+
     <!-- CC Switch import options -->
     <BaseDialog
       :show="pendingCcsRow !== null"
@@ -1306,6 +1365,7 @@ import { getIntelligenceTest, type IntelligenceTestItem } from '@/api/intelligen
 	import SearchInput from '@/components/common/SearchInput.vue'
 	import Icon from '@/components/icons/Icon.vue'
 	import UseKeyModal from '@/components/keys/UseKeyModal.vue'
+	import WorkBuddyConfigModal from '@/components/keys/WorkBuddyConfigModal.vue'
 	import KeyTestModal from '@/components/keys/KeyTestModal.vue'
 	import EndpointPopover from '@/components/keys/EndpointPopover.vue'
 	import GroupBadge from '@/components/common/GroupBadge.vue'
@@ -1317,6 +1377,7 @@ import { formatDateTime } from '@/utils/format'
 import { maskApiKey } from '@/utils/maskApiKey'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
 import { platformBadgeLightClass } from '@/utils/platformColors'
+import { platformUsesGateway } from '@/constants/platformCatalog'
 import { KEY_GROUP_PROVIDERS, KEY_GROUP_PROVIDER_ICONS, getKeyGroupProvider, type KeyGroupProvider } from '@/utils/keyGroupProviders'
 import {
   CC_SWITCH_USAGE_SCRIPT,
@@ -1525,6 +1586,8 @@ const showResetRateLimitDialog = ref(false)
 const showTestModal = ref(false)
 const showUseKeyModal = ref(false)
 const showColumnDropdown = ref(false)
+const quickConfigRow = ref<ApiKey | null>(null)
+const workBuddyRow = ref<ApiKey | null>(null)
 const pendingCcsRow = ref<ApiKey | null>(null)
 const selectingCodexTransport = computed(() => pendingCcsRow.value?.group?.platform === 'openai')
 const ccsClientOptions = computed(() => selectingCodexTransport.value
@@ -1539,6 +1602,13 @@ const ccsClientOptions = computed(() => selectingCodexTransport.value
 const selectedKey = ref<ApiKey | null>(null)
 const copiedKeyId = ref<number | null>(null)
 const publicSettings = ref<PublicSettings | null>(null)
+const apiBaseUrl = computed(() => publicSettings.value?.api_base_url || window.location.origin)
+const quickConfigProviderName = computed(() => (publicSettings.value?.site_name || 'sub2api').trim() || 'sub2api')
+const supportsWorkBuddy = (platform: GroupPlatform | null | undefined) => {
+  if (!platform) return false
+  if (platform === 'anthropic' || platform === 'composite') return true
+  return platformUsesGateway(platform, 'openai')
+}
 const dropdownRef = ref<HTMLElement | null>(null)
 const columnDropdownRef = ref<HTMLElement | null>(null)
 const dropdownPosition = ref<{ top?: number; bottom?: number; left: number } | null>(null)
@@ -2214,7 +2284,32 @@ const resetRateLimitUsage = async () => {
   }
 }
 
-const importToCcswitch = (row: ApiKey) => {
+const openQuickConfig = (row: ApiKey) => {
+  quickConfigRow.value = row
+}
+
+const closeQuickConfig = () => {
+  quickConfigRow.value = null
+}
+
+const selectQuickConfigClient = (client: 'ccswitch' | 'workbuddy') => {
+  const row = quickConfigRow.value
+  closeQuickConfig()
+  if (!row) return
+
+  if (client === 'workbuddy') {
+    workBuddyRow.value = row
+    return
+  }
+
+  openCcSwitchImport(row)
+}
+
+const closeWorkBuddyConfig = () => {
+  workBuddyRow.value = null
+}
+
+const openCcSwitchImport = (row: ApiKey) => {
   const platform = row.group?.platform || 'anthropic'
 
   if (platform === 'antigravity' || platform === 'openai') {
@@ -2226,18 +2321,15 @@ const importToCcswitch = (row: ApiKey) => {
 }
 
 const executeCcsImport = (row: ApiKey, clientType: CcSwitchClientType) => {
-  const baseUrl = publicSettings.value?.api_base_url || window.location.origin
   const platform = row.group?.platform || 'anthropic'
 
-  const usageScript = CC_SWITCH_USAGE_SCRIPT
-  const providerName = (publicSettings.value?.site_name || 'sub2api').trim() || 'sub2api'
   const deeplink = buildCcSwitchImportDeeplink({
-    baseUrl,
+    baseUrl: apiBaseUrl.value,
     platform,
     clientType,
-    providerName,
+    providerName: quickConfigProviderName.value,
     apiKey: row.key,
-    usageScript
+    usageScript: CC_SWITCH_USAGE_SCRIPT
   })
 
   try {

@@ -58,11 +58,18 @@ async function extractErrorMessage(response: Response): Promise<string> {
  * 拉取该 Key 所属分组可用的模型列表。
  * 网关按分组平台返回不同形状，但两者都有 data[].id。
  */
+function resolveGatewayModelsUrl(baseUrl?: string): string {
+  const normalized = (baseUrl || '').trim().replace(/\/+$/, '')
+  if (!normalized) return buildGatewayUrl('/v1/models')
+  if (/\/v1$/i.test(normalized)) return `${normalized}/models`
+  return `${normalized}/v1/models`
+}
+
 export async function listPlaygroundModels(
   apiKey: string,
-  options?: { signal?: AbortSignal }
+  options?: { signal?: AbortSignal; baseUrl?: string }
 ): Promise<PlaygroundModel[]> {
-  const response = await fetch(buildGatewayUrl('/v1/models'), {
+  const response = await fetch(resolveGatewayModelsUrl(options?.baseUrl), {
     method: 'GET',
     headers: { Authorization: `Bearer ${apiKey}` },
     signal: options?.signal,
