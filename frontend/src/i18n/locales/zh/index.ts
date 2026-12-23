@@ -12,6 +12,7 @@ import tickets from './tickets'
 import intelligenceTest from './intelligenceTest'
 import invite from './invite'
 import publicTransit from './publicTransit'
+import statusPage from './statusPage'
 
 export default {
   adminAccessKeys,
@@ -28,4 +29,5 @@ export default {
   ...intelligenceTest,
   ...invite,
   ...publicTransit,
+  ...statusPage,
 }

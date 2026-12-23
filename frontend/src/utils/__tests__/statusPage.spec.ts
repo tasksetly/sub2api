@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest'
+import {
+  buildStatusServices,
+  formatAvailabilityPercent,
+  mapHeartbeatStatus,
+  parseHeartbeatTime,
+  summarizeStatusServices,
+} from '../statusPage'
+
+function statusPageResponse() {
+  return {
+    publicGroupList: [
+      {
+        monitorList: [
+          { id: 1, name: 'Claude' },
+          { id: 2, name: 'GPT' },
+          { id: 3, name: 'Codex' },
+          { id: 4, name: 'Gemini' },
+        ],
+      },
+    ],
+  }
+}
+
+describe('statusPage helpers', () => {
+  it('parses timezone-less heartbeat times as UTC', () => {
+    expect(parseHeartbeatTime('2026-12-23 09:50:00')).toBe(Date.UTC(2026, 11, 23, 9, 50, 0))
+    expect(parseHeartbeatTime('2026-12-23T09:50:00Z')).toBe(Date.UTC(2026, 11, 23, 9, 50, 0))
+    expect(parseHeartbeatTime('2026-12-23 17:50:00+08:00')).toBe(Date.UTC(2026, 11, 23, 9, 50, 0))
+    expect(parseHeartbeatTime('not-a-date')).toBeNull()
+  })
+
+  it('maps Uptime Kuma status codes', () => {
+    expect(mapHeartbeatStatus(0)).toBe('down')
+    expect(mapHeartbeatStatus(1)).toBe('normal')
+    expect(mapHeartbeatStatus(2)).toBe('pending')
+    expect(mapHeartbeatStatus(3)).toBe('maintenance')
+    expect(mapHeartbeatStatus(99)).toBe('unknown')
+  })
+
+  it('picks the latest heartbeat by time and reads 24h uptime', () => {
+    const now = Date.UTC(2026, 11, 23, 10, 0, 0)
+    const services = buildStatusServices(
+      statusPageResponse(),
+      {
+        heartbeatList: {
+          '1': [
+            { status: 1, time: '2026-12-23 09:50:00', ping: 120 },
+            { status: 0, time: '2026-12-23 09:58:00', ping: 50 },
+          ],
+          '2': [{ status: 1, time: '2026-12-23 09:39:00', ping: 80 }],
+          '3': [{ status: 1, time: '2026-12-23 09:55:00', ping: 0 }],
+          '4': [{ status: 3, time: '2026-12-23 09:56:00', ping: 30 }],
+        },
+        uptimeList: { '1_24': 0.995, '3_24': 1 },
+      },
+      now,
+    )
+
+    expect(services.map((service) => service.label)).toEqual(['Claude', 'GPT', 'Codex', 'Gemini'])
+    expect(services[0].currentStatus).toBe('down')
+    expect(services[0].ping).toBe(50)
+    expect(services[0].availability24).toBeCloseTo(99.5)
+    expect(services[0].heartbeats).toHaveLength(2)
+    expect(services[0].heartbeats[0].time).toBeLessThan(services[0].heartbeats[1].time)
+    expect(services[0].stale).toBe(false)
+
+    expect(services[1].stale).toBe(true)
+    expect(services[2].ping).toBe(0)
+    expect(services[2].availability24).toBe(100)
+    expect(services[3].currentStatus).toBe('maintenance')
+  })
+
+  it('marks missing monitors and missing heartbeats as missing', () => {
+    const now = Date.UTC(2026, 11, 23, 10, 0, 0)
+    const services = buildStatusServices(
+      { publicGroupList: [{ monitorList: [{ id: 1, name: 'Claude' }] }] },
+      { heartbeatList: { '1': [] }, uptimeList: {} },
+      now,
+    )
+
+    expect(services).toHaveLength(4)
+    expect(services[0].currentStatus).toBe('missing')
+    expect(services[0].lastCheckedAt).toBeNull()
+    expect(services[1].monitorId).toBeNull()
+    expect(services[1].currentStatus).toBe('missing')
+  })
+
+  it('computes overall status from all four services', () => {
+    const now = Date.UTC(2026, 11, 23, 10, 0, 0)
+    const build = (heartbeats: Record<string, unknown[]>) =>
+      buildStatusServices(statusPageResponse(), { heartbeatList: heartbeats, uptimeList: {} }, now)
+
+    const allNormal = build({
+      '1': [{ status: 1, time: '2026-12-23 09:55:00', ping: 10 }],
+      '2': [{ status: 1, time: '2026-12-23 09:55:00', ping: 10 }],
+      '3': [{ status: 1, time: '2026-12-23 09:55:00', ping: 10 }],
+      '4': [{ status: 1, time: '2026-12-23 09:55:00', ping: 10 }],
+    })
+    expect(summarizeStatusServices(allNormal).state).toBe('allNormal')
+
+    const missingOne = build({
+      '1': [{ status: 1, time: '2026-12-23 09:55:00', ping: 10 }],
+      '2': [{ status: 1, time: '2026-12-23 09:55:00', ping: 10 }],
+      '3': [{ status: 1, time: '2026-12-23 09:55:00', ping: 10 }],
+    })
+    expect(summarizeStatusServices(missingOne).state).toBe('missing')
+
+    const staleOne = build({
+      '1': [{ status: 1, time: '2026-12-23 09:55:00', ping: 10 }],
+      '2': [{ status: 1, time: '2026-12-23 09:30:00', ping: 10 }],
+      '3': [{ status: 1, time: '2026-12-23 09:55:00', ping: 10 }],
+      '4': [{ status: 1, time: '2026-12-23 09:55:00', ping: 10 }],
+    })
+    expect(summarizeStatusServices(staleOne).state).toBe('stale')
+
+    const downOne = build({
+      '1': [{ status: 0, time: '2026-12-23 09:55:00', ping: 10 }],
+      '2': [{ status: 1, time: '2026-12-23 09:55:00', ping: 10 }],
+      '3': [{ status: 1, time: '2026-12-23 09:55:00', ping: 10 }],
+      '4': [{ status: 1, time: '2026-12-23 09:55:00', ping: 10 }],
+    })
+    expect(summarizeStatusServices(downOne).state).toBe('outage')
+
+    const empty = build({})
+    expect(summarizeStatusServices(empty).state).toBe('empty')
+  })
+
+  it('formats 24h uptime percentages', () => {
+    expect(formatAvailabilityPercent(99.5)).toBe('99.5%')
+    expect(formatAvailabilityPercent(99.999)).toBe('100%')
+    expect(formatAvailabilityPercent(null)).toBeNull()
+  })
+})

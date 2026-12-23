@@ -56,6 +56,13 @@
             {{ t('publicTransit.nav') }}
           </router-link>
 
+          <router-link
+            to="/status"
+            class="hidden items-center rounded-full border border-gray-200 bg-white/70 px-3 py-1 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100 dark:border-dark-700 dark:bg-dark-800/70 dark:text-dark-200 dark:hover:bg-dark-700 sm:inline-flex"
+          >
+            {{ t('statusPage.nav') }}
+          </router-link>
+
           <!-- Language Switcher -->
           <LocaleSwitcher />
 
@@ -471,6 +478,9 @@
           &copy; {{ currentYear }} {{ siteName }}. {{ t('home.footer.allRightsReserved') }}
         </p>
         <div class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 sm:justify-start">
+          <router-link to="/status" class="text-sm text-gray-500 transition-colors hover:text-gray-700 dark:text-dark-400 dark:hover:text-white">
+            {{ t('statusPage.nav') }}
+          </router-link>
           <a
             v-if="docUrl"
             :href="docUrl"
