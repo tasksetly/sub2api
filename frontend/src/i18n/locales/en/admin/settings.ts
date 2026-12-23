@@ -875,6 +875,8 @@ export default {
         descriptionLabel: 'Description (optional)',
         descriptionPlaceholder: 'e.g. AI tools and developer resources',
         add: 'Add Friend Link',
+        language: 'Display Language',
+        languageAll: 'All Languages',
         seoHint:
           'Save a name and an absolute http(s) URL to publish it. The home page shows a friend links section, and crawlers that do not execute JS can read the links from the HTML.',
       },

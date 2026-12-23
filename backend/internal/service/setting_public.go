@@ -137,13 +137,28 @@ const (
 
 // normalizeFriendLinks 清洗并校验友链列表。完全空白的行会被丢弃，
 // 其余条目要求名称和非空 http(s) 绝对地址。
+// NormalizeFriendLinkLocale 规范化友链语言：空或 all 表示所有语言，仅支持 zh/en。
+func NormalizeFriendLinkLocale(raw string) (string, error) {
+	locale := strings.ToLower(strings.TrimSpace(raw))
+	if locale == "all" {
+		locale = ""
+	}
+	switch locale {
+	case "", "zh", "en":
+		return locale, nil
+	default:
+		return "", fmt.Errorf("unsupported friend link locale %q (allowed: all, zh, en)", strings.TrimSpace(raw))
+	}
+}
+
 func normalizeFriendLinks(links []FriendLink) ([]FriendLink, error) {
 	normalized := make([]FriendLink, 0, len(links))
 	for _, link := range links {
 		name := strings.TrimSpace(link.Name)
 		rawURL := strings.TrimSpace(link.URL)
 		description := strings.TrimSpace(link.Description)
-		if name == "" && rawURL == "" && description == "" {
+		localeRaw := strings.TrimSpace(link.Locale)
+		if name == "" && rawURL == "" && description == "" && (localeRaw == "" || strings.EqualFold(localeRaw, "all")) {
 			continue
 		}
 		if name == "" {
@@ -164,10 +179,15 @@ func normalizeFriendLinks(links []FriendLink) ([]FriendLink, error) {
 		if len(description) > maxFriendLinkDescriptionLen {
 			return nil, fmt.Errorf("friend link description is too long (max %d characters)", maxFriendLinkDescriptionLen)
 		}
+		locale, err := NormalizeFriendLinkLocale(localeRaw)
+		if err != nil {
+			return nil, err
+		}
 		normalized = append(normalized, FriendLink{
 			Name:        name,
 			URL:         rawURL,
 			Description: description,
+			Locale:      locale,
 		})
 	}
 	if len(normalized) > maxFriendLinks {

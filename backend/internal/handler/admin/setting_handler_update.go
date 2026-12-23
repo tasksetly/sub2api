@@ -1478,10 +1478,16 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 				response.BadRequest(c, "Friend link description is too long (max 200 characters)")
 				return
 			}
+			locale, err := service.NormalizeFriendLinkLocale(item.Locale)
+			if err != nil {
+				response.BadRequest(c, "Friend link locale must be one of: all, zh, en")
+				return
+			}
 			converted = append(converted, service.FriendLink{
 				Name:        name,
 				URL:         linkURL,
 				Description: description,
+				Locale:      locale,
 			})
 		}
 		friendLinks = converted

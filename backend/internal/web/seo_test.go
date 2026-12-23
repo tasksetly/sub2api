@@ -95,6 +95,8 @@ func TestApplyRouteSEO_HomeRendersFriendLinksInHTML(t *testing.T) {
 		BaseURL:  "https://example.com",
 		FriendLinks: []seoFriendLink{
 			{Name: "Example <Site>", URL: "https://partner.example.com/path?a=1&b=2", Description: "Partner"},
+			{Name: "Chinese", URL: "https://zh.example.com", Locale: "zh"},
+			{Name: "English", URL: "https://en.example.com", Locale: "en"},
 			{Name: "Evil", URL: "javascript:alert(1)"},
 		},
 	}
@@ -102,7 +104,9 @@ func TestApplyRouteSEO_HomeRendersFriendLinksInHTML(t *testing.T) {
 	out := string(applyRouteSEO([]byte(seoTestHTML), "/home", site))
 	assert.Contains(t, out, "<h2>友情链接</h2>")
 	assert.Contains(t, out, `<a href="https://partner.example.com/path?a=1&amp;b=2" target="_blank" rel="noopener noreferrer">Example &lt;Site&gt;</a>`)
+	assert.Contains(t, out, `<a href="https://zh.example.com" target="_blank" rel="noopener noreferrer">Chinese</a>`)
 	assert.Contains(t, out, "Partner")
+	assert.NotContains(t, out, "https://en.example.com")
 	assert.NotContains(t, out, "javascript:alert(1)")
 
 	other := string(applyRouteSEO([]byte(seoTestHTML), "/model-plaza", site))

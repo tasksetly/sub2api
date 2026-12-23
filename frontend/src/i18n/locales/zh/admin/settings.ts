@@ -872,6 +872,8 @@ export default {
         descriptionLabel: '简介（可选）',
         descriptionPlaceholder: '如：AI 工具与开发资源',
         add: '添加友链',
+        language: '显示语言',
+        languageAll: '所有语言',
         seoHint:
           '填写名称和 http(s) 站点地址后保存即可生效；首页会展示友情链接区块，不执行 JS 的爬虫也能在 HTML 中看到这些链接。',
       },

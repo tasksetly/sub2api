@@ -214,6 +214,8 @@ export interface FriendLink {
   name: string
   url: string
   description?: string
+  /** 显示语言：空或 all 表示所有语言，否则为 zh/en */
+  locale?: string
 }
 
 export interface PublicSettings {

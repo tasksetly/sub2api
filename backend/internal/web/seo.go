@@ -17,7 +17,7 @@ import (
 // 并为后台类页面加 noindex，未知路径返回 404，避免软 404 与重复内容。
 
 // seoTemplateVersion 参与 ETag 计算；修改本文件的页面文案/结构时递增，避免浏览器沿用旧 304。
-const seoTemplateVersion = "seo4"
+const seoTemplateVersion = "seo5"
 
 // FrontendURLProvider 可选接口：提供站点对外访问地址（用于生成 canonical 绝对 URL）。
 type FrontendURLProvider interface {
@@ -36,6 +36,7 @@ type seoFriendLink struct {
 	Name        string `json:"name"`
 	URL         string `json:"url"`
 	Description string `json:"description"`
+	Locale      string `json:"locale"`
 }
 
 type routeSEO struct {
@@ -284,12 +285,17 @@ func injectAppFallbackContent(html []byte, seo *routeSEO, siteName string, frien
 }
 
 // renderSEOFriendLinks 输出友情链接区块；仅渲染 http(s) 绝对地址并转义文本。
+// 服务端兜底正文为中文页面，因此只输出所有语言或 zh 的友链。
 func renderSEOFriendLinks(friendLinks []seoFriendLink, esc func(string) string) string {
 	var items strings.Builder
 	for _, link := range friendLinks {
 		name := strings.TrimSpace(link.Name)
 		href := safeExternalLinkURL(link.URL)
 		if name == "" || href == "" {
+			continue
+		}
+		locale := strings.ToLower(strings.TrimSpace(link.Locale))
+		if locale != "" && locale != "all" && locale != "zh" {
 			continue
 		}
 		description := strings.TrimSpace(link.Description)

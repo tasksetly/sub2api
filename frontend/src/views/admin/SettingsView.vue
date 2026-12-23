@@ -6854,6 +6854,20 @@
                       "
                     />
                   </div>
+                  <div class="sm:col-span-2">
+                    <label
+                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
+                    >
+                      {{ t("admin.settings.friendLinks.language") }}
+                    </label>
+                    <select v-model="link.locale" class="input text-sm">
+                      <option value="">
+                        {{ t("admin.settings.friendLinks.languageAll") }}
+                      </option>
+                      <option value="zh">中文</option>
+                      <option value="en">English</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 
@@ -11063,11 +11077,12 @@ function normalizeFriendLinks(links?: FriendLink[] | null): FriendLink[] {
     name: link?.name || "",
     url: link?.url || "",
     description: link?.description || "",
+    locale: link?.locale || "",
   }));
 }
 
 function addFriendLink() {
-  form.friend_links.push({ name: "", url: "", description: "" });
+  form.friend_links.push({ name: "", url: "", description: "", locale: "" });
 }
 
 function removeFriendLink(index: number) {
@@ -11734,6 +11749,7 @@ async function saveSettings() {
           name: (link.name || "").trim(),
           url: (link.url || "").trim(),
           description: (link.description || "").trim(),
+          locale: (link.locale || "").trim(),
         }))
         .filter((link) => link.name !== "" || link.url !== "" || link.description !== ""),
       frontend_url: form.frontend_url,

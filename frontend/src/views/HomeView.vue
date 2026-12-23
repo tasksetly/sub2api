@@ -538,7 +538,12 @@ const homeContent = computed(() => appStore.cachedPublicSettings?.home_content |
 const friendLinks = computed(() => {
   const links = appStore.cachedPublicSettings?.friend_links
   if (!Array.isArray(links)) return []
+  const currentLocale = String(locale.value).toLowerCase().startsWith('zh') ? 'zh' : 'en'
   return links
+    .filter((link) => {
+      const linkLocale = (link?.locale || '').trim().toLowerCase()
+      return linkLocale === '' || linkLocale === 'all' || linkLocale === currentLocale
+    })
     .map((link) => ({
       name: (link?.name || '').trim(),
       url: sanitizeUrl(link?.url || ''),

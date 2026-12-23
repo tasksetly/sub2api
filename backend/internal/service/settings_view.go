@@ -442,6 +442,8 @@ type FriendLink struct {
 	Name        string `json:"name"`
 	URL         string `json:"url"`
 	Description string `json:"description,omitempty"`
+	// Locale 为空表示所有语言显示，否则为 zh/en。
+	Locale string `json:"locale,omitempty"`
 }
 
 type LoginAgreementDocument struct {

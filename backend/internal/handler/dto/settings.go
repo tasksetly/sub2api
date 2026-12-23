@@ -480,6 +480,7 @@ type FriendLink struct {
 	Name        string `json:"name"`
 	URL         string `json:"url"`
 	Description string `json:"description,omitempty"`
+	Locale      string `json:"locale,omitempty"`
 }
 
 // OverloadCooldownSettings 529过载冷却配置 DTO

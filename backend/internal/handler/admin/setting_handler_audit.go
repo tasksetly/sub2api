@@ -800,7 +800,7 @@ func equalFriendLinks(a, b []service.FriendLink) bool {
 		return false
 	}
 	for i := range a {
-		if a[i].Name != b[i].Name || a[i].URL != b[i].URL || a[i].Description != b[i].Description {
+		if a[i].Name != b[i].Name || a[i].URL != b[i].URL || a[i].Description != b[i].Description || a[i].Locale != b[i].Locale {
 			return false
 		}
 	}
