@@ -28,7 +28,6 @@ vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/composables/useBatchImageAccess', () => ({
   useBatchImageAccess: () => ({ canUseBatchImage: { value: false }, refreshBatchImageAccess: vi.fn() })
 }))
-vi.mock('@/components/common/VersionBadge.vue', () => ({ default: { template: '<span />' } }))
 
 enableAutoUnmount(afterEach)
 
