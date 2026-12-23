@@ -71,6 +71,44 @@ describe('statusPage helpers', () => {
     expect(services[3].currentStatus).toBe('maintenance')
   })
 
+  it('uses custom monitor names from the API and assigns unmatched names by API order', () => {
+    const now = Date.UTC(2026, 11, 23, 10, 0, 0)
+    const services = buildStatusServices(
+      {
+        publicGroupList: [
+          {
+            monitorList: [
+              { id: 1, name: 'Claude Max 满血版 · 0.8x' },
+              { id: 2, name: 'ChatGPT-企业级高速 · 0.11x' },
+              { id: 3, name: '🔥【特惠】Plus 满血路线｜原汁原味不降智·日常首选 · 0.06x' },
+              { id: 4, name: 'Gemini Ultra · 0.5x' },
+            ],
+          },
+        ],
+      },
+      {
+        heartbeatList: {
+          '1': [{ status: 1, time: '2026-12-23 09:55:00', ping: 10 }],
+          '2': [{ status: 1, time: '2026-12-23 09:55:00', ping: 20 }],
+          '3': [{ status: 1, time: '2026-12-23 09:55:00', ping: 30 }],
+          '4': [{ status: 1, time: '2026-12-23 09:55:00', ping: 40 }],
+        },
+        uptimeList: {},
+      },
+      now,
+    )
+
+    expect(services.map((service) => service.label)).toEqual([
+      'Claude Max 满血版 · 0.8x',
+      'ChatGPT-企业级高速 · 0.11x',
+      '🔥【特惠】Plus 满血路线｜原汁原味不降智·日常首选 · 0.06x',
+      'Gemini Ultra · 0.5x',
+    ])
+    expect(services[2].monitorId).toBe('3')
+    expect(services[2].currentStatus).toBe('normal')
+    expect(services[2].ping).toBe(30)
+  })
+
   it('marks missing monitors and missing heartbeats as missing', () => {
     const now = Date.UTC(2026, 11, 23, 10, 0, 0)
     const services = buildStatusServices(

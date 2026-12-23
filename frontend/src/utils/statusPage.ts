@@ -164,11 +164,9 @@ function flattenMonitors(response: RawStatusPageResponse | null | undefined): Ra
 function findMonitorForService(
   monitors: RawStatusMonitor[],
   def: (typeof STATUS_SERVICE_DEFINITIONS)[number],
-  usedIds: Set<string>,
 ): RawStatusMonitor | null {
-  const available = monitors.filter((monitor) => !usedIds.has(String(monitor.id)))
   const aliases = [def.label.toLowerCase(), def.key, ...def.aliases]
-  const names = available.map((monitor) => ({
+  const names = monitors.map((monitor) => ({
     monitor,
     name: typeof monitor.name === 'string' ? monitor.name.trim().toLowerCase() : '',
   }))
@@ -190,15 +188,34 @@ export function buildStatusServices(
 ): StatusServiceView[] {
   const monitors = flattenMonitors(statusPage)
   const usedIds = new Set<string>()
+  const availableMonitors = () => monitors.filter((monitor) => !usedIds.has(String(monitor.id)))
+  const assignments = new Map<StatusServiceKey, RawStatusMonitor>()
+
+  // First match monitors whose names contain a known service keyword.
+  for (const def of STATUS_SERVICE_DEFINITIONS) {
+    const monitor = findMonitorForService(availableMonitors(), def)
+    if (monitor) {
+      assignments.set(def.key, monitor)
+      usedIds.add(String(monitor.id))
+    }
+  }
+
+  // Custom monitor names (e.g. route names without "Codex") still get assigned in
+  // API order so all returned monitors keep their exact names and IDs.
+  for (const def of STATUS_SERVICE_DEFINITIONS) {
+    if (assignments.has(def.key)) continue
+    const [monitor] = availableMonitors()
+    if (!monitor) break
+    assignments.set(def.key, monitor)
+    usedIds.add(String(monitor.id))
+  }
+
   const heartbeatList = heartbeatResponse?.heartbeatList ?? {}
   const uptimeList = heartbeatResponse?.uptimeList ?? {}
 
   return STATUS_SERVICE_DEFINITIONS.map((def) => {
-    const monitor = findMonitorForService(monitors, def, usedIds)
+    const monitor = assignments.get(def.key) ?? null
     const monitorId = monitor ? String(monitor.id) : null
-    if (monitorId !== null) {
-      usedIds.add(monitorId)
-    }
 
     const fallbackLabel = def.label
     const label = monitor && typeof monitor.name === 'string' && monitor.name.trim()
