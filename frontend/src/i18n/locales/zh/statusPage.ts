@@ -2,7 +2,8 @@ export default {
   statusPage: {
     nav: '服务状态',
     title: '服务状态',
-    subtitle: '查看 Claude、GPT、Codex、Gemini 的实时可用性与最近探测记录。',
+    subtitle: '查看各公开服务分组的实时可用性、请求耗时与最近探测记录。',
+    groupFallback: '分组 {index}',
     backHome: '返回首页',
     fullStatusPage: '查看完整状态页',
     checkIntervalNote: '每 10 分钟进行一次真实 API 请求检测',
@@ -38,7 +39,7 @@ export default {
     },
     overall: {
       allNormal: '所有服务正常',
-      allNormalDesc: 'Claude、GPT、Codex、Gemini 四项检测均正常。',
+      allNormalDesc: '全部 {total} 项服务检测均正常。',
       outage: '部分服务异常',
       outageDesc: '{down} 项服务检测异常。',
       stale: '数据已过期',
@@ -50,7 +51,7 @@ export default {
       maintenance: '部分服务维护中',
       maintenanceDesc: '{maintenance} 项服务处于维护状态。',
       empty: '暂无监控数据',
-      emptyDesc: '尚未获取到四项服务的检测结果。',
+      emptyDesc: '尚未获取到任何服务的检测结果。',
       counts: '正常 {normal} · 异常 {down} · 待确认 {pending} · 维护中 {maintenance} · 数据已过期 {stale} · 暂无数据 {missing}',
     },
     legend: {

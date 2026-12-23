@@ -2,7 +2,8 @@ export default {
   statusPage: {
     nav: 'Service Status',
     title: 'Service Status',
-    subtitle: 'Live availability and recent probe history for Claude, GPT, Codex and Gemini.',
+    subtitle: 'Live availability, latency and recent probe history for all public service groups.',
+    groupFallback: 'Group {index}',
     backHome: 'Back home',
     fullStatusPage: 'View full status page',
     checkIntervalNote: 'A real API request probe runs every 10 minutes',
@@ -38,7 +39,7 @@ export default {
     },
     overall: {
       allNormal: 'All services operational',
-      allNormalDesc: 'All four probes for Claude, GPT, Codex and Gemini are healthy.',
+      allNormalDesc: 'All {total} service probes are healthy.',
       outage: 'Some services are down',
       outageDesc: '{down} service(s) failed their latest probe.',
       stale: 'Data expired',
@@ -50,7 +51,7 @@ export default {
       maintenance: 'Some services in maintenance',
       maintenanceDesc: '{maintenance} service(s) are under maintenance.',
       empty: 'No monitoring data',
-      emptyDesc: 'No probe results have been received for the four services yet.',
+      emptyDesc: 'No probe results have been received for any service yet.',
       counts: 'Operational {normal} · Down {down} · Pending {pending} · Maintenance {maintenance} · Expired {stale} · No data {missing}',
     },
     legend: {

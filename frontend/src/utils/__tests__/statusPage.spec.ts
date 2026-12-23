@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildStatusGroups,
   buildStatusServices,
   formatAvailabilityPercent,
   mapHeartbeatStatus,
@@ -71,7 +72,7 @@ describe('statusPage helpers', () => {
     expect(services[3].currentStatus).toBe('maintenance')
   })
 
-  it('uses custom monitor names from the API and assigns unmatched names by API order', () => {
+  it('uses custom monitor names from the API in API order', () => {
     const now = Date.UTC(2026, 11, 23, 10, 0, 0)
     const services = buildStatusServices(
       {
@@ -109,19 +110,66 @@ describe('statusPage helpers', () => {
     expect(services[2].ping).toBe(30)
   })
 
-  it('marks missing monitors and missing heartbeats as missing', () => {
+  it('renders every group and monitor dynamically from the status page API', () => {
+    const now = Date.UTC(2026, 11, 23, 10, 0, 0)
+    const groups = buildStatusGroups(
+      {
+        publicGroupList: [
+          {
+            id: 3,
+            name: 'API 服务',
+            monitorList: [
+              { id: 1, name: 'Claude Max 满血版 · 0.8x' },
+              { id: 4, name: 'Gemini Ultra · 0.5x' },
+            ],
+          },
+          {
+            id: 5,
+            name: '其他服务',
+            monitorList: [
+              { id: 7, name: '自定义服务' },
+            ],
+          },
+        ],
+      },
+      {
+        heartbeatList: {
+          '1': [{ status: 1, time: '2026-12-23 09:55:00', ping: 10 }],
+          '4': [{ status: 1, time: '2026-12-23 09:55:00', ping: 20 }],
+          '7': [{ status: 2, time: '2026-12-23 09:56:00', ping: 30 }],
+        },
+        uptimeList: { '7_24': 0.98 },
+      },
+      now,
+    )
+
+    expect(groups.map((group) => group.name)).toEqual(['API 服务', '其他服务'])
+    expect(groups[0].services.map((service) => service.label)).toEqual([
+      'Claude Max 满血版 · 0.8x',
+      'Gemini Ultra · 0.5x',
+    ])
+    expect(groups[1].services[0].label).toBe('自定义服务')
+    expect(groups[1].services[0].monitorId).toBe('7')
+    expect(groups[1].services[0].currentStatus).toBe('pending')
+    expect(groups[1].services[0].availability24).toBeCloseTo(98)
+  })
+
+  it('marks monitors without heartbeats as missing and skips groups without monitors', () => {
     const now = Date.UTC(2026, 11, 23, 10, 0, 0)
     const services = buildStatusServices(
-      { publicGroupList: [{ monitorList: [{ id: 1, name: 'Claude' }] }] },
+      {
+        publicGroupList: [
+          { name: 'Empty group', monitorList: [] },
+          { name: 'API 服务', monitorList: [{ id: 1, name: 'Claude' }] },
+        ],
+      },
       { heartbeatList: { '1': [] }, uptimeList: {} },
       now,
     )
 
-    expect(services).toHaveLength(4)
+    expect(services).toHaveLength(1)
     expect(services[0].currentStatus).toBe('missing')
     expect(services[0].lastCheckedAt).toBeNull()
-    expect(services[1].monitorId).toBeNull()
-    expect(services[1].currentStatus).toBe('missing')
   })
 
   it('computes overall status from all four services', () => {

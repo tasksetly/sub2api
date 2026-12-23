@@ -237,6 +237,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | 日期 | 功能 | 说明 | 主要文件 | Commit |
 |------|------|------|----------|--------|
+| 2026-12-23 | 服务状态页动态分组 | 按 `publicGroupList` 动态渲染全部公开分组与监控项，名称与顺序直接使用接口返回，不再固定四项；总体状态按实际返回的全部服务统计；已通过状态页单测、i18n 校验、vue-tsc 与 Vite 构建 | `frontend/src/utils/statusPage.ts`<br>`frontend/src/views/public/StatusPageView.vue`<br>`frontend/src/utils/__tests__/statusPage.spec.ts`<br>`frontend/src/i18n/locales/{zh,en}/statusPage.ts` | 见本次提交 |
 | 2026-12-23 | 服务状态页名称按接口回显 | 监控名称改为路由营销名称后，按关键字匹配失败的项会按接口顺序补齐剩余监控，卡片标题与 ID 始终使用接口返回的 `monitorList[].name/id`；已通过状态页单测、i18n 校验、vue-tsc 与 Vite 构建 | `frontend/src/utils/statusPage.ts`<br>`frontend/src/utils/__tests__/statusPage.spec.ts` | 见本次提交 |
 | 2026-12-23 | 服务状态页 | 新增公开 `/status` 页面，读取 Uptime Kuma 公开状态页接口展示 Claude、GPT、Codex、Gemini 当前状态、最近耗时、最后检测时间、探测历史与 24 小时可用率；60 秒自动刷新并支持手动刷新，处理加载/空数据/请求失败/数据过期状态并汇总总体状态；首页导航栏与页脚、应用顶栏及侧边栏补充入口。已通过前端状态页单测、i18n 校验、vue-tsc 与 Vite 构建 | `frontend/src/views/public/StatusPageView.vue`<br>`frontend/src/api/statusPage.ts`<br>`frontend/src/utils/statusPage.ts`<br>`frontend/src/router/index.ts`<br>`frontend/src/views/HomeView.vue`<br>`frontend/src/components/layout/AppHeader.vue`<br>`frontend/src/components/layout/AppSidebar.vue` | 见本次提交 |
 | 2026-12-23 | 修复版本徽章多语言文案丢失 | 合并上游 v0.2.32 时 `misc.ts` 的 `version` 文案块被覆盖，导致前端构建 `check:i18n` 失败；从上游恢复中英文 33 个 `version.*` 键。仅静态检查，未编译、构建或运行测试 | `frontend/src/i18n/locales/en/misc.ts`<br>`frontend/src/i18n/locales/zh/misc.ts` | 见本次提交 |

@@ -5,14 +5,7 @@ import type {
   RawStatusPageResponse,
 } from '@/api/statusPage'
 
-export const STATUS_SERVICE_DEFINITIONS = [
-  { key: 'claude', label: 'Claude', aliases: ['claude'] },
-  { key: 'gpt', label: 'GPT', aliases: ['gpt'] },
-  { key: 'codex', label: 'Codex', aliases: ['codex'] },
-  { key: 'gemini', label: 'Gemini', aliases: ['gemini'] },
-] as const
-
-export type StatusServiceKey = (typeof STATUS_SERVICE_DEFINITIONS)[number]['key']
+export type StatusServiceKey = string
 
 export const STATUS_STALE_AFTER_MS = 20 * 60 * 1000
 export const STATUS_ACCUMULATING_SAMPLE_THRESHOLD = 12
@@ -39,6 +32,13 @@ export interface StatusServiceView {
   availability24: number | null
   heartbeats: StatusHeartbeat[]
   accumulating: boolean
+}
+
+export interface StatusGroupView {
+  key: string
+  name: string
+  index: number
+  services: StatusServiceView[]
 }
 
 export interface StatusCounts {
@@ -146,39 +146,81 @@ export function normalizeHeartbeats(raw: RawHeartbeat[] | null | undefined): Sta
   return heartbeats.sort((a, b) => a.time - b.time)
 }
 
-function flattenMonitors(response: RawStatusPageResponse | null | undefined): RawStatusMonitor[] {
-  const groups = Array.isArray(response?.publicGroupList) ? response.publicGroupList : []
-  const monitors: RawStatusMonitor[] = []
-  for (const group of groups) {
-    const monitorList = Array.isArray(group?.monitorList) ? group.monitorList : []
-    for (const monitor of monitorList) {
-      if (!monitor || monitor.id === undefined || monitor.id === null || String(monitor.id).trim() === '') {
-        continue
-      }
-      monitors.push(monitor)
-    }
+function buildServiceView(
+  monitor: RawStatusMonitor,
+  groupKey: string,
+  monitorIndex: number,
+  heartbeatList: Record<string, RawHeartbeat[] | null | undefined>,
+  uptimeList: Record<string, string | number | null | undefined>,
+  now: number,
+): StatusServiceView | null {
+  if (monitor.id === undefined || monitor.id === null || String(monitor.id).trim() === '') {
+    return null
   }
-  return monitors
+
+  const monitorId = String(monitor.id)
+  const label = typeof monitor.name === 'string' && monitor.name.trim()
+    ? monitor.name.trim()
+    : `#${monitorId}`
+  const heartbeats = normalizeHeartbeats(heartbeatList[monitorId])
+  const latest = heartbeats.length > 0 ? heartbeats[heartbeats.length - 1] : null
+  const uptimeValue = toFiniteNumber(uptimeList[`${monitorId}_24`])
+  const availability24 = uptimeValue === null ? null : uptimeValue * 100
+  const lastCheckedAt = latest ? latest.time : null
+  const currentStatus: ServiceStatusKind = latest ? latest.status : 'missing'
+  const stale = lastCheckedAt !== null &&
+    currentStatus !== 'missing' &&
+    now - lastCheckedAt > STATUS_STALE_AFTER_MS
+
+  return {
+    key: `${groupKey}-${monitorId}-${monitorIndex}`,
+    label,
+    monitorId,
+    currentStatus,
+    ping: latest ? latest.ping : null,
+    lastCheckedAt,
+    stale,
+    availability24,
+    heartbeats,
+    accumulating: heartbeats.length > 0 && heartbeats.length < STATUS_ACCUMULATING_SAMPLE_THRESHOLD,
+  }
 }
 
-function findMonitorForService(
-  monitors: RawStatusMonitor[],
-  def: (typeof STATUS_SERVICE_DEFINITIONS)[number],
-): RawStatusMonitor | null {
-  const aliases = [def.label.toLowerCase(), def.key, ...def.aliases]
-  const names = monitors.map((monitor) => ({
-    monitor,
-    name: typeof monitor.name === 'string' ? monitor.name.trim().toLowerCase() : '',
-  }))
+/**
+ * Dynamically map every public group and monitor returned by the status page
+ * API. Group and monitor ordering follows the API response.
+ */
+export function buildStatusGroups(
+  statusPage: RawStatusPageResponse | null | undefined,
+  heartbeatResponse: RawHeartbeatResponse | null | undefined,
+  now: number,
+): StatusGroupView[] {
+  const rawGroups = Array.isArray(statusPage?.publicGroupList) ? statusPage.publicGroupList : []
+  const heartbeatList = heartbeatResponse?.heartbeatList ?? {}
+  const uptimeList = heartbeatResponse?.uptimeList ?? {}
+  const groups: StatusGroupView[] = []
 
-  const exact = names.find((entry) => aliases.includes(entry.name))
-  if (exact) return exact.monitor
+  rawGroups.forEach((group, groupIndex) => {
+    const monitorList = Array.isArray(group?.monitorList) ? group.monitorList : []
+    const groupKey = `group-${groupIndex}`
+    const services = monitorList
+      .map((monitor, monitorIndex) => monitor
+        ? buildServiceView(monitor, groupKey, monitorIndex, heartbeatList, uptimeList, now)
+        : null)
+      .filter((service): service is StatusServiceView => service !== null)
 
-  const startsWith = names.find((entry) => aliases.some((alias) => entry.name.startsWith(alias)))
-  if (startsWith) return startsWith.monitor
+    if (services.length === 0) return
 
-  const includes = names.find((entry) => aliases.some((alias) => entry.name.includes(alias)))
-  return includes ? includes.monitor : null
+    const name = typeof group?.name === 'string' ? group.name.trim() : ''
+    groups.push({
+      key: groupKey,
+      name,
+      index: groups.length + 1,
+      services,
+    })
+  })
+
+  return groups
 }
 
 export function buildStatusServices(
@@ -186,80 +228,7 @@ export function buildStatusServices(
   heartbeatResponse: RawHeartbeatResponse | null | undefined,
   now: number,
 ): StatusServiceView[] {
-  const monitors = flattenMonitors(statusPage)
-  const usedIds = new Set<string>()
-  const availableMonitors = () => monitors.filter((monitor) => !usedIds.has(String(monitor.id)))
-  const assignments = new Map<StatusServiceKey, RawStatusMonitor>()
-
-  // First match monitors whose names contain a known service keyword.
-  for (const def of STATUS_SERVICE_DEFINITIONS) {
-    const monitor = findMonitorForService(availableMonitors(), def)
-    if (monitor) {
-      assignments.set(def.key, monitor)
-      usedIds.add(String(monitor.id))
-    }
-  }
-
-  // Custom monitor names (e.g. route names without "Codex") still get assigned in
-  // API order so all returned monitors keep their exact names and IDs.
-  for (const def of STATUS_SERVICE_DEFINITIONS) {
-    if (assignments.has(def.key)) continue
-    const [monitor] = availableMonitors()
-    if (!monitor) break
-    assignments.set(def.key, monitor)
-    usedIds.add(String(monitor.id))
-  }
-
-  const heartbeatList = heartbeatResponse?.heartbeatList ?? {}
-  const uptimeList = heartbeatResponse?.uptimeList ?? {}
-
-  return STATUS_SERVICE_DEFINITIONS.map((def) => {
-    const monitor = assignments.get(def.key) ?? null
-    const monitorId = monitor ? String(monitor.id) : null
-
-    const fallbackLabel = def.label
-    const label = monitor && typeof monitor.name === 'string' && monitor.name.trim()
-      ? monitor.name.trim()
-      : fallbackLabel
-
-    if (monitorId === null) {
-      return {
-        key: def.key,
-        label,
-        monitorId: null,
-        currentStatus: 'missing',
-        ping: null,
-        lastCheckedAt: null,
-        stale: false,
-        availability24: null,
-        heartbeats: [],
-        accumulating: false,
-      }
-    }
-
-    const heartbeats = normalizeHeartbeats(heartbeatList[monitorId])
-    const latest = heartbeats.length > 0 ? heartbeats[heartbeats.length - 1] : null
-    const uptimeValue = toFiniteNumber(uptimeList[`${monitorId}_24`])
-    const availability24 = uptimeValue === null ? null : uptimeValue * 100
-    const lastCheckedAt = latest ? latest.time : null
-    const currentStatus: ServiceStatusKind = latest ? latest.status : 'missing'
-    const stale = lastCheckedAt !== null &&
-      currentStatus !== 'missing' &&
-      now - lastCheckedAt > STATUS_STALE_AFTER_MS
-
-    return {
-      key: def.key,
-      label,
-      monitorId,
-      currentStatus,
-      ping: latest ? latest.ping : null,
-      lastCheckedAt,
-      stale,
-      availability24,
-      heartbeats,
-      accumulating: heartbeats.length > 0 && heartbeats.length < STATUS_ACCUMULATING_SAMPLE_THRESHOLD,
-    }
-  })
+  return buildStatusGroups(statusPage, heartbeatResponse, now).flatMap((group) => group.services)
 }
 
 export function summarizeStatusServices(services: StatusServiceView[]): {

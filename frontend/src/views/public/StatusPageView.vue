@@ -158,12 +158,20 @@
           </div>
         </section>
 
-        <section class="mt-5 grid gap-4 md:grid-cols-2">
-          <article
-            v-for="service in services"
-            :key="service.key"
-            class="rounded-xl border border-gray-200 bg-white p-4 dark:border-dark-800 dark:bg-dark-900 sm:p-5"
-          >
+        <section
+          v-for="group in groups"
+          :key="group.key"
+          class="mt-5"
+        >
+          <h2 class="mb-3 text-base font-semibold text-gray-900 dark:text-white">
+            {{ group.name || t('statusPage.groupFallback', { index: group.index }) }}
+          </h2>
+          <div class="grid gap-4 md:grid-cols-2">
+            <article
+              v-for="service in group.services"
+              :key="service.key"
+              class="rounded-xl border border-gray-200 bg-white p-4 dark:border-dark-800 dark:bg-dark-900 sm:p-5"
+            >
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0">
                 <h3 class="truncate text-base font-semibold">{{ service.label }}</h3>
@@ -267,7 +275,8 @@
                 {{ t('statusPage.accumulating', { count: service.heartbeats.length }) }}
               </p>
             </div>
-          </article>
+            </article>
+          </div>
         </section>
 
         <footer
@@ -303,11 +312,12 @@ import {
   type RawStatusPageResponse,
 } from '@/api/statusPage'
 import {
-  buildStatusServices,
+  buildStatusGroups,
   formatAvailabilityPercent,
   summarizeStatusServices,
   type HeartbeatStatusKind,
   type ServiceStatusKind,
+  type StatusGroupView,
   type StatusHeartbeat,
   type StatusServiceView,
 } from '@/utils/statusPage'
@@ -330,8 +340,12 @@ let mounted = false
 
 const hasData = computed(() => statusPageData.value !== null && heartbeatData.value !== null)
 
+const groups = computed<StatusGroupView[]>(() =>
+  buildStatusGroups(statusPageData.value, heartbeatData.value, now.value)
+)
+
 const services = computed<StatusServiceView[]>(() =>
-  buildStatusServices(statusPageData.value, heartbeatData.value, now.value)
+  groups.value.flatMap((group) => group.services)
 )
 
 const overall = computed(() => summarizeStatusServices(services.value))
@@ -343,6 +357,7 @@ const overallCounts = computed<Record<string, number>>(() => ({
   maintenance: overall.value.counts.maintenance,
   stale: overall.value.counts.stale,
   missing: overall.value.counts.missing,
+  total: services.value.length,
 }))
 
 const overallTitle = computed(() => t(`statusPage.overall.${overall.value.state}`))
