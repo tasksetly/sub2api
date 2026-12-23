@@ -237,6 +237,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | 日期 | 功能 | 说明 | 主要文件 | Commit |
 |------|------|------|----------|--------|
+| 2026-12-23 | 友情链接配置 | 后台系统设置新增友链列表（名称、http(s) 地址、可选简介，最多 100 条），公开设置与 SSR 注入同步下发；首页展示友情链接区块，首页兜底内容由服务端直接输出友链 `<a>` 标签到 HTML，不依赖 JS 以便收录；提交时校验地址并跳过空白行，审计记录变更。仅静态检查，未编译、构建或运行测试 | `backend/internal/service/setting_public.go`<br>`backend/internal/service/setting_update.go`<br>`backend/internal/web/seo.go`<br>`frontend/src/views/admin/SettingsView.vue`<br>`frontend/src/views/HomeView.vue` | 见本次提交 |
 | 2026-12-21 | 开票服务费由申请人支付 | 按人民币服务费 1:1 扣站内余额，提交时预留预计费用，受理后按实结算，明确拒绝后退回，历史申请不补扣 | `backend/internal/service/invoice_balance.go`<br>`backend/migrations/273_invoice_balance_charge.sql`<br>`frontend/src/components/payment/InvoiceApplicationPanel.vue` | 见本次提交 |
 | 2026-12-21 | 一键配置接入 WorkBuddy | API Keys 页面“导入到 CCS”改为统一“一键配置”入口，收纳 CC Switch 与 WorkBuddy；WorkBuddy 读取当前分组可用模型并支持多选，生成含多个模型及 `availableModels` 的 `models.json`，自动填入 API Key 与 `/v1/chat/completions` 地址，支持复制和下载。仅静态检查，未编译、构建或运行测试 | `frontend/src/views/user/KeysView.vue`<br>`frontend/src/components/keys/WorkBuddyConfigModal.vue`<br>`frontend/src/utils/workbuddyImport.ts`<br>`frontend/src/api/playground.ts` | 见本次提交 |
 | 2026-12-20 | 会员自助开票 | 接入 Agent-QQ 服务端签名 API，用户可合并已完成支付订单申请、预览费用、查询进度和下载 PDF；合计票面金额必须严格大于 100.00 元，申请受理后订单不可退款 | `backend/internal/invoice/client.go`<br>`backend/internal/service/invoice_application.go`<br>`backend/migrations/272_agent_qq_invoices.sql`<br>`frontend/src/components/payment/InvoiceApplicationPanel.vue` | 见本次提交 |

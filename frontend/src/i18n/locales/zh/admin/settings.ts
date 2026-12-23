@@ -860,6 +860,21 @@ export default {
         integrationDoc: '支付集成文档',
         integrationDocHint: '包含接口说明、幂等语义及示例代码'
       },
+      friendLinks: {
+        title: '友情链接',
+        description:
+          '配置要在首页展示的友情链接，用于和他人交换友链。链接会同时直接输出到服务端 HTML，方便搜索引擎收录。',
+        itemLabel: '友链 #{n}',
+        name: '站点名称',
+        namePlaceholder: '如：示例站点',
+        url: '站点地址',
+        urlPlaceholder: 'https://example.com',
+        descriptionLabel: '简介（可选）',
+        descriptionPlaceholder: '如：AI 工具与开发资源',
+        add: '添加友链',
+        seoHint:
+          '填写名称和 http(s) 站点地址后保存即可生效；首页会展示友情链接区块，不执行 JS 的爬虫也能在 HTML 中看到这些链接。',
+      },
       customMenu: {
         title: '自定义菜单页面',
         description: '在侧边栏添加自定义页面或外部链接，可设置为普通用户或管理员可见。',

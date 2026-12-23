@@ -350,3 +350,34 @@ func TestSettingService_GetPublicSettings_MCPEnabledFollowsExplicitPublicURL(t *
 		require.Contains(t, string(encoded), fmt.Sprintf(`"mcp_enabled":%t`, tc.want))
 	}
 }
+
+func TestSettingService_GetPublicSettings_FriendLinks(t *testing.T) {
+	repo := &settingPublicRepoStub{values: map[string]string{
+		SettingKeyFriendLinks: `[{"name":" Example ","url":"https://example.com","description":" friends "},{"name":"bad","url":"javascript:alert(1)"}]`,
+	}}
+	svc := NewSettingService(repo, &config.Config{})
+
+	settings, err := svc.GetPublicSettings(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, []FriendLink{{Name: "Example", URL: "https://example.com", Description: "friends"}}, settings.FriendLinks)
+
+	payload, err := svc.GetPublicSettingsForInjection(context.Background())
+	require.NoError(t, err)
+	encoded, err := json.Marshal(payload)
+	require.NoError(t, err)
+	require.Contains(t, string(encoded), `"friend_links":[{"name":"Example","url":"https://example.com","description":"friends"}]`)
+}
+
+func TestNormalizeFriendLinks(t *testing.T) {
+	_, err := normalizeFriendLinks([]FriendLink{{Name: "Bad", URL: "javascript:alert(1)"}})
+	require.Error(t, err)
+	_, err = normalizeFriendLinks([]FriendLink{{Name: "", URL: "https://example.com"}})
+	require.Error(t, err)
+
+	links, err := normalizeFriendLinks([]FriendLink{
+		{},
+		{Name: " Good ", URL: " https://example.com ", Description: " desc "},
+	})
+	require.NoError(t, err)
+	require.Equal(t, []FriendLink{{Name: "Good", URL: "https://example.com", Description: "desc"}}, links)
+}

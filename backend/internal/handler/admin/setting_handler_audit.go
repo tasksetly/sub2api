@@ -461,6 +461,9 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if before.CustomEndpoints != after.CustomEndpoints {
 		changed = append(changed, "custom_endpoints")
 	}
+	if !equalFriendLinks(before.FriendLinks, after.FriendLinks) {
+		changed = append(changed, "friend_links")
+	}
 	if before.EnableFingerprintUnification != after.EnableFingerprintUnification {
 		changed = append(changed, "enable_fingerprint_unification")
 	}
@@ -786,6 +789,18 @@ func equalLoginAgreementDocuments(a, b []service.LoginAgreementDocument) bool {
 	}
 	for i := range a {
 		if a[i].ID != b[i].ID || a[i].Title != b[i].Title || a[i].ContentMD != b[i].ContentMD {
+			return false
+		}
+	}
+	return true
+}
+
+func equalFriendLinks(a, b []service.FriendLink) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Name != b[i].Name || a[i].URL != b[i].URL || a[i].Description != b[i].Description {
 			return false
 		}
 	}

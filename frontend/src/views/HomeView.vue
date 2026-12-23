@@ -418,6 +418,42 @@
       </div>
     </main>
 
+    <!-- Friend Links -->
+    <section
+      v-if="friendLinks.length > 0"
+      class="relative z-10 px-6 pb-6"
+      aria-labelledby="friend-links-title"
+    >
+      <div
+        class="mx-auto max-w-6xl rounded-2xl border border-gray-200/60 bg-white/70 p-6 dark:border-dark-700/60 dark:bg-dark-800/70"
+      >
+        <h2
+          id="friend-links-title"
+          class="mb-4 text-lg font-semibold text-gray-900 dark:text-white"
+        >
+          {{ t('home.friendLinks.title') }}
+        </h2>
+        <ul class="flex flex-wrap gap-3">
+          <li v-for="link in friendLinks" :key="link.url">
+            <a
+              :href="link.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-2 rounded-xl border border-gray-200/70 bg-white/60 px-4 py-2 text-sm text-gray-700 transition-colors hover:border-primary-300 hover:text-primary-600 dark:border-dark-700/70 dark:bg-dark-800/60 dark:text-dark-200 dark:hover:border-primary-600 dark:hover:text-primary-400"
+            >
+              <span class="font-medium">{{ link.name }}</span>
+              <span
+                v-if="link.description"
+                class="text-xs text-gray-500 dark:text-dark-400"
+              >
+                {{ link.description }}
+              </span>
+            </a>
+          </li>
+        </ul>
+      </div>
+    </section>
+
     <!-- Footer -->
     <footer class="relative z-10 border-t border-gray-200/50 px-6 py-8 dark:border-dark-800/50">
       <div
@@ -499,6 +535,17 @@ const howItWorksSteps = computed(() => [
   { title: t('home.howItWorks.steps.integrate.title'), description: t('home.howItWorks.steps.integrate.description') },
 ])
 const homeContent = computed(() => appStore.cachedPublicSettings?.home_content || '')
+const friendLinks = computed(() => {
+  const links = appStore.cachedPublicSettings?.friend_links
+  if (!Array.isArray(links)) return []
+  return links
+    .map((link) => ({
+      name: (link?.name || '').trim(),
+      url: sanitizeUrl(link?.url || ''),
+      description: (link?.description || '').trim(),
+    }))
+    .filter((link) => link.name !== '' && link.url !== '')
+})
 
 // Check if homeContent is a URL (for iframe display)
 const isHomeContentUrl = computed(() => {

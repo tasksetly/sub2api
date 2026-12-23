@@ -6758,6 +6758,131 @@
             </div>
           </div>
 
+          <!-- Friend Links -->
+          <div class="card">
+            <div
+              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
+            >
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
+                {{ t("admin.settings.friendLinks.title") }}
+              </h2>
+              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                {{ t("admin.settings.friendLinks.description") }}
+              </p>
+            </div>
+            <div class="space-y-4 p-6">
+              <div
+                v-for="(link, index) in form.friend_links"
+                :key="index"
+                class="rounded-lg border border-gray-200 p-4 dark:border-dark-600"
+              >
+                <div class="mb-3 flex items-center justify-between">
+                  <span
+                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
+                  >
+                    {{
+                      t("admin.settings.friendLinks.itemLabel", {
+                        n: index + 1,
+                      })
+                    }}
+                  </span>
+                  <button
+                    type="button"
+                    class="rounded p-1 text-red-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20"
+                    @click="removeFriendLink(index)"
+                  >
+                    <svg
+                      class="h-4 w-4"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                      />
+                    </svg>
+                  </button>
+                </div>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
+                    >
+                      {{ t("admin.settings.friendLinks.name") }}
+                    </label>
+                    <input
+                      v-model="link.name"
+                      type="text"
+                      class="input text-sm"
+                      :placeholder="
+                        t('admin.settings.friendLinks.namePlaceholder')
+                      "
+                    />
+                  </div>
+                  <div>
+                    <label
+                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
+                    >
+                      {{ t("admin.settings.friendLinks.url") }}
+                    </label>
+                    <input
+                      v-model="link.url"
+                      type="url"
+                      class="input font-mono text-sm"
+                      :placeholder="
+                        t('admin.settings.friendLinks.urlPlaceholder')
+                      "
+                    />
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label
+                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
+                    >
+                      {{
+                        t("admin.settings.friendLinks.descriptionLabel")
+                      }}
+                    </label>
+                    <input
+                      v-model="link.description"
+                      type="text"
+                      class="input text-sm"
+                      :placeholder="
+                        t('admin.settings.friendLinks.descriptionPlaceholder')
+                      "
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                class="flex w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed border-gray-300 px-4 py-2.5 text-sm text-gray-500 transition-colors hover:border-primary-400 hover:text-primary-600 dark:border-dark-600 dark:text-gray-400 dark:hover:border-primary-500 dark:hover:text-primary-400"
+                @click="addFriendLink"
+              >
+                <svg
+                  class="h-4 w-4"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M12 4v16m8-8H4"
+                  />
+                </svg>
+                {{ t("admin.settings.friendLinks.add") }}
+              </button>
+              <p class="text-xs text-gray-500 dark:text-gray-400">
+                {{ t("admin.settings.friendLinks.seoHint") }}
+              </p>
+            </div>
+          </div>
+
           <!-- Custom Menu Items -->
           <div class="card">
             <div
@@ -9055,6 +9180,7 @@ import type {
 import type {
   AdminGroup,
   CustomMenuItem,
+  FriendLink,
   LoginAgreementDocument,
   NotifyEmailEntry,
   Proxy,
@@ -9908,6 +10034,7 @@ const form = reactive<SettingsForm>({
     endpoint: string;
     description: string;
   }>,
+  friend_links: [] as FriendLink[],
   frontend_url: "",
   smtp_host: "",
   smtp_port: 587,
@@ -10930,6 +11057,23 @@ function removeEndpoint(index: number) {
   form.custom_endpoints.splice(index, 1);
 }
 
+// Friend link management (rendered on the home page and server-side HTML for SEO)
+function normalizeFriendLinks(links?: FriendLink[] | null): FriendLink[] {
+  return (Array.isArray(links) ? links : []).map((link) => ({
+    name: link?.name || "",
+    url: link?.url || "",
+    description: link?.description || "",
+  }));
+}
+
+function addFriendLink() {
+  form.friend_links.push({ name: "", url: "", description: "" });
+}
+
+function removeFriendLink(index: number) {
+  form.friend_links.splice(index, 1);
+}
+
 function addLoginAgreementDocument() {
   form.login_agreement_documents.push({
     id: `custom-${Date.now().toString(36)}`,
@@ -11163,6 +11307,7 @@ async function loadSettings() {
       settings.account_scheduling_thresholds,
     );
     form.backend_mode_enabled = settings.backend_mode_enabled;
+    form.friend_links = normalizeFriendLinks(settings.friend_links);
     form.default_subscriptions = normalizeDefaultSubscriptionSettings(
       settings.default_subscriptions,
     );
@@ -11583,6 +11728,14 @@ async function saveSettings() {
       table_page_size_options: form.table_page_size_options,
       custom_menu_items: form.custom_menu_items,
       custom_endpoints: form.custom_endpoints,
+      // Drop completely blank rows; backend validates names/URLs and trims the rest.
+      friend_links: form.friend_links
+        .map((link) => ({
+          name: (link.name || "").trim(),
+          url: (link.url || "").trim(),
+          description: (link.description || "").trim(),
+        }))
+        .filter((link) => link.name !== "" || link.url !== "" || link.description !== ""),
       frontend_url: form.frontend_url,
       smtp_host: form.smtp_host,
       smtp_port: form.smtp_port,

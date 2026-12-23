@@ -17,7 +17,7 @@ import (
 // 并为后台类页面加 noindex，未知路径返回 404，避免软 404 与重复内容。
 
 // seoTemplateVersion 参与 ETag 计算；修改本文件的页面文案/结构时递增，避免浏览器沿用旧 304。
-const seoTemplateVersion = "seo3"
+const seoTemplateVersion = "seo4"
 
 // FrontendURLProvider 可选接口：提供站点对外访问地址（用于生成 canonical 绝对 URL）。
 type FrontendURLProvider interface {
@@ -25,9 +25,17 @@ type FrontendURLProvider interface {
 }
 
 type seoSiteContext struct {
-	SiteName string
-	BaseURL  string // 不含末尾斜杠；为空时按请求 Host 推断
-	LogoURL  string // 站点 Logo（可能是相对路径）
+	SiteName    string
+	BaseURL     string // 不含末尾斜杠；为空时按请求 Host 推断
+	LogoURL     string // 站点 Logo（可能是相对路径）
+	FriendLinks []seoFriendLink
+}
+
+// seoFriendLink 从注入的公开设置中解析出的友情链接条目。
+type seoFriendLink struct {
+	Name        string `json:"name"`
+	URL         string `json:"url"`
+	Description string `json:"description"`
 }
 
 type routeSEO struct {
@@ -146,14 +154,16 @@ func isKnownFrontendPath(path string) bool {
 // parseSEOSiteContext 从注入的公开设置 JSON 中提取 SEO 需要的站点信息。
 func parseSEOSiteContext(settingsJSON []byte, baseURL string) seoSiteContext {
 	var cfg struct {
-		SiteName string `json:"site_name"`
-		SiteLogo string `json:"site_logo"`
+		SiteName    string          `json:"site_name"`
+		SiteLogo    string          `json:"site_logo"`
+		FriendLinks []seoFriendLink `json:"friend_links"`
 	}
 	_ = json.Unmarshal(settingsJSON, &cfg)
 	return seoSiteContext{
-		SiteName: strings.TrimSpace(cfg.SiteName),
-		BaseURL:  normalizeSEOBaseURL(baseURL),
-		LogoURL:  safeImageURL(cfg.SiteLogo),
+		SiteName:    strings.TrimSpace(cfg.SiteName),
+		BaseURL:     normalizeSEOBaseURL(baseURL),
+		LogoURL:     safeImageURL(cfg.SiteLogo),
+		FriendLinks: cfg.FriendLinks,
 	}
 }
 
@@ -222,7 +232,7 @@ func applyRouteSEO(html []byte, path string, site seoSiteContext) []byte {
 		}
 	}
 
-	return injectAppFallbackContent(out, seo, siteName)
+	return injectAppFallbackContent(out, seo, siteName, site.FriendLinks)
 }
 
 func absoluteURL(base, ref string) string {
@@ -240,7 +250,8 @@ func absoluteURL(base, ref string) string {
 
 // injectAppFallbackContent 在 #app 容器内放一段语义化正文与站内链接，
 // Vue 挂载时会整体替换，不影响正常渲染；不执行 JS 的爬虫可读取到页面内容。
-func injectAppFallbackContent(html []byte, seo *routeSEO, siteName string) []byte {
+// 首页同时输出后台配置的友情链接，使外链直接出现在服务端 HTML 中便于收录。
+func injectAppFallbackContent(html []byte, seo *routeSEO, siteName string, friendLinks []seoFriendLink) []byte {
 	marker := []byte(`<div id="app"></div>`)
 	if !bytes.Contains(html, marker) {
 		return html
@@ -259,13 +270,56 @@ func injectAppFallbackContent(html []byte, seo *routeSEO, siteName string) []byt
 	b.WriteString(`<li><a href="/go/codex">Codex CLI API 接入</a></li>`)
 	b.WriteString(`<li><a href="/docs/quickstart.html">快速开始文档</a></li>`)
 	b.WriteString(`<li><a href="/register">注册账号</a></li>`)
-	b.WriteString(`</ul></nav></main></div>`)
+	b.WriteString(`</ul></nav>`)
+	if seo.Path == "/home" {
+		b.WriteString(renderSEOFriendLinks(friendLinks, esc))
+	}
+	b.WriteString(`</main></div>`)
 	out := bytes.Replace(html, marker, []byte(b.String()), 1)
 	// 支持 JS 的浏览器在首帧前隐藏兜底正文，避免 Vue 挂载前闪现纯文本；
 	// 爬虫与禁用 JS 的访客仍能看到内容。脚本带 CSP nonce 占位符，由出口统一替换。
 	out = replaceOrInsertHeadTag(out, `<style id="seo-fallback-style"`, `<style id="seo-fallback-style">.js-on .seo-fallback{display:none}</style>`)
 	out = replaceOrInsertHeadTag(out, `<script id="seo-fallback-js"`, `<script id="seo-fallback-js" nonce="`+NonceHTMLPlaceholder+`">document.documentElement.classList.add('js-on')</script>`)
 	return out
+}
+
+// renderSEOFriendLinks 输出友情链接区块；仅渲染 http(s) 绝对地址并转义文本。
+func renderSEOFriendLinks(friendLinks []seoFriendLink, esc func(string) string) string {
+	var items strings.Builder
+	for _, link := range friendLinks {
+		name := strings.TrimSpace(link.Name)
+		href := safeExternalLinkURL(link.URL)
+		if name == "" || href == "" {
+			continue
+		}
+		description := strings.TrimSpace(link.Description)
+		items.WriteString(`<li><a href="` + esc(href) + `" target="_blank" rel="noopener noreferrer">` + esc(name) + `</a>`)
+		if description != "" {
+			items.WriteString(` - ` + esc(description))
+		}
+		items.WriteString(`</li>`)
+	}
+	if items.Len() == 0 {
+		return ""
+	}
+	return `<section><h2>友情链接</h2><ul>` + items.String() + `</ul></section>`
+}
+
+// safeExternalLinkURL 只接受 http(s) 绝对地址，用于服务端 HTML 中的外链输出。
+func safeExternalLinkURL(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || parsed.Host == "" {
+		return ""
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return ""
+	}
+	return trimmed
 }
 
 func replaceTitle(html []byte, title string) []byte {

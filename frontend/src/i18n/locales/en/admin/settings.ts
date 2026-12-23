@@ -863,6 +863,21 @@ export default {
         integrationDoc: 'Payment Integration Docs',
         integrationDocHint: 'Covers endpoint specs, idempotency semantics, and code samples'
       },
+      friendLinks: {
+        title: 'Friend Links',
+        description:
+          'Configure friend links shown on the home page for link exchanges. Links are also rendered directly into the server-side HTML for search engine indexing.',
+        itemLabel: 'Link #{n}',
+        name: 'Site Name',
+        namePlaceholder: 'e.g. Example Site',
+        url: 'Site URL',
+        urlPlaceholder: 'https://example.com',
+        descriptionLabel: 'Description (optional)',
+        descriptionPlaceholder: 'e.g. AI tools and developer resources',
+        add: 'Add Friend Link',
+        seoHint:
+          'Save a name and an absolute http(s) URL to publish it. The home page shows a friend links section, and crawlers that do not execute JS can read the links from the HTML.',
+      },
       customMenu: {
         title: 'Custom Menu Pages',
         description: 'Add custom pages or external links to the sidebar. Each item can be visible to regular users or administrators.',

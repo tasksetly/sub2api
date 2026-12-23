@@ -267,6 +267,7 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		TablePageSizeOptions:                                   settings.TablePageSizeOptions,
 		CustomMenuItems:                                        dto.ParseCustomMenuItems(settings.CustomMenuItems),
 		CustomEndpoints:                                        dto.ParseCustomEndpoints(settings.CustomEndpoints),
+		FriendLinks:                                            friendLinksToDTO(settings.FriendLinks),
 		DefaultConcurrency:                                     settings.DefaultConcurrency,
 		DefaultBalance:                                         settings.DefaultBalance,
 		RiskControlEnabled:                                     settings.RiskControlEnabled,
@@ -487,6 +488,30 @@ func loginAgreementDocumentsToService(items []dto.LoginAgreementDocument) []serv
 			ID:        strings.TrimSpace(item.ID),
 			Title:     title,
 			ContentMD: content,
+		})
+	}
+	return result
+}
+
+func friendLinksToDTO(items []service.FriendLink) []dto.FriendLink {
+	result := make([]dto.FriendLink, 0, len(items))
+	for _, item := range items {
+		result = append(result, dto.FriendLink{
+			Name:        item.Name,
+			URL:         item.URL,
+			Description: item.Description,
+		})
+	}
+	return result
+}
+
+func friendLinksToService(items []dto.FriendLink) []service.FriendLink {
+	result := make([]service.FriendLink, 0, len(items))
+	for _, item := range items {
+		result = append(result, service.FriendLink{
+			Name:        strings.TrimSpace(item.Name),
+			URL:         strings.TrimSpace(item.URL),
+			Description: strings.TrimSpace(item.Description),
 		})
 	}
 	return result

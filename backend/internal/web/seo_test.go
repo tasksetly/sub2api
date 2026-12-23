@@ -88,3 +88,23 @@ func TestFrontendServer_UnknownPathReturns404WithSPA(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Empty(t, w.Header().Get("X-Robots-Tag"))
 }
+
+func TestApplyRouteSEO_HomeRendersFriendLinksInHTML(t *testing.T) {
+	site := seoSiteContext{
+		SiteName: "Demo",
+		BaseURL:  "https://example.com",
+		FriendLinks: []seoFriendLink{
+			{Name: "Example <Site>", URL: "https://partner.example.com/path?a=1&b=2", Description: "Partner"},
+			{Name: "Evil", URL: "javascript:alert(1)"},
+		},
+	}
+
+	out := string(applyRouteSEO([]byte(seoTestHTML), "/home", site))
+	assert.Contains(t, out, "<h2>友情链接</h2>")
+	assert.Contains(t, out, `<a href="https://partner.example.com/path?a=1&amp;b=2" target="_blank" rel="noopener noreferrer">Example &lt;Site&gt;</a>`)
+	assert.Contains(t, out, "Partner")
+	assert.NotContains(t, out, "javascript:alert(1)")
+
+	other := string(applyRouteSEO([]byte(seoTestHTML), "/model-plaza", site))
+	assert.NotContains(t, other, "<h2>友情链接</h2>")
+}

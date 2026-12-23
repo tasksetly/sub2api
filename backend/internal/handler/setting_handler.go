@@ -85,6 +85,7 @@ func (h *SettingHandler) GetPublicSettings(c *gin.Context) {
 		TablePageSizeOptions:                settings.TablePageSizeOptions,
 		CustomMenuItems:                     dto.ParseUserVisibleMenuItems(settings.CustomMenuItems),
 		CustomEndpoints:                     dto.ParseCustomEndpoints(settings.CustomEndpoints),
+		FriendLinks:                         publicFriendLinksToDTO(settings.FriendLinks),
 		DingTalkOAuthEnabled:                settings.DingTalkOAuthEnabled,
 		LinuxDoOAuthEnabled:                 settings.LinuxDoOAuthEnabled,
 		WeChatOAuthEnabled:                  settings.WeChatOAuthEnabled,
@@ -159,6 +160,18 @@ func publicLoginAgreementDocumentsToDTO(items []service.LoginAgreementDocument) 
 			ID:        item.ID,
 			Title:     item.Title,
 			ContentMD: item.ContentMD,
+		})
+	}
+	return result
+}
+
+func publicFriendLinksToDTO(items []service.FriendLink) []dto.FriendLink {
+	result := make([]dto.FriendLink, 0, len(items))
+	for _, item := range items {
+		result = append(result, dto.FriendLink{
+			Name:        item.Name,
+			URL:         item.URL,
+			Description: item.Description,
 		})
 	}
 	return result

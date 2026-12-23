@@ -363,6 +363,11 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 	updates[SettingKeyTablePageSizeOptions] = string(tablePageSizeOptionsJSON)
 	updates[SettingKeyCustomMenuItems] = settings.CustomMenuItems
 	updates[SettingKeyCustomEndpoints] = settings.CustomEndpoints
+	friendLinksJSON, err := marshalFriendLinks(settings.FriendLinks)
+	if err != nil {
+		return nil, infraerrors.BadRequest("INVALID_FRIEND_LINKS", err.Error())
+	}
+	updates[SettingKeyFriendLinks] = friendLinksJSON
 
 	// 默认配置
 	updates[SettingKeyDefaultConcurrency] = strconv.Itoa(settings.DefaultConcurrency)

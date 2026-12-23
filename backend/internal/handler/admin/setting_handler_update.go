@@ -172,6 +172,7 @@ type UpdateSettingsRequest struct {
 	TablePageSizeOptions        []int                 `json:"table_page_size_options"`
 	CustomMenuItems             *[]dto.CustomMenuItem `json:"custom_menu_items"`
 	CustomEndpoints             *[]dto.CustomEndpoint `json:"custom_endpoints"`
+	FriendLinks                 *[]dto.FriendLink     `json:"friend_links"`
 
 	// 默认配置
 	DefaultConcurrency                        int                               `json:"default_concurrency"`
@@ -1430,6 +1431,62 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		customEndpointsJSON = string(endpointBytes)
 	}
 
+	// 友情链接验证（省略=保持现值；空数组=清空）
+	const (
+		maxFriendLinks              = 100
+		maxFriendLinkNameLen        = 100
+		maxFriendLinkURLLen         = 2048
+		maxFriendLinkDescriptionLen = 200
+	)
+
+	friendLinks := append([]service.FriendLink(nil), previousSettings.FriendLinks...)
+	if req.FriendLinks != nil {
+		items := *req.FriendLinks
+		if len(items) > maxFriendLinks {
+			response.BadRequest(c, "Too many friend links (max 100)")
+			return
+		}
+		converted := make([]service.FriendLink, 0, len(items))
+		for _, item := range items {
+			name := strings.TrimSpace(item.Name)
+			linkURL := strings.TrimSpace(item.URL)
+			description := strings.TrimSpace(item.Description)
+			if name == "" && linkURL == "" && description == "" {
+				continue
+			}
+			if name == "" {
+				response.BadRequest(c, "Friend link name is required")
+				return
+			}
+			if len(name) > maxFriendLinkNameLen {
+				response.BadRequest(c, "Friend link name is too long (max 100 characters)")
+				return
+			}
+			if linkURL == "" {
+				response.BadRequest(c, "Friend link URL is required")
+				return
+			}
+			if len(linkURL) > maxFriendLinkURLLen {
+				response.BadRequest(c, "Friend link URL is too long (max 2048 characters)")
+				return
+			}
+			if err := config.ValidateAbsoluteHTTPURL(linkURL); err != nil {
+				response.BadRequest(c, "Friend link URL must be an absolute http(s) URL")
+				return
+			}
+			if len(description) > maxFriendLinkDescriptionLen {
+				response.BadRequest(c, "Friend link description is too long (max 200 characters)")
+				return
+			}
+			converted = append(converted, service.FriendLink{
+				Name:        name,
+				URL:         linkURL,
+				Description: description,
+			})
+		}
+		friendLinks = converted
+	}
+
 	// Ops metrics collector interval validation (seconds).
 	if req.OpsMetricsIntervalSeconds != nil {
 		v := *req.OpsMetricsIntervalSeconds
@@ -1687,6 +1744,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		TablePageSizeOptions:                   req.TablePageSizeOptions,
 		CustomMenuItems:                        customMenuJSON,
 		CustomEndpoints:                        customEndpointsJSON,
+		FriendLinks:                            friendLinks,
 		DefaultConcurrency:                     req.DefaultConcurrency,
 		DefaultBalance:                         req.DefaultBalance,
 		AffiliateRebateRate:                    affiliateRebateRate,
@@ -2368,6 +2426,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		TablePageSizeOptions:                                   updatedSettings.TablePageSizeOptions,
 		CustomMenuItems:                                        dto.ParseCustomMenuItems(updatedSettings.CustomMenuItems),
 		CustomEndpoints:                                        dto.ParseCustomEndpoints(updatedSettings.CustomEndpoints),
+		FriendLinks:                                            friendLinksToDTO(updatedSettings.FriendLinks),
 		DefaultConcurrency:                                     updatedSettings.DefaultConcurrency,
 		DefaultBalance:                                         updatedSettings.DefaultBalance,
 		AffiliateRebateRate:                                    updatedSettings.AffiliateRebateRate,

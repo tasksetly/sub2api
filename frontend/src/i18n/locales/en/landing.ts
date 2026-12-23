@@ -128,6 +128,9 @@ export default {
       description: 'Sign up, create an API key, and start using seamless AI access with usage-based billing',
       button: 'Sign Up Now'
     },
+    friendLinks: {
+      title: 'Friend Links'
+    },
     footer: {
       allRightsReserved: 'All rights reserved.',
       legal: 'Legal',

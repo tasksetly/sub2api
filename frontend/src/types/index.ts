@@ -210,6 +210,12 @@ export interface LoginAgreementDocument {
   content_md: string
 }
 
+export interface FriendLink {
+  name: string
+  url: string
+  description?: string
+}
+
 export interface PublicSettings {
   registration_enabled: boolean
   email_verify_enabled: boolean
@@ -251,6 +257,8 @@ export interface PublicSettings {
   table_page_size_options: number[]
   custom_menu_items: CustomMenuItem[]
   custom_endpoints: CustomEndpoint[]
+  /** 首页展示并由服务端直接输出到 HTML 的友情链接 */
+  friend_links?: FriendLink[]
   linuxdo_oauth_enabled: boolean
   dingtalk_oauth_enabled?: boolean
   wechat_oauth_enabled: boolean

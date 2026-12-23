@@ -128,6 +128,9 @@ export default {
       description: '注册后即可创建 API Key，按量使用一站式 AI 服务',
       button: '立即注册'
     },
+    friendLinks: {
+      title: '友情链接'
+    },
     footer: {
       allRightsReserved: '保留所有权利。',
       legal: '法律声明',

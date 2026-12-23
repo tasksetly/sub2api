@@ -128,6 +128,100 @@ func marshalLoginAgreementDocuments(docs []LoginAgreementDocument) (string, erro
 	return string(b), nil
 }
 
+const (
+	maxFriendLinks              = 100
+	maxFriendLinkNameLen        = 100
+	maxFriendLinkURLLen         = 2048
+	maxFriendLinkDescriptionLen = 200
+)
+
+// normalizeFriendLinks 清洗并校验友链列表。完全空白的行会被丢弃，
+// 其余条目要求名称和非空 http(s) 绝对地址。
+func normalizeFriendLinks(links []FriendLink) ([]FriendLink, error) {
+	normalized := make([]FriendLink, 0, len(links))
+	for _, link := range links {
+		name := strings.TrimSpace(link.Name)
+		rawURL := strings.TrimSpace(link.URL)
+		description := strings.TrimSpace(link.Description)
+		if name == "" && rawURL == "" && description == "" {
+			continue
+		}
+		if name == "" {
+			return nil, fmt.Errorf("friend link name is required")
+		}
+		if len(name) > maxFriendLinkNameLen {
+			return nil, fmt.Errorf("friend link name is too long (max %d characters)", maxFriendLinkNameLen)
+		}
+		if rawURL == "" {
+			return nil, fmt.Errorf("friend link URL is required")
+		}
+		if len(rawURL) > maxFriendLinkURLLen {
+			return nil, fmt.Errorf("friend link URL is too long (max %d characters)", maxFriendLinkURLLen)
+		}
+		if !isHTTPFriendLinkURL(rawURL) {
+			return nil, fmt.Errorf("friend link URL must be an absolute http(s) URL")
+		}
+		if len(description) > maxFriendLinkDescriptionLen {
+			return nil, fmt.Errorf("friend link description is too long (max %d characters)", maxFriendLinkDescriptionLen)
+		}
+		normalized = append(normalized, FriendLink{
+			Name:        name,
+			URL:         rawURL,
+			Description: description,
+		})
+	}
+	if len(normalized) > maxFriendLinks {
+		return nil, fmt.Errorf("too many friend links (max %d)", maxFriendLinks)
+	}
+	return normalized, nil
+}
+
+func isHTTPFriendLinkURL(raw string) bool {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" {
+		return false
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	return scheme == "http" || scheme == "https"
+}
+
+// parseFriendLinks 容错解析已持久化的友链 JSON；非法条目会被跳过，
+// 避免一条脏数据导致公开设置整体读取失败。
+func parseFriendLinks(raw string) []FriendLink {
+	result := make([]FriendLink, 0)
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return result
+	}
+	var links []FriendLink
+	if err := json.Unmarshal([]byte(raw), &links); err != nil {
+		return result
+	}
+	for _, link := range links {
+		normalized, err := normalizeFriendLinks([]FriendLink{link})
+		if err != nil || len(normalized) != 1 {
+			continue
+		}
+		result = append(result, normalized[0])
+		if len(result) >= maxFriendLinks {
+			break
+		}
+	}
+	return result
+}
+
+func marshalFriendLinks(links []FriendLink) (string, error) {
+	normalized, err := normalizeFriendLinks(links)
+	if err != nil {
+		return "", err
+	}
+	b, err := json.Marshal(normalized)
+	if err != nil {
+		return "", fmt.Errorf("marshal friend links: %w", err)
+	}
+	return string(b), nil
+}
+
 func buildLoginAgreementRevision(updatedAt string, docs []LoginAgreementDocument) string {
 	normalized := normalizeLoginAgreementDocuments(docs)
 	payload, err := json.Marshal(struct {
@@ -197,6 +291,7 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		SettingKeyTablePageSizeOptions,
 		SettingKeyCustomMenuItems,
 		SettingKeyCustomEndpoints,
+		SettingKeyFriendLinks,
 		SettingKeyLinuxDoConnectEnabled,
 		SettingKeyDingTalkConnectEnabled,
 		SettingKeyWeChatConnectEnabled,
@@ -353,6 +448,7 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		TablePageSizeOptions:                tablePageSizeOptions,
 		CustomMenuItems:                     settings[SettingKeyCustomMenuItems],
 		CustomEndpoints:                     settings[SettingKeyCustomEndpoints],
+		FriendLinks:                         parseFriendLinks(settings[SettingKeyFriendLinks]),
 		LinuxDoOAuthEnabled:                 linuxDoEnabled,
 		DingTalkOAuthEnabled:                dingTalkEnabled,
 		WeChatOAuthEnabled:                  weChatEnabled,
@@ -619,6 +715,7 @@ type PublicSettingsInjectionPayload struct {
 	TablePageSizeOptions                []int                    `json:"table_page_size_options"`
 	CustomMenuItems                     json.RawMessage          `json:"custom_menu_items"`
 	CustomEndpoints                     json.RawMessage          `json:"custom_endpoints"`
+	FriendLinks                         []FriendLink             `json:"friend_links"`
 	LinuxDoOAuthEnabled                 bool                     `json:"linuxdo_oauth_enabled"`
 	DingTalkOAuthEnabled                bool                     `json:"dingtalk_oauth_enabled"`
 	WeChatOAuthEnabled                  bool                     `json:"wechat_oauth_enabled"`
@@ -720,6 +817,7 @@ func (s *SettingService) GetPublicSettingsForInjection(ctx context.Context) (any
 		TablePageSizeOptions:                settings.TablePageSizeOptions,
 		CustomMenuItems:                     filterUserVisibleMenuItems(settings.CustomMenuItems),
 		CustomEndpoints:                     safeRawJSONArray(settings.CustomEndpoints),
+		FriendLinks:                         settings.FriendLinks,
 		LinuxDoOAuthEnabled:                 settings.LinuxDoOAuthEnabled,
 		DingTalkOAuthEnabled:                settings.DingTalkOAuthEnabled,
 		WeChatOAuthEnabled:                  settings.WeChatOAuthEnabled,
