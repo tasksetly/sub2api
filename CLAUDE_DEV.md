@@ -237,6 +237,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | 日期 | 功能 | 说明 | 主要文件 | Commit |
 |------|------|------|----------|--------|
+| 2026-12-23 | 修复版本徽章多语言文案丢失 | 合并上游 v0.2.32 时 `misc.ts` 的 `version` 文案块被覆盖，导致前端构建 `check:i18n` 失败；从上游恢复中英文 33 个 `version.*` 键。仅静态检查，未编译、构建或运行测试 | `frontend/src/i18n/locales/en/misc.ts`<br>`frontend/src/i18n/locales/zh/misc.ts` | 见本次提交 |
 | 2026-12-23 | 合并上游 v0.2.32 | 合并上游 v0.2.32 到 new 分支，解决清理流程重构、定时测试、账号探测、网关调度与前端侧边栏等冲突，保留本地定制功能；仅静态检查，未编译、构建或测试 | `backend/cmd/server/wire.go`<br>`backend/internal/service/account_test_service.go`<br>`backend/internal/service/gateway_scheduling.go`<br>`backend/internal/service/openai_gateway_forward.go`<br>`frontend/src/components/layout/AppSidebar.vue` | 见本次提交 |
 | 2026-12-23 | 友情链接配置 | 后台系统设置新增友链列表（名称、http(s) 地址、可选简介、显示语言 all/zh/en，最多 100 条），公开设置与 SSR 注入同步下发；首页按当前语言过滤展示友情链接区块，首页兜底内容（中文）由服务端直接输出所有语言/中文友链 `<a>` 标签到 HTML，不依赖 JS 以便收录；提交时校验地址并跳过空白行，审计记录变更。仅静态检查，未编译、构建或运行测试 | `backend/internal/service/setting_public.go`<br>`backend/internal/service/setting_update.go`<br>`backend/internal/web/seo.go`<br>`frontend/src/views/admin/SettingsView.vue`<br>`frontend/src/views/HomeView.vue` | 见本次提交 |
 | 2026-12-21 | 开票服务费由申请人支付 | 按人民币服务费 1:1 扣站内余额，提交时预留预计费用，受理后按实结算，明确拒绝后退回，历史申请不补扣 | `backend/internal/service/invoice_balance.go`<br>`backend/migrations/273_invoice_balance_charge.sql`<br>`frontend/src/components/payment/InvoiceApplicationPanel.vue` | 见本次提交 |
