@@ -6843,6 +6843,22 @@
                     <label
                       class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
                     >
+                      {{ t("admin.settings.friendLinks.logo") }}
+                    </label>
+                    <input
+                      v-model="link.logo"
+                      type="url"
+                      class="input font-mono text-sm"
+                      :placeholder="t('admin.settings.friendLinks.logoPlaceholder')"
+                    />
+                    <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">
+                      {{ t("admin.settings.friendLinks.logoHint") }}
+                    </p>
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label
+                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
+                    >
                       {{
                         t("admin.settings.friendLinks.descriptionLabel")
                       }}
@@ -11079,12 +11095,13 @@ function normalizeFriendLinks(links?: FriendLink[] | null): FriendLink[] {
     name: link?.name || "",
     url: link?.url || "",
     description: link?.description || "",
+    logo: link?.logo || "",
     locale: link?.locale || "",
   }));
 }
 
 function addFriendLink() {
-  form.friend_links.push({ name: "", url: "", description: "", locale: "" });
+  form.friend_links.push({ name: "", url: "", description: "", logo: "", locale: "" });
 }
 
 function removeFriendLink(index: number) {
@@ -11765,9 +11782,16 @@ async function saveSettings() {
           name: (link.name || "").trim(),
           url: (link.url || "").trim(),
           description: (link.description || "").trim(),
+          logo: (link.logo || "").trim(),
           locale: (link.locale || "").trim(),
         }))
-        .filter((link) => link.name !== "" || link.url !== "" || link.description !== ""),
+        .filter(
+          (link) =>
+            link.name !== "" ||
+            link.url !== "" ||
+            link.description !== "" ||
+            link.logo !== "",
+        ),
       frontend_url: form.frontend_url,
       smtp_host: form.smtp_host,
       smtp_port: form.smtp_port,

@@ -442,6 +442,8 @@ type FriendLink struct {
 	Name        string `json:"name"`
 	URL         string `json:"url"`
 	Description string `json:"description,omitempty"`
+	// Logo 为可选站点 Logo 地址（http(s) 绝对地址或站内相对路径）。
+	Logo string `json:"logo,omitempty"`
 	// Locale 为空表示所有语言显示，否则为 zh/en。
 	Locale string `json:"locale,omitempty"`
 }

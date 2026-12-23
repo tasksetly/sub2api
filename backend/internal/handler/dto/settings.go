@@ -480,6 +480,7 @@ type FriendLink struct {
 	Name        string `json:"name"`
 	URL         string `json:"url"`
 	Description string `json:"description,omitempty"`
+	Logo        string `json:"logo,omitempty"`
 	Locale      string `json:"locale,omitempty"`
 }
 

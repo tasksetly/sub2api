@@ -17,7 +17,7 @@ import (
 // 并为后台类页面加 noindex，未知路径返回 404，避免软 404 与重复内容。
 
 // seoTemplateVersion 参与 ETag 计算；修改本文件的页面文案/结构时递增，避免浏览器沿用旧 304。
-const seoTemplateVersion = "seo5"
+const seoTemplateVersion = "seo6"
 
 // FrontendURLProvider 可选接口：提供站点对外访问地址（用于生成 canonical 绝对 URL）。
 type FrontendURLProvider interface {
@@ -36,6 +36,7 @@ type seoFriendLink struct {
 	Name        string `json:"name"`
 	URL         string `json:"url"`
 	Description string `json:"description"`
+	Logo        string `json:"logo"`
 	Locale      string `json:"locale"`
 }
 
@@ -299,7 +300,11 @@ func renderSEOFriendLinks(friendLinks []seoFriendLink, esc func(string) string) 
 			continue
 		}
 		description := strings.TrimSpace(link.Description)
-		items.WriteString(`<li><a href="` + esc(href) + `" target="_blank" rel="noopener noreferrer">` + esc(name) + `</a>`)
+		items.WriteString(`<li>`)
+		if logo := safeExternalLogoURL(link.Logo); logo != "" {
+			items.WriteString(`<img src="` + esc(logo) + `" alt="" width="24" height="24" loading="lazy" style="vertical-align:middle;margin-right:6px" />`)
+		}
+		items.WriteString(`<a href="` + esc(href) + `" target="_blank" rel="noopener noreferrer">` + esc(name) + `</a>`)
 		if description != "" {
 			items.WriteString(` - ` + esc(description))
 		}
@@ -309,6 +314,21 @@ func renderSEOFriendLinks(friendLinks []seoFriendLink, esc func(string) string) 
 		return ""
 	}
 	return `<section><h2>友情链接</h2><ul>` + items.String() + `</ul></section>`
+}
+
+// safeExternalLogoURL 只接受 http(s) 绝对地址或站内根相对路径，用于服务端 HTML 中的友链 Logo。
+func safeExternalLogoURL(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	if strings.HasPrefix(trimmed, "/") && !strings.HasPrefix(trimmed, "//") {
+		if strings.ContainsAny(trimmed, "\\\"'<>") {
+			return ""
+		}
+		return trimmed
+	}
+	return safeExternalLinkURL(trimmed)
 }
 
 // safeExternalLinkURL 只接受 http(s) 绝对地址，用于服务端 HTML 中的外链输出。

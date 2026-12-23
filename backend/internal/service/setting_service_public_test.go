@@ -353,19 +353,19 @@ func TestSettingService_GetPublicSettings_MCPEnabledFollowsExplicitPublicURL(t *
 
 func TestSettingService_GetPublicSettings_FriendLinks(t *testing.T) {
 	repo := &settingPublicRepoStub{values: map[string]string{
-		SettingKeyFriendLinks: `[{"name":" Example ","url":"https://example.com","description":" friends ","locale":"ZH"},{"name":"bad","url":"javascript:alert(1)"},{"name":"bad-locale","url":"https://bad.example.com","locale":"jp"}]`,
+		SettingKeyFriendLinks: `[{"name":" Example ","url":"https://example.com","description":" friends ","logo":" https://example.com/logo.png ","locale":"ZH"},{"name":"bad","url":"javascript:alert(1)"},{"name":"bad-locale","url":"https://bad.example.com","locale":"jp"},{"name":"bad-logo","url":"https://bad.example.com","logo":"javascript:alert(1)"}]`,
 	}}
 	svc := NewSettingService(repo, &config.Config{})
 
 	settings, err := svc.GetPublicSettings(context.Background())
 	require.NoError(t, err)
-	require.Equal(t, []FriendLink{{Name: "Example", URL: "https://example.com", Description: "friends", Locale: "zh"}}, settings.FriendLinks)
+	require.Equal(t, []FriendLink{{Name: "Example", URL: "https://example.com", Description: "friends", Logo: "https://example.com/logo.png", Locale: "zh"}}, settings.FriendLinks)
 
 	payload, err := svc.GetPublicSettingsForInjection(context.Background())
 	require.NoError(t, err)
 	encoded, err := json.Marshal(payload)
 	require.NoError(t, err)
-	require.Contains(t, string(encoded), `"friend_links":[{"name":"Example","url":"https://example.com","description":"friends","locale":"zh"}]`)
+	require.Contains(t, string(encoded), `"friend_links":[{"name":"Example","url":"https://example.com","description":"friends","logo":"https://example.com/logo.png","locale":"zh"}]`)
 }
 
 func TestNormalizeFriendLinks(t *testing.T) {
@@ -379,14 +379,17 @@ func TestNormalizeFriendLinks(t *testing.T) {
 	links, err := normalizeFriendLinks([]FriendLink{
 		{},
 		{Locale: "all"},
-		{Name: " Good ", URL: " https://example.com ", Description: " desc ", Locale: " EN "},
+		{Name: " Good ", URL: " https://example.com ", Description: " desc ", Logo: " /logo.png ", Locale: " EN "},
 		{Name: "All", URL: "https://all.example.com", Locale: "all"},
 	})
 	require.NoError(t, err)
 	require.Equal(t, []FriendLink{
-		{Name: "Good", URL: "https://example.com", Description: "desc", Locale: "en"},
+		{Name: "Good", URL: "https://example.com", Description: "desc", Logo: "/logo.png", Locale: "en"},
 		{Name: "All", URL: "https://all.example.com", Locale: ""},
 	}, links)
+
+	_, err = normalizeFriendLinks([]FriendLink{{Name: "BadLogo", URL: "https://example.com", Logo: "javascript:alert(1)"}})
+	require.Error(t, err)
 
 	links, err = normalizeFriendLinks([]FriendLink{{Name: "Fragment", URL: "https://example.com/page#top"}})
 	require.NoError(t, err)

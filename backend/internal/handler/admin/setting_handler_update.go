@@ -1442,6 +1442,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		maxFriendLinks              = 100
 		maxFriendLinkNameLen        = 100
 		maxFriendLinkURLLen         = 2048
+		maxFriendLinkLogoLen        = 2048
 		maxFriendLinkDescriptionLen = 200
 	)
 
@@ -1484,6 +1485,17 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 				response.BadRequest(c, "Friend link description is too long (max 200 characters)")
 				return
 			}
+			logo := strings.TrimSpace(item.Logo)
+			if logo != "" {
+				if len(logo) > maxFriendLinkLogoLen {
+					response.BadRequest(c, "Friend link logo URL is too long (max 2048 characters)")
+					return
+				}
+				if !service.IsFriendLinkLogoURL(logo) {
+					response.BadRequest(c, "Friend link logo must be an absolute http(s) URL or a root-relative path")
+					return
+				}
+			}
 			locale, err := service.NormalizeFriendLinkLocale(item.Locale)
 			if err != nil {
 				response.BadRequest(c, "Friend link locale must be one of: all, zh, en")
@@ -1493,6 +1505,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 				Name:        name,
 				URL:         linkURL,
 				Description: description,
+				Logo:        logo,
 				Locale:      locale,
 			})
 		}

@@ -500,6 +500,7 @@ func friendLinksToDTO(items []service.FriendLink) []dto.FriendLink {
 			Name:        item.Name,
 			URL:         item.URL,
 			Description: item.Description,
+			Logo:        item.Logo,
 			Locale:      item.Locale,
 		})
 	}
@@ -513,6 +514,7 @@ func friendLinksToService(items []dto.FriendLink) []service.FriendLink {
 			Name:        strings.TrimSpace(item.Name),
 			URL:         strings.TrimSpace(item.URL),
 			Description: strings.TrimSpace(item.Description),
+			Logo:        strings.TrimSpace(item.Logo),
 			Locale:      strings.TrimSpace(item.Locale),
 		})
 	}

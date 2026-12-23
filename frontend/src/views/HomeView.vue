@@ -441,6 +441,14 @@
               rel="noopener noreferrer"
               class="inline-flex items-center gap-2 rounded-xl border border-gray-200/70 bg-white/60 px-4 py-2 text-sm text-gray-700 transition-colors hover:border-primary-300 hover:text-primary-600 dark:border-dark-700/70 dark:bg-dark-800/60 dark:text-dark-200 dark:hover:border-primary-600 dark:hover:text-primary-400"
             >
+              <img
+                v-if="link.logo"
+                :src="link.logo"
+                alt=""
+                class="h-5 w-5 shrink-0 rounded object-contain"
+                loading="lazy"
+                @error="onFriendLinkLogoError"
+              />
               <span class="font-medium">{{ link.name }}</span>
               <span
                 v-if="link.description"
@@ -548,9 +556,17 @@ const friendLinks = computed(() => {
       name: (link?.name || '').trim(),
       url: sanitizeUrl(link?.url || ''),
       description: (link?.description || '').trim(),
+      logo: sanitizeUrl(link?.logo || '', { allowRelative: true }),
     }))
     .filter((link) => link.name !== '' && link.url !== '')
 })
+
+function onFriendLinkLogoError(event: Event) {
+  const target = event.target as HTMLImageElement | null
+  if (target) {
+    target.style.display = 'none'
+  }
+}
 
 // Check if homeContent is a URL (for iframe display)
 const isHomeContentUrl = computed(() => {

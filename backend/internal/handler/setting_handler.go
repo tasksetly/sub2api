@@ -172,6 +172,7 @@ func publicFriendLinksToDTO(items []service.FriendLink) []dto.FriendLink {
 			Name:        item.Name,
 			URL:         item.URL,
 			Description: item.Description,
+			Logo:        item.Logo,
 			Locale:      item.Locale,
 		})
 	}

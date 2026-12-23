@@ -132,6 +132,7 @@ const (
 	maxFriendLinks              = 100
 	maxFriendLinkNameLen        = 100
 	maxFriendLinkURLLen         = 2048
+	maxFriendLinkLogoLen        = 2048
 	maxFriendLinkDescriptionLen = 200
 )
 
@@ -157,8 +158,9 @@ func normalizeFriendLinks(links []FriendLink) ([]FriendLink, error) {
 		name := strings.TrimSpace(link.Name)
 		rawURL := strings.TrimSpace(link.URL)
 		description := strings.TrimSpace(link.Description)
+		logo := strings.TrimSpace(link.Logo)
 		localeRaw := strings.TrimSpace(link.Locale)
-		if name == "" && rawURL == "" && description == "" && (localeRaw == "" || strings.EqualFold(localeRaw, "all")) {
+		if name == "" && rawURL == "" && description == "" && logo == "" && (localeRaw == "" || strings.EqualFold(localeRaw, "all")) {
 			continue
 		}
 		if name == "" {
@@ -179,6 +181,14 @@ func normalizeFriendLinks(links []FriendLink) ([]FriendLink, error) {
 		if len(description) > maxFriendLinkDescriptionLen {
 			return nil, fmt.Errorf("friend link description is too long (max %d characters)", maxFriendLinkDescriptionLen)
 		}
+		if logo != "" {
+			if len(logo) > maxFriendLinkLogoLen {
+				return nil, fmt.Errorf("friend link logo is too long (max %d characters)", maxFriendLinkLogoLen)
+			}
+			if !IsFriendLinkLogoURL(logo) {
+				return nil, fmt.Errorf("friend link logo must be an absolute http(s) URL or a root-relative path")
+			}
+		}
 		locale, err := NormalizeFriendLinkLocale(localeRaw)
 		if err != nil {
 			return nil, err
@@ -187,6 +197,7 @@ func normalizeFriendLinks(links []FriendLink) ([]FriendLink, error) {
 			Name:        name,
 			URL:         rawURL,
 			Description: description,
+			Logo:        logo,
 			Locale:      locale,
 		})
 	}
@@ -204,6 +215,18 @@ func IsHTTPFriendLinkURL(raw string) bool {
 	}
 	scheme := strings.ToLower(parsed.Scheme)
 	return scheme == "http" || scheme == "https"
+}
+
+// IsFriendLinkLogoURL 校验友链 Logo 地址：http(s) 绝对地址或站内根相对路径。
+func IsFriendLinkLogoURL(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return false
+	}
+	if strings.HasPrefix(trimmed, "/") && !strings.HasPrefix(trimmed, "//") {
+		return !strings.ContainsAny(trimmed, "\"'<>")
+	}
+	return IsHTTPFriendLinkURL(trimmed)
 }
 
 // parseFriendLinks 容错解析已持久化的友链 JSON；非法条目会被跳过，

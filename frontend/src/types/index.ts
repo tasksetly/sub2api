@@ -214,6 +214,8 @@ export interface FriendLink {
   name: string
   url: string
   description?: string
+  /** 可选 Logo 地址（http(s) 绝对地址或站内相对路径） */
+  logo?: string
   /** 显示语言：空或 all 表示所有语言，否则为 zh/en */
   locale?: string
 }
