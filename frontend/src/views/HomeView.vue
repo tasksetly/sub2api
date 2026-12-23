@@ -428,41 +428,57 @@
     <!-- Friend Links -->
     <section
       v-if="friendLinks.length > 0"
-      class="relative z-10 px-6 pb-6"
+      class="relative z-10 px-6 pb-10"
       aria-labelledby="friend-links-title"
     >
-      <div
-        class="mx-auto max-w-6xl rounded-2xl border border-gray-200/60 bg-white/70 p-6 dark:border-dark-700/60 dark:bg-dark-800/70"
-      >
+      <div class="mx-auto max-w-6xl">
         <h2
           id="friend-links-title"
           class="mb-4 text-lg font-semibold text-gray-900 dark:text-white"
         >
           {{ t('home.friendLinks.title') }}
         </h2>
-        <ul class="flex flex-wrap gap-3">
-          <li v-for="link in friendLinks" :key="link.url">
+        <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <li v-for="link in friendLinks" :key="link.url" class="min-w-0">
             <a
               :href="link.url"
               target="_blank"
               rel="noopener noreferrer"
-              class="inline-flex items-center gap-2 rounded-xl border border-gray-200/70 bg-white/60 px-4 py-2 text-sm text-gray-700 transition-colors hover:border-primary-300 hover:text-primary-600 dark:border-dark-700/70 dark:bg-dark-800/60 dark:text-dark-200 dark:hover:border-primary-600 dark:hover:text-primary-400"
+              class="group flex h-full items-center gap-4 rounded-2xl border border-gray-200/60 bg-white/70 p-5 shadow-sm transition duration-200 hover:border-primary-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 motion-reduce:transition-none dark:border-dark-700/60 dark:bg-dark-800/70 dark:hover:border-primary-600 dark:focus-visible:ring-offset-dark-950"
             >
-              <img
-                v-if="link.logo"
-                :src="link.logo"
-                alt=""
-                class="h-5 w-5 shrink-0 rounded object-contain"
-                loading="lazy"
-                @error="onFriendLinkLogoError"
-              />
-              <span class="font-medium">{{ link.name }}</span>
               <span
-                v-if="link.description"
-                class="text-xs text-gray-500 dark:text-dark-400"
+                class="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary-50 text-primary-600 dark:bg-primary-900/30 dark:text-primary-400"
+                aria-hidden="true"
               >
-                {{ link.description }}
+                <Icon name="link" size="lg" />
+                <img
+                  v-if="link.logo"
+                  :src="link.logo"
+                  alt=""
+                  class="absolute inset-0 h-full w-full bg-white object-contain p-2 dark:bg-dark-800"
+                  loading="lazy"
+                  @error="onFriendLinkLogoError"
+                />
               </span>
+              <span class="min-w-0 flex-1">
+                <span
+                  class="block break-words text-base font-semibold text-gray-900 group-hover:text-primary-600 dark:text-white dark:group-hover:text-primary-400"
+                >
+                  {{ link.name }}
+                </span>
+                <span
+                  v-if="link.description"
+                  class="mt-1 block break-words text-sm leading-relaxed text-gray-500 dark:text-dark-400"
+                >
+                  {{ link.description }}
+                </span>
+              </span>
+              <Icon
+                name="externalLink"
+                size="sm"
+                class="shrink-0 text-gray-400 group-hover:text-primary-600 dark:text-dark-500 dark:group-hover:text-primary-400"
+                aria-hidden="true"
+              />
             </a>
           </li>
         </ul>
