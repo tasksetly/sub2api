@@ -1470,7 +1470,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 				response.BadRequest(c, "Friend link URL is too long (max 2048 characters)")
 				return
 			}
-			if err := config.ValidateAbsoluteHTTPURL(linkURL); err != nil {
+			if !service.IsHTTPFriendLinkURL(linkURL) {
 				response.BadRequest(c, "Friend link URL must be an absolute http(s) URL")
 				return
 			}

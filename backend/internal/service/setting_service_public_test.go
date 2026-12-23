@@ -388,6 +388,10 @@ func TestNormalizeFriendLinks(t *testing.T) {
 		{Name: "All", URL: "https://all.example.com", Locale: ""},
 	}, links)
 
+	links, err = normalizeFriendLinks([]FriendLink{{Name: "Fragment", URL: "https://example.com/page#top"}})
+	require.NoError(t, err)
+	require.Equal(t, "https://example.com/page#top", links[0].URL)
+
 	locale, err := NormalizeFriendLinkLocale(" ZH ")
 	require.NoError(t, err)
 	require.Equal(t, "zh", locale)

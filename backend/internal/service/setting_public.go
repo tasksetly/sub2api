@@ -173,7 +173,7 @@ func normalizeFriendLinks(links []FriendLink) ([]FriendLink, error) {
 		if len(rawURL) > maxFriendLinkURLLen {
 			return nil, fmt.Errorf("friend link URL is too long (max %d characters)", maxFriendLinkURLLen)
 		}
-		if !isHTTPFriendLinkURL(rawURL) {
+		if !IsHTTPFriendLinkURL(rawURL) {
 			return nil, fmt.Errorf("friend link URL must be an absolute http(s) URL")
 		}
 		if len(description) > maxFriendLinkDescriptionLen {
@@ -196,7 +196,8 @@ func normalizeFriendLinks(links []FriendLink) ([]FriendLink, error) {
 	return normalized, nil
 }
 
-func isHTTPFriendLinkURL(raw string) bool {
+// IsHTTPFriendLinkURL 判断是否为带主机名的 http(s) 绝对地址（后台校验与服务共用，保持一致）。
+func IsHTTPFriendLinkURL(raw string) bool {
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Host == "" {
 		return false
