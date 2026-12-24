@@ -69,11 +69,12 @@ type TestEvent struct {
 // AccountTestOptions carries media for manual probes and optional SVG benchmark
 // instructions. ImageDataURL / AudioDataURL are full data URLs.
 type AccountTestOptions struct {
-	Stream          bool // Require streaming for smart-routing latency probes.
-	ImageDataURL    string
-	AudioDataURL    string
-	ReasoningEffort string
-	SystemPrompt    string
+	Stream            bool // Require streaming for smart-routing latency probes.
+	ContextTestTokens int
+	ImageDataURL      string
+	AudioDataURL      string
+	ReasoningEffort   string
+	SystemPrompt      string
 }
 
 const accountTestBenchmarkOptionsKey = "account_test_benchmark_options"
@@ -494,6 +495,9 @@ func (s *AccountTestService) TestAccountConnection(c *gin.Context, accountID int
 		return s.sendErrorAndEnd(c, "Account not found")
 	}
 	bindAccountTestPlatform(c, account)
+	if strings.EqualFold(strings.TrimSpace(mode), AccountTestModeContext) {
+		return s.testAccountContext(c, account, modelID, testOpts.ContextTestTokens)
+	}
 
 	// Synthetic UI load-test accounts exercise the real SSE parsing and modal
 	// interactions, but intentionally do not send their placeholder credentials
@@ -1075,6 +1079,9 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 		delete(payload, "instructions")
 	}
 	applyAccountTestResponsesOptions(c, payload)
+	if err := prepareAccountContextProbe(c, payload); err != nil {
+		return s.sendErrorAndEnd(c, fmt.Sprintf("Failed to estimate context tokens: %s", err))
+	}
 	payloadBytes, _ := json.Marshal(payload)
 
 	// Send test_start event once. A task-invalid Agent Identity response may
@@ -2326,6 +2333,9 @@ func (s *AccountTestService) testOpenAIChatCompletionsConnection(
 
 	payload := createOpenAIChatCompletionsTestPayload(testModelID, prompt)
 	applyAccountTestChatOptions(c, payload)
+	if err := prepareAccountContextProbe(c, payload); err != nil {
+		return s.sendErrorAndEnd(c, fmt.Sprintf("Failed to estimate context tokens: %s", err))
+	}
 	payloadBytes, _ := json.Marshal(payload)
 
 	s.sendEvent(c, TestEvent{Type: "test_start", Model: testModelID})
@@ -3172,6 +3182,7 @@ func (s *AccountTestService) processOpenAIChatCompletionsStream(c *gin.Context, 
 			return s.sendErrorAndEnd(c, "Invalid Chat Completions response from /v1/chat/completions: expected JSON data")
 		}
 		seenJSON = true
+		captureAccountContextUsage(c, data["usage"], "prompt_tokens")
 
 		if errData, ok := data["error"].(map[string]any); ok {
 			errorMsg := "Chat Completions API (/v1/chat/completions) returned an error"
@@ -3258,6 +3269,7 @@ func (s *AccountTestService) processOpenAIStream(c *gin.Context, body io.Reader)
 			}
 		case "response.completed", "response.done":
 			response, _ := data["response"].(map[string]any)
+			captureAccountContextUsage(c, response["usage"], "input_tokens")
 			switch response["status"] {
 			case "failed", "cancelled", "incomplete":
 				return s.sendErrorAndEnd(c, "Responses test ended without a successful completion")

@@ -1847,6 +1847,37 @@ export default {
         },
       },
       testAccountConnection: 'Test Account Connection',
+      contextTest: {
+        title: 'Context Inflation Check',
+        size: 'Probe input size',
+        sizeOption: 'About {size}K tokens',
+        hint: 'For OpenAI / Codex text models. Compares the local token estimate for the complete request with upstream input usage. Inflation up to 10% passes, and higher values are flagged. Each account consumes actual upstream usage. Larger probes require a matching context window. Each check has a five-minute timeout.',
+        running: 'Sending the context probe and waiting for input token usage…',
+        estimatedTokens: 'Locally estimated input tokens',
+        reportedTokens: 'Upstream input tokens',
+        ratio: 'Reported / estimated ratio',
+        inflation: 'Inflation',
+        passed: 'Passed (inflation up to 10%)',
+        inflated: 'Suspected inflation (over 10%)',
+        summary: 'Estimated {estimated} tokens, reported {reported} tokens, ratio {ratio}×, inflation {inflation}%',
+        incomplete: 'The connection ended before the test completed',
+        bulkSummary: 'Completed {completed}/{total}, passed {passed}, suspected inflation {inflated}, failed or cancelled {failed}',
+        stop: 'Stop checks',
+        status: {
+          pending: 'Pending',
+          running: 'Checking',
+          passed: 'Passed',
+          inflated: 'Suspected inflation',
+          error: 'Inconclusive',
+          cancelled: 'Cancelled'
+        },
+        errors: {
+          unsupported_account: 'Select an OpenAI / Codex account for context inflation checks',
+          unsupported_model: 'Select a GPT or OpenAI reasoning text model. Other model families require their own tokenizer',
+          invalid_size: 'Probe input size must be 16K, 64K, 128K or 275K tokens',
+          missing_usage: 'The upstream returned no valid input token usage, so inflation cannot be determined'
+        }
+      },
       errorPrefix: 'Error: {message}',
       imagePreviewAlt: 'Test image {index}',
       imageLightboxAlt: 'Image preview',

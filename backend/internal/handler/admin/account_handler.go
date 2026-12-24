@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"log/slog"
 	"net/http"
@@ -1329,9 +1330,10 @@ func (h *AccountHandler) Delete(c *gin.Context) {
 
 // TestAccountRequest represents the request body for testing an account
 type TestAccountRequest struct {
-	ModelID string `json:"model_id"`
-	Prompt  string `json:"prompt"`
-	Mode    string `json:"mode"`
+	ModelID           string `json:"model_id"`
+	Prompt            string `json:"prompt"`
+	Mode              string `json:"mode"`
+	ContextTestTokens int    `json:"context_test_tokens"`
 	// Optional media for Grok (and future) real generation tests.
 	// ImageDataURL / AudioDataURL are data:<mime>;base64,... payloads.
 	ImageDataURL string `json:"image_data_url"`
@@ -1363,12 +1365,16 @@ func (h *AccountHandler) Test(c *gin.Context) {
 
 	var req TestAccountRequest
 	// Allow empty body, model_id is optional
-	_ = c.ShouldBindJSON(&req)
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		response.BadRequest(c, "Invalid account test request")
+		return
+	}
 
 	startedAt := time.Now()
 	opts := service.AccountTestOptions{
-		ImageDataURL: req.ImageDataURL,
-		AudioDataURL: req.AudioDataURL,
+		ContextTestTokens: req.ContextTestTokens,
+		ImageDataURL:      req.ImageDataURL,
+		AudioDataURL:      req.AudioDataURL,
 	}
 
 	// Use AccountTestService to test the account with SSE streaming.
@@ -1378,6 +1384,9 @@ func (h *AccountHandler) Test(c *gin.Context) {
 		return
 	}
 
+	if strings.EqualFold(strings.TrimSpace(req.Mode), service.AccountTestModeContext) {
+		return
+	}
 	h.persistSuccessfulAccountTestMetrics(c.Request.Context(), accountID, req.ModelID, startedAt)
 
 	if h.rateLimitService != nil {

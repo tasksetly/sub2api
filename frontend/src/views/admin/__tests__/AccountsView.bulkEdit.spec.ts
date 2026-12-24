@@ -422,7 +422,7 @@ describe('admin AccountsView bulk edit scope', () => {
     expect(probeUpstreamBillingBatch).toHaveBeenCalledWith([7, 11])
   })
 
-  it('deselects successful accounts and keeps failed accounts selected after batch testing', async () => {
+  it.each([false, true])('deselects successful accounts and keeps failed accounts selected after batch testing (context=%s)', async (contextMode) => {
     const account = (id: number) => ({
       id,
       name: `account-${id}`,
@@ -442,7 +442,11 @@ describe('admin AccountsView bulk edit scope', () => {
     })
     testAccount.mockImplementation(async (id: number) => ({
       success: id !== 2,
-      message: id === 2 ? 'failed' : 'ok'
+      message: id === 2 ? 'failed' : 'ok',
+      ...(contextMode ? { context_test: {
+        model: 'gpt-5.4', estimated_input_tokens: 10000, reported_input_tokens: id === 2 ? 17000 : 10000,
+        ratio: id === 2 ? 1.7 : 1, inflation_percent: id === 2 ? 70 : 0, tolerance_percent: 10, inflated: id === 2
+      } } : {})
     }))
 
     const wrapper = mount(AccountsView, {
@@ -461,9 +465,10 @@ describe('admin AccountsView bulk edit scope', () => {
           ReAuthAccountModal: true,
           AccountTestModal: true,
           BulkTestAccountModal: {
-            props: ['show', 'accountIds', 'testing'],
+            props: ['show', 'accountIds', 'testing', 'results'],
             emits: ['close', 'confirm'],
-            template: '<div data-test="bulk-test-modal" v-if="show"><button data-test="confirm-bulk-test" @click="$emit(\'confirm\', \'gpt-5.4\')">confirm</button></div>'
+            setup: () => ({ options: contextMode ? { mode: 'context', contextTestTokens: 64000 } : undefined }),
+            template: '<div data-test="bulk-test-modal" v-if="show"><button data-test="confirm-bulk-test" @click="$emit(\'confirm\', \'gpt-5.4\', options)">confirm</button><span v-for="item in results" :key="item.accountId" data-test="context-status">{{ item.status }}</span></div>'
           },
           AccountStatsModal: true,
           ScheduledTestsPanel: true,
@@ -495,9 +500,16 @@ describe('admin AccountsView bulk edit scope', () => {
     await flushPromises()
 
     expect(testAccount).toHaveBeenCalledTimes(3)
-    expect(testAccount).toHaveBeenCalledWith(1, { modelId: 'gpt-5.4' })
-    expect(testAccount).toHaveBeenCalledWith(2, { modelId: 'gpt-5.4' })
-    expect(testAccount).toHaveBeenCalledWith(3, { modelId: 'gpt-5.4' })
+    const expectedOptions = contextMode
+      ? { modelId: 'gpt-5.4', mode: 'context', contextTestTokens: 64000, signal: expect.any(AbortSignal) }
+      : { modelId: 'gpt-5.4' }
+    expect(testAccount).toHaveBeenCalledWith(1, expectedOptions)
+    expect(testAccount).toHaveBeenCalledWith(2, expectedOptions)
+    expect(testAccount).toHaveBeenCalledWith(3, expectedOptions)
+    if (contextMode) {
+      expect(wrapper.findAll('[data-test="context-status"]').map(item => item.text())).toEqual(['passed', 'inflated', 'passed'])
+      expect(wrapper.find('[data-test="bulk-test-modal"]').exists()).toBe(true)
+    }
     const selectedStates = wrapper.findAll('[data-test="select-row"] input').map(input => (input.element as HTMLInputElement).checked)
     expect(selectedStates).toEqual([false, true, false])
   })

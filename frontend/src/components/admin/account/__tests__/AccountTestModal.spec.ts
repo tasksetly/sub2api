@@ -220,4 +220,45 @@ describe('AccountTestModal', () => {
       mode: 'compact'
     })
   })
+
+  it('sends context test size and displays an inflated result from an unterminated SSE line', async () => {
+    getAvailableModels.mockResolvedValue([{ id: 'gpt-5.4', display_name: 'GPT-5.4' }])
+    const result = {
+      model: 'gpt-5.4', estimated_input_tokens: 10000, reported_input_tokens: 17000,
+      ratio: 1.7, inflation_percent: 70, tolerance_percent: 10, inflated: true
+    }
+    global.fetch = vi.fn().mockResolvedValue(createStreamResponse([
+      `data: ${JSON.stringify({ type: 'context_result', data: result })}\n\n`,
+      'data: {"type":"test_complete","success":false}'
+    ])) as any
+    const wrapper = mountModal({ id: 42, name: 'OpenAI', platform: 'openai', type: 'apikey', status: 'active' })
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    ;(wrapper.vm as any).testMode = 'context'
+    await flushPromises()
+    ;(wrapper.vm as any).contextTestTokens = 275000
+    await (wrapper.vm as any).startTest()
+    await flushPromises()
+    expect(JSON.parse((global.fetch as any).mock.calls[0][1].body)).toMatchObject({
+      model_id: 'gpt-5.4', mode: 'context', context_test_tokens: 275000
+    })
+    expect(wrapper.text()).toContain('1.700×')
+    expect(wrapper.text()).toContain('70.00%')
+    expect((wrapper.vm as any).status).toBe('error')
+  })
+
+  it('treats a successful context completion without usage as inconclusive', async () => {
+    getAvailableModels.mockResolvedValue([{ id: 'gpt-5.4', display_name: 'GPT-5.4' }])
+    global.fetch = vi.fn().mockResolvedValue(createStreamResponse([
+      'data: {"type":"test_complete","success":true}\n'
+    ])) as any
+    const wrapper = mountModal({ id: 42, name: 'OpenAI', platform: 'openai', type: 'apikey', status: 'active' })
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    ;(wrapper.vm as any).testMode = 'context'
+    await flushPromises()
+    await (wrapper.vm as any).startTest()
+    expect((wrapper.vm as any).status).toBe('error')
+    expect(wrapper.text()).toContain('admin.accounts.contextTest.errors.missing_usage')
+  })
 })

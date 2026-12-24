@@ -92,7 +92,15 @@
         />
       </div>
 
-      <div v-if="supportsPromptInput" class="space-y-1.5">
+      <div v-if="isContextTest" class="space-y-1.5">
+        <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
+          {{ t('admin.accounts.contextTest.size') }}
+        </label>
+        <Select v-model="contextTestTokens" :options="contextSizeOptions" :disabled="status === 'connecting'" />
+        <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.contextTest.hint') }}</p>
+      </div>
+
+      <div v-if="supportsPromptInput && !isContextTest" class="space-y-1.5">
         <TextArea
           v-model="testPrompt"
           :label="promptInputLabel"
@@ -234,6 +242,8 @@
           <Icon name="link" size="sm" :stroke-width="2" />
         </button>
       </div>
+
+      <AccountContextTestResult v-if="contextResult" :result="contextResult" />
 
       <div v-if="generatedImages.length > 0" class="space-y-2">
         <div class="text-xs font-medium text-gray-600 dark:text-gray-300">
@@ -378,10 +388,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch, nextTick } from 'vue'
+import { computed, ref, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import AccountIntelligenceTestPanel from './AccountIntelligenceTestPanel.vue'
+import AccountContextTestResult from './AccountContextTestResult.vue'
 import Select from '@/components/common/Select.vue'
 import TextArea from '@/components/common/TextArea.vue'
 import { Icon } from '@/components/icons'
@@ -390,6 +401,7 @@ import { buildApiUrl } from '@/api/client'
 import { ADMIN_UI_REQUEST_HEADER } from '@/api/adminUIRequest'
 import { adminAPI } from '@/api/admin'
 import type { Account, ClaudeModel } from '@/types'
+import type { AccountContextTestResult as ContextTestResult } from '@/types/accountTest'
 
 const { t } = useI18n()
 const { copyToClipboard } = useClipboard()
@@ -428,7 +440,13 @@ const generatedImages = ref<PreviewMedia[]>([])
 const generatedAudios = ref<PreviewMedia[]>([])
 const generatedVideos = ref<PreviewMedia[]>([])
 const previewImageUrl = ref('')
-const testMode = ref<'default' | 'compact'>('default')
+const testMode = ref<'default' | 'compact' | 'context'>('default')
+const contextTestTokens = ref(16000)
+const contextResult = ref<ContextTestResult | null>(null)
+const contextSizeOptions = computed(() => [16000, 64000, 128000, 275000].map(value => ({
+  value,
+  label: t('admin.accounts.contextTest.sizeOption', { size: value / 1000 })
+})))
 const grokTestMode = ref<'text' | 'image' | 'video' | 'search' | 'tts' | 'stt' | 'realtime'>('text')
 const uploadImageDataURL = ref('')
 const uploadImagePreview = ref('')
@@ -438,10 +456,12 @@ const uploadAudioName = ref('')
 const imageFileInput = ref<HTMLInputElement | null>(null)
 const audioFileInput = ref<HTMLInputElement | null>(null)
 const isOpenAIAccount = computed(() => props.account?.platform === 'openai')
+const isContextTest = computed(() => isOpenAIAccount.value && testMode.value === 'context')
 const isGrokAccount = computed(() => props.account?.platform === 'grok')
 const openAITestModeOptions = computed(() => [
   { value: 'default', label: t('admin.accounts.openai.testModeDefault') },
-  { value: 'compact', label: t('admin.accounts.openai.testModeCompact') }
+  { value: 'compact', label: t('admin.accounts.openai.testModeCompact') },
+  { value: 'context', label: t('admin.accounts.contextTest.title') }
 ])
 const grokTestModeOptions = computed(() => [
   { value: 'text', label: t('admin.accounts.grok.testModeText') },
@@ -498,6 +518,9 @@ const showModelSelect = computed(() => {
 })
 
 const modelOptionsForMode = computed(() => {
+  if (isContextTest.value) {
+    return availableModels.value.filter(model => !/image|audio|realtime/i.test(model.id))
+  }
   if (!isGrokAccount.value) return availableModels.value
   if (grokTestMode.value === 'image') {
     return availableModels.value.filter((m) => isGrokImageModel(m.id))
@@ -666,6 +689,7 @@ const promptInputHint = computed(() => {
 })
 
 const testModeSummary = computed(() => {
+  if (isContextTest.value) return t('admin.accounts.contextTest.title')
   if (isGrokAccount.value) {
     switch (grokTestMode.value) {
       case 'video':
@@ -690,6 +714,7 @@ const testModeSummary = computed(() => {
 
 const canStartTest = computed(() => {
   if (status.value === 'connecting') return false
+  if (isContextTest.value) return modelOptionsForMode.value.some(model => model.id === selectedModelId.value)
   if (isGrokAccount.value) {
     if (
       grokTestMode.value === 'search' ||
@@ -755,6 +780,7 @@ watch(
       svgTest.value = false
       testPrompt.value = ''
       testMode.value = 'default'
+      contextTestTokens.value = 16000
       grokTestMode.value = 'text'
       resetState()
       await loadAvailableModels()
@@ -774,6 +800,13 @@ watch(grokTestMode, () => {
   clearMediaUploads()
   pickDefaultModelForMode()
   applyDefaultPromptForMode()
+})
+
+watch(testMode, () => {
+  resetState()
+  if (isContextTest.value && !modelOptionsForMode.value.some(model => model.id === selectedModelId.value)) {
+    selectedModelId.value = modelOptionsForMode.value[0]?.id || ''
+  }
 })
 
 const loadAvailableModels = async () => {
@@ -811,6 +844,7 @@ const resetState = () => {
   outputLines.value = []
   streamingContent.value = ''
   errorMessage.value = ''
+  contextResult.value = null
   generatedImages.value = []
   generatedAudios.value = []
   generatedVideos.value = []
@@ -828,6 +862,8 @@ const abortStream = () => {
     abortController = null
   }
 }
+
+onBeforeUnmount(abortStream)
 
 const addLine = (text: string, className: string = 'text-gray-300') => {
   outputLines.value.push({ text, class: className })
@@ -857,13 +893,15 @@ const startTest = async () => {
 
   abortStream()
 
-  abortController = new AbortController()
+  const controller = new AbortController()
+  abortController = controller
 
   try {
     const requestBody: {
       model_id: string
       prompt: string
       mode?: string
+      context_test_tokens?: number
       image_data_url?: string
       audio_data_url?: string
     } = {
@@ -872,6 +910,10 @@ const startTest = async () => {
     }
     if (isOpenAIAccount.value) {
       requestBody.mode = testMode.value
+    }
+    if (isContextTest.value) {
+      requestBody.context_test_tokens = contextTestTokens.value
+      requestBody.prompt = ''
     }
     if (isGrokAccount.value) {
       // Always send explicit Grok mode. search/tts/stt/realtime are standalone
@@ -905,8 +947,10 @@ const startTest = async () => {
         [ADMIN_UI_REQUEST_HEADER]: '1'
       },
       body: JSON.stringify(requestBody),
-      signal: abortController.signal
+      signal: controller.signal
     })
+
+    if (abortController !== controller) return
 
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`)
@@ -919,30 +963,36 @@ const startTest = async () => {
 
     const decoder = new TextDecoder()
     let buffer = ''
+    const consumeLine = (line: string) => {
+      if (!line.startsWith('data:')) return
+      const jsonStr = line.slice(5).trim()
+      if (!jsonStr) return
+      try {
+        handleEvent(JSON.parse(jsonStr))
+      } catch (error) {
+        console.error('Failed to parse SSE event:', error)
+      }
+    }
 
     while (true) {
       const { done, value } = await reader.read()
+      if (abortController !== controller) return
       if (done) break
 
       buffer += decoder.decode(value, { stream: true })
       const lines = buffer.split('\n')
       buffer = lines.pop() || ''
 
-      for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          const jsonStr = line.slice(6).trim()
-          if (jsonStr) {
-            try {
-              const event = JSON.parse(jsonStr)
-              handleEvent(event)
-            } catch (e) {
-              console.error('Failed to parse SSE event:', e)
-            }
-          }
-        }
-      }
+      lines.forEach(consumeLine)
+    }
+    buffer += decoder.decode()
+    if (buffer) consumeLine(buffer)
+    if (status.value === 'connecting') {
+      contextResult.value = null
+      throw new Error(t('admin.accounts.contextTest.incomplete'))
     }
   } catch (error: unknown) {
+    if (abortController !== controller) return
     if (error instanceof DOMException && error.name === 'AbortError') {
       status.value = 'idle'
       return
@@ -951,6 +1001,8 @@ const startTest = async () => {
     const msg = error instanceof Error ? error.message : t('common.unknownError')
     errorMessage.value = msg
     addLine(t('admin.accounts.errorPrefix', { message: msg }), 'text-red-400')
+  } finally {
+    if (abortController === controller) abortController = null
   }
 }
 
@@ -960,6 +1012,8 @@ const handleEvent = (event: {
   model?: string
   success?: boolean
   error?: string
+  code?: string
+  data?: ContextTestResult
   image_url?: string
   audio_url?: string
   video_url?: string
@@ -970,6 +1024,10 @@ const handleEvent = (event: {
       addLine(t('admin.accounts.connectedToApi'), 'text-green-400')
       if (event.model) {
         addLine(t('admin.accounts.usingModel', { model: event.model }), 'text-cyan-400')
+      }
+      if (isContextTest.value) {
+        addLine(t('admin.accounts.contextTest.running'), 'text-gray-400')
+        break
       }
       addLine(
         isGrokAccount.value
@@ -1038,23 +1096,42 @@ const handleEvent = (event: {
       }
       break
 
+    case 'context_result':
+      if (event.data) {
+        contextResult.value = event.data
+        addLine(t('admin.accounts.contextTest.summary', {
+          estimated: event.data.estimated_input_tokens,
+          reported: event.data.reported_input_tokens,
+          ratio: event.data.ratio.toFixed(3),
+          inflation: event.data.inflation_percent.toFixed(2)
+        }), event.data.inflated ? 'text-red-400' : 'text-green-300')
+      }
+      break
+
     case 'test_complete':
       // Move streaming content to output lines
       if (streamingContent.value) {
         addLine(streamingContent.value, 'text-green-300')
         streamingContent.value = ''
       }
-      if (event.success) {
+      if (isContextTest.value && !contextResult.value) {
+        status.value = 'error'
+        errorMessage.value = t('admin.accounts.contextTest.errors.missing_usage')
+      } else if (event.success) {
         status.value = 'success'
       } else {
         status.value = 'error'
-        errorMessage.value = event.error || t('admin.accounts.testFailed')
+        errorMessage.value = contextResult.value?.inflated
+          ? t('admin.accounts.contextTest.inflated')
+          : event.error || t('admin.accounts.testFailed')
       }
       break
 
     case 'error':
       status.value = 'error'
-      errorMessage.value = event.error || t('common.unknownError')
+      errorMessage.value = isContextTest.value && event.code
+        ? t(`admin.accounts.contextTest.errors.${event.code}`)
+        : event.error || t('common.unknownError')
       if (streamingContent.value) {
         addLine(streamingContent.value, 'text-green-300')
         streamingContent.value = ''

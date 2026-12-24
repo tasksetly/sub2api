@@ -69,7 +69,7 @@ describe('BulkTestAccountModal', () => {
     expect(getAvailableModels).toHaveBeenCalledTimes(2)
     expect(getAvailableModels).toHaveBeenCalledWith(11)
     expect(getAvailableModels).toHaveBeenCalledWith(22)
-    expect(wrapper.findAll('[data-test="model-select"] option').map(option => option.text())).toEqual(['GPT-5.4'])
+    expect(wrapper.findAll('#bulk-test-model option').map(option => option.text())).toEqual(['GPT-5.4'])
 
     const startButton = wrapper.findAll('button').find(button => button.text().includes('admin.accounts.bulkActions.startTest'))
     expect(startButton).toBeTruthy()
@@ -93,5 +93,35 @@ describe('BulkTestAccountModal', () => {
     await startButton!.trigger('click')
 
     expect(wrapper.emitted('confirm')).toBeUndefined()
+  })
+
+  it('sends context probe options and displays individual results while allowing cancellation', async () => {
+    getAvailableModels.mockResolvedValue([{ id: 'gpt-5.4', display_name: 'GPT-5.4' }])
+    const wrapper = mountModal()
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    await wrapper.get('#bulk-test-mode').setValue('context')
+    await wrapper.get('#bulk-context-size').setValue('275000')
+    const startButton = wrapper.findAll('button').find(button => button.text().includes('admin.accounts.bulkActions.startTest'))
+    await startButton!.trigger('click')
+    expect(wrapper.emitted('confirm')).toEqual([['gpt-5.4', { mode: 'context', contextTestTokens: 275000 }]])
+
+    await wrapper.setProps({
+      testing: true,
+      results: [
+        { accountId: 11, name: 'inflated-account', status: 'inflated', result: {
+          model: 'gpt-5.4', estimated_input_tokens: 10000, reported_input_tokens: 17000,
+          ratio: 1.7, inflation_percent: 70, tolerance_percent: 10, inflated: true
+        } },
+        { accountId: 22, name: 'pending-account', status: 'running' }
+      ]
+    } as any)
+    expect(wrapper.text()).toContain('1.700×')
+    expect(wrapper.text()).toContain('70.00%')
+    expect(wrapper.text()).toContain('pending-account')
+    expect((wrapper.get('#bulk-test-mode').element as HTMLSelectElement).disabled).toBe(true)
+    const stopButton = wrapper.findAll('button').find(button => button.text().includes('admin.accounts.contextTest.stop'))
+    await stopButton!.trigger('click')
+    expect(wrapper.emitted('cancel')).toHaveLength(1)
   })
 })

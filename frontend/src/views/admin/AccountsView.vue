@@ -535,10 +535,12 @@
     <AccountTestModal :show="showTest" :account="testingAcc" @close="closeTestModal" />
     <BulkTestAccountModal
       :show="showBulkTestModal"
-      :account-ids="selIds"
+      :account-ids="bulkTestAccountIds"
       :testing="batchTesting"
+      :results="bulkTestResults"
       @close="showBulkTestModal = false"
       @confirm="runBulkTest"
+      @cancel="bulkTestAbortController?.abort()"
     />
     <AccountStatsModal :show="showStats" :account="statsAcc" @close="closeStatsModal" />
     <ScheduledTestsPanel :show="showSchedulePanel" :account-id="scheduleAcc?.id ?? null" :account-platform="scheduleAcc?.platform" :account-group-ids="scheduleAcc?.group_ids || []" :model-options="scheduleModelOptions" :groups="groups" @close="closeSchedulePanel" />
@@ -652,6 +654,7 @@ import { getFloatingPanelPosition } from '@/utils/floatingPanel'
 import { formatMultiplier } from '@/utils/formatters'
 import type { Account, AccountListItem, AccountPlatform, AccountSchedulerGroupScore, AccountType, AccountUsageInfo, Proxy as AccountProxy, AdminGroup, WindowStats, ClaudeModel, UpstreamBillingProbeSnapshot } from '@/types'
 import type { UpstreamProviderWithStats } from '@/types/upstreamProvider'
+import type { AccountTestOptions, BulkAccountTestResult } from '@/types/accountTest'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -726,6 +729,9 @@ const showTest = ref(false)
 const showBulkTestModal = ref(false)
 const showStats = ref(false)
 const batchTesting = ref(false)
+const bulkTestAccountIds = ref<number[]>([])
+const bulkTestResults = ref<BulkAccountTestResult[]>([])
+let bulkTestAbortController: AbortController | null = null
 const showErrorPassthrough = ref(false)
 const showTLSFingerprintProfiles = ref(false)
 
@@ -2119,16 +2125,30 @@ const handleBulkDelete = async () => {
 
 const handleBulkTest = () => {
   if (batchTesting.value || selIds.value.length === 0) return
+  bulkTestAccountIds.value = [...selIds.value]
+  bulkTestResults.value = []
   showBulkTestModal.value = true
 }
 
-const runBulkTest = async (modelId: string) => {
+const runBulkTest = async (modelId: string, options?: AccountTestOptions) => {
   if (batchTesting.value || !modelId) return
 
-  const accountIds = [...selIds.value]
+  const accountIds = [...bulkTestAccountIds.value]
   if (accountIds.length === 0) return
 
-  showBulkTestModal.value = false
+  const contextTest = options?.mode === 'context'
+  const controller = contextTest ? new AbortController() : null
+  bulkTestAbortController = controller
+  if (contextTest) {
+    const accountNames = new Map(accounts.value.map(account => [account.id, account.name]))
+    bulkTestResults.value = accountIds.map(accountId => ({
+      accountId,
+      name: accountNames.get(accountId) || t('admin.accounts.account'),
+      status: 'pending'
+    }))
+  } else {
+    showBulkTestModal.value = false
+  }
   batchTesting.value = true
   let successCount = 0
   let failedCount = 0
@@ -2137,12 +2157,26 @@ const runBulkTest = async (modelId: string) => {
 
   const runWorker = async () => {
     while (true) {
+      if (controller?.signal.aborted) return
       const index = nextIndex++
       if (index >= accountIds.length) return
 
       const accountId = accountIds[index]
+      const item = contextTest ? bulkTestResults.value[index] : undefined
+      if (item) item.status = 'running'
       try {
-        const result = await adminAPI.accounts.testAccount(accountId, { modelId })
+        const result = await adminAPI.accounts.testAccount(accountId, {
+          modelId,
+          ...options,
+          ...(controller ? { signal: controller.signal } : {})
+        })
+        if (item) {
+          item.result = result.context_test
+          item.status = result.context_test?.inflated ? 'inflated' : result.success ? 'passed' : 'error'
+          if (item.status === 'error') {
+            item.error = result.code ? t(`admin.accounts.contextTest.errors.${result.code}`) : result.message
+          }
+        }
         if (result.success) {
           successCount += 1
           // Keep failed accounts selected so the existing bulk delete action can be used immediately.
@@ -2152,6 +2186,10 @@ const runBulkTest = async (modelId: string) => {
         }
       } catch (error) {
         failedCount += 1
+        if (item) {
+          item.status = controller?.signal.aborted ? 'cancelled' : 'error'
+          if (item.status === 'error') item.error = extractApiErrorMessage(error, t('common.error'))
+        }
         console.error(`Failed to test account ${accountId}:`, error)
       }
     }
@@ -2159,16 +2197,20 @@ const runBulkTest = async (modelId: string) => {
 
   try {
     await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
-    if (failedCount === 0) {
+    if (!contextTest && failedCount === 0) {
       appStore.showSuccess(t('admin.accounts.bulkActions.testSuccess', { count: successCount }))
-    } else {
+    } else if (!contextTest) {
       appStore.showError(t('admin.accounts.bulkActions.testPartialSuccess', {
         success: successCount,
         failed: failedCount
       }))
     }
-    await reload()
+    if (!controller?.signal.aborted) await reload()
   } finally {
+    for (const item of bulkTestResults.value) {
+      if (item.status === 'pending' || item.status === 'running') item.status = 'cancelled'
+    }
+    bulkTestAbortController = null
     batchTesting.value = false
   }
 }
@@ -2979,6 +3021,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  bulkTestAbortController?.abort()
   upstreamBillingRateAbortController?.abort()
   if (usageBatchFlushTimer !== null) {
     clearTimeout(usageBatchFlushTimer)

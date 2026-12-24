@@ -5,6 +5,7 @@
 
 import { apiClient, buildApiUrl } from '../client'
 import { ADMIN_UI_REQUEST_HEADER } from '../adminUIRequest'
+import type { AccountContextTestResult, AccountTestOptions, AccountTestResult } from '@/types/accountTest'
 import type { OpenAIReferralRefreshResult, OpenAIReferralSendResult } from '@/types/openaiReferrals'
 import type {
   Account,
@@ -306,11 +307,7 @@ export async function toggleStatus(id: number, status: 'active' | 'inactive'): P
  * @param id - Account ID
  * @returns Test result
  */
-export async function testAccount(id: number, options?: { modelId?: string }): Promise<{
-  success: boolean
-  message: string
-  latency_ms?: number
-}> {
+export async function testAccount(id: number, options?: AccountTestOptions): Promise<AccountTestResult> {
   const startedAt = Date.now()
   const response = await fetch(buildApiUrl(`/admin/accounts/${id}/test`), {
     method: 'POST',
@@ -320,7 +317,12 @@ export async function testAccount(id: number, options?: { modelId?: string }): P
       [ADMIN_UI_REQUEST_HEADER]: '1'
     },
     credentials: 'include',
-    body: JSON.stringify(options?.modelId ? { model_id: options.modelId } : {})
+    body: JSON.stringify({
+      ...(options?.modelId ? { model_id: options.modelId } : {}),
+      ...(options?.mode ? { mode: options.mode } : {}),
+      ...(options?.contextTestTokens ? { context_test_tokens: options.contextTestTokens } : {})
+    }),
+    signal: options?.signal
   })
 
   if (!response.ok) {
@@ -345,6 +347,8 @@ export async function testAccount(id: number, options?: { modelId?: string }): P
   let completed = false
   let success = false
   let message = ''
+  let code: string | undefined
+  let contextTest: AccountContextTestResult | undefined
 
   const consumeLine = (line: string) => {
     if (!line.startsWith('data:')) return
@@ -356,8 +360,12 @@ export async function testAccount(id: number, options?: { modelId?: string }): P
         type?: string
         success?: boolean
         error?: string
+        code?: string
+        data?: AccountContextTestResult
       }
-      if (event.type === 'test_complete') {
+      if (event.type === 'context_result') {
+        contextTest = event.data
+      } else if (event.type === 'test_complete') {
         completed = true
         success = event.success === true
         message = event.error || (success ? 'Test completed successfully' : 'Test failed')
@@ -365,6 +373,7 @@ export async function testAccount(id: number, options?: { modelId?: string }): P
         completed = true
         success = false
         message = event.error || 'Test failed'
+        code = event.code
       }
     } catch {
       // Ignore non-JSON SSE lines and continue reading the stream.
@@ -382,10 +391,18 @@ export async function testAccount(id: number, options?: { modelId?: string }): P
   buffer += decoder.decode()
   if (buffer) consumeLine(buffer)
 
+  if (options?.mode === 'context' && !contextTest && completed && success) {
+    success = false
+    code = 'missing_usage'
+    message = 'Context test finished without input token usage'
+  }
+
   return {
     success: completed && success,
     message: message || (completed ? 'Test failed' : 'Test did not complete'),
-    latency_ms: Date.now() - startedAt
+    latency_ms: Date.now() - startedAt,
+    code,
+    context_test: completed ? contextTest : undefined
   }
 }
 
