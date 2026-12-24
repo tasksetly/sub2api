@@ -80,13 +80,14 @@ func (s *IntelligenceTestService) QueueAccountRun(ctx context.Context, accountID
 	queued := *result
 	go func() {
 		defer release()
-		jobCtx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		jobCtx, cancel := context.WithTimeout(context.Background(), intelligenceTestRunTimeout)
 		defer cancel()
-		run, runErr := s.accountTest.RunTestBackgroundWithOptions(jobCtx, accountID, input.ModelID, input.PromptText, AccountTestOptions{
-			ReasoningEffort: input.ReasoningEffort,
-			SystemPrompt:    intelligenceTestSVGSystemPrompt,
+		runIntelligenceTestWithRetry(jobCtx, result, func(attemptCtx context.Context) (*ScheduledTestResult, error) {
+			return s.accountTest.RunTestBackgroundWithOptions(attemptCtx, accountID, input.ModelID, input.PromptText, AccountTestOptions{
+				ReasoningEffort: input.ReasoningEffort,
+				SystemPrompt:    intelligenceTestSVGSystemPrompt,
+			})
 		})
-		applyIntelligenceTestRun(jobCtx, result, run, runErr)
 		writeCtx, cancelWrite := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancelWrite()
 		if err := s.repo.UpdateAccountResult(writeCtx, result); err != nil {

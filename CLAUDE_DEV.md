@@ -237,6 +237,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | 日期 | 功能 | 说明 | 主要文件 | Commit |
 |------|------|------|----------|--------|
+| 2026-12-24 | 智商测试检测失败自动重试 | 糖果与 SVG 的分组手动、定时及指定账号测试在检测失败后追加重试最多 3 次（共 4 次），有效回答立即判分为通过或未通过，整轮保存一条最终结果并统计总耗时。每次尝试超时 15 分钟，整轮最多 60 分钟，取消或整体超时后结束。中英文提示同步说明重试规则。已补重试耗尽、错误回答、失败恢复及取消/超时回归用例，仅静态检查，未编译、构建或运行测试 | `backend/internal/service/intelligence_test_retry.go`<br>`backend/internal/service/intelligence_test_service.go`<br>`backend/internal/service/intelligence_test_account.go`<br>`backend/internal/service/intelligence_test_retry_test.go`<br>`frontend/src/i18n/locales/{zh,en}/intelligenceTest.ts` | 见本次提交 |
 | 2026-12-23 | 首页友情链接独立卡片 | 每条友链展示为独立可点击卡片，名称与简介分行，按手机单列、平板双列、桌面三列排列，补充 Logo 占位与加载失败回退、悬停及键盘焦点样式。已通过首页 ESLint、i18n 完整性检查（3 项）、vue-tsc 与 Vite 构建，构建时临时将 Node 堆上限设为 3 GB | `frontend/src/views/HomeView.vue` | 1733e0016 |
 | 2026-12-23 | 服务状态页动态分组 | 按 `publicGroupList` 动态渲染全部公开分组与监控项，名称与顺序直接使用接口返回，不再固定四项；总体状态按实际返回的全部服务统计；已通过状态页单测、i18n 校验、vue-tsc 与 Vite 构建 | `frontend/src/utils/statusPage.ts`<br>`frontend/src/views/public/StatusPageView.vue`<br>`frontend/src/utils/__tests__/statusPage.spec.ts`<br>`frontend/src/i18n/locales/{zh,en}/statusPage.ts` | 见本次提交 |
 | 2026-12-23 | 服务状态页名称按接口回显 | 监控名称改为路由营销名称后，按关键字匹配失败的项会按接口顺序补齐剩余监控，卡片标题与 ID 始终使用接口返回的 `monitorList[].name/id`；已通过状态页单测、i18n 校验、vue-tsc 与 Vite 构建 | `frontend/src/utils/statusPage.ts`<br>`frontend/src/utils/__tests__/statusPage.spec.ts` | 见本次提交 |

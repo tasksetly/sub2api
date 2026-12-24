@@ -21,7 +21,7 @@ export default {
     "candy": "Candy test",
     "description": "Check model answers to a fixed candy puzzle and compare recent results by group.",
     "rule": "A standalone integer 21 passes; 121, 210 and 21.5 do not. This measures performance on this puzzle only, not overall model capability.",
-    "failureNote": "Timeouts, API errors and empty answers are failures and are excluded from the pass rate.",
+    "failureNote": "Timeouts, API errors and empty answers trigger up to 3 additional retries (4 attempts total). Exhausted retries are recorded as request failures and excluded from the pass rate. Valid answers are scored as passed or not passed.",
     "question": "Puzzle and scoring rule",
     "refresh": "Refresh",
     "retry": "Try again",
@@ -59,7 +59,7 @@ export default {
     "fixedPrompt": "The candy test uses a fixed puzzle and scoring rule. The server supplies the prompt automatically.",
     "immutableType": "The test type cannot be changed after creation. Create another configuration for a different test type.",
     "publicNote": "Valid candy-test answers are published on the results page for inspection.",
-    "background": "The test is running in the background. You can leave this page; results will refresh on completion.",
+    "background": "The test is running in the background with up to 3 additional retries for request failures. You can leave this page. Results will refresh on completion.",
     "runFailed": "The test failed. Check the model, reasoning effort and upstream connection.",
     "runPassed": "This run passed.",
     "runIncorrect": "The candy answer did not contain a standalone 21 and was marked as not passed. Inspect the answer on the results page."

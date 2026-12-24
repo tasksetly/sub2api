@@ -359,7 +359,7 @@ func (s *IntelligenceTestService) QueueRun(ctx context.Context, id int64) (*Inte
 	}
 	go func() {
 		defer release()
-		jobCtx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		jobCtx, cancel := context.WithTimeout(context.Background(), intelligenceTestRunTimeout)
 		defer cancel()
 		result, runErr := s.executeRun(jobCtx, c)
 		s.finishRun(id, result, runErr)
@@ -465,7 +465,7 @@ dispatch:
 			defer wg.Done()
 			defer func() { <-s.runSlots }()
 			// Give each inference its own timeout so a slow SVG cannot exhaust another test's budget.
-			jobCtx, jobCancel := context.WithTimeout(context.Background(), 15*time.Minute)
+			jobCtx, jobCancel := context.WithTimeout(context.Background(), intelligenceTestRunTimeout)
 			defer jobCancel()
 			if _, err := s.run(jobCtx, id, &now); err != nil && !errors.Is(err, ErrIntelligenceTestAlreadyRunning) {
 				slog.Error("intelligence_test_run_failed", "config_id", id, "error", err)
@@ -485,11 +485,9 @@ func (s *IntelligenceTestService) runConfig(ctx context.Context, c *Intelligence
 		if s.gateway == nil {
 			result.ErrorMessage = "gateway service unavailable"
 		} else {
-			run, runErr := s.runThroughGateway(ctx, key, c)
-			applyIntelligenceTestRun(ctx, result, run, runErr)
-			if runErr != nil {
-				slog.Error("intelligence_test_upstream_failed", "config_id", c.ID, "error", runErr)
-			}
+			runIntelligenceTestWithRetry(ctx, result, func(attemptCtx context.Context) (*ScheduledTestResult, error) {
+				return s.runThroughGateway(attemptCtx, key, c)
+			})
 		}
 	} else if err != nil { result.ErrorMessage = "API key lookup failed" } else { result.ErrorMessage = "API key is not bound to a group" }
 	if result.FinishedAt.IsZero() { result.FinishedAt = time.Now(); result.LatencyMs = result.FinishedAt.Sub(started).Milliseconds() }
