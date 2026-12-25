@@ -1952,7 +1952,7 @@ export default {
         title: '上下文虚增检测',
         size: '检测输入规模',
         sizeOption: '约 {size}K tokens',
-        hint: '面向 OpenAI / Codex 文本模型，将完整请求的本地 token 估算与上游输入 usage 比较。虚增不超过 10% 通过，超过 10% 标记疑似虚增。每个账号会产生实际上游用量，大档位需要模型支持相应上下文，每次最多 5 分钟。',
+        hint: '面向 OpenAI / Codex、Claude 与 Gemini 文本模型，将完整请求的本地 token 估算与上游输入 usage 比较。虚增不超过 10% 通过，超过 10% 标记疑似虚增。每个账号会产生实际上游用量，大档位需要模型支持相应上下文，每次最多 5 分钟。',
         running: '正在发送上下文检测样本并等待输入 token 用量…',
         estimatedTokens: '本地估算输入 tokens',
         reportedTokens: '上游报告输入 tokens',
@@ -1973,8 +1973,8 @@ export default {
           cancelled: '已取消'
         },
         errors: {
-          unsupported_account: '请选择 OpenAI / Codex 账号进行上下文虚增检测',
-          unsupported_model: '请选择 GPT 或 OpenAI 推理文本模型，其他模型需要对应的分词器',
+          unsupported_account: '请选择 OpenAI / Codex、Claude 或 Gemini 账号进行上下文虚增检测',
+          unsupported_model: '请选择与账号平台匹配的 GPT、Claude 或 Gemini 文本模型',
           invalid_size: '检测输入规模需为 16K、64K、128K 或 275K tokens',
           missing_usage: '上游未返回有效的输入 token 用量，无法判定是否虚增'
         }

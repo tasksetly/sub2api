@@ -261,4 +261,34 @@ describe('AccountTestModal', () => {
     expect((wrapper.vm as any).status).toBe('error')
     expect(wrapper.text()).toContain('admin.accounts.contextTest.errors.missing_usage')
   })
+
+  it.each([
+    { platform: 'anthropic', model: 'claude-sonnet-4-6' },
+    { platform: 'gemini', model: 'gemini-2.5-pro' }
+  ])('$platform 账号支持上下文虚增检测', async ({ platform, model }) => {
+    getAvailableModels.mockResolvedValue([{ id: model, display_name: model }])
+    const result = {
+      model, estimated_input_tokens: 16000, reported_input_tokens: 16000,
+      ratio: 1, inflation_percent: 0, tolerance_percent: 10, inflated: false
+    }
+    global.fetch = vi.fn().mockResolvedValue(createStreamResponse([
+      `data: ${JSON.stringify({ type: 'context_result', data: result })}\n\n`,
+      'data: {"type":"test_complete","success":true}\n'
+    ])) as any
+    const wrapper = mountModal({ id: 42, name: platform, platform, type: 'apikey', status: 'active' })
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    ;(wrapper.vm as any).testMode = 'context'
+    await flushPromises()
+    await (wrapper.vm as any).startTest()
+    await flushPromises()
+
+    expect(JSON.parse((global.fetch as any).mock.calls[0][1].body)).toMatchObject({
+      model_id: model,
+      mode: 'context',
+      context_test_tokens: 16000
+    })
+    expect(wrapper.text()).toContain('admin.accounts.contextTest.passed')
+    expect((wrapper.vm as any).status).toBe('success')
+  })
 })

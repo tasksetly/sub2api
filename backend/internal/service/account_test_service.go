@@ -747,6 +747,9 @@ func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account
 		return s.sendErrorAndEnd(c, "Failed to create test payload")
 	}
 	applyAccountTestAnthropicOptions(c, payload)
+	if err := prepareClaudeAccountContextProbe(c, testModelID, payload); err != nil {
+		return s.sendErrorAndEnd(c, fmt.Sprintf("Failed to estimate context tokens: %s", err))
+	}
 	payloadBytes, _ := json.Marshal(payload)
 
 	// Send test_start event
@@ -807,6 +810,9 @@ func (s *AccountTestService) testClaudeVertexServiceAccountConnection(c *gin.Con
 		return s.sendErrorAndEnd(c, "Failed to create test payload")
 	}
 	applyAccountTestAnthropicOptions(c, payload)
+	if err := prepareClaudeAccountContextProbe(c, testModelID, payload); err != nil {
+		return s.sendErrorAndEnd(c, fmt.Sprintf("Failed to estimate context tokens: %s", err))
+	}
 	payloadBytes, _ := json.Marshal(payload)
 	vertexBody, err := buildVertexAnthropicRequestBody(payloadBytes)
 	if err != nil {
@@ -902,6 +908,9 @@ func (s *AccountTestService) testBedrockAccountConnection(c *gin.Context, ctx co
 		bedrockPayload["messages"] = []map[string]any{{"role": "user", "content": []map[string]any{{"type": "text", "text": strings.TrimSpace(prompts[0])}}}}
 	}
 	applyAccountTestAnthropicOptions(c, bedrockPayload)
+	if err := prepareClaudeAccountContextProbe(c, testModelID, bedrockPayload); err != nil {
+		return s.sendErrorAndEnd(c, fmt.Sprintf("Failed to estimate context tokens: %s", err))
+	}
 	bedrockBody, _ := json.Marshal(bedrockPayload)
 
 	// Smart routing requires streaming; ordinary account tests keep their existing mode.
@@ -2631,6 +2640,9 @@ func (s *AccountTestService) testGeminiAccountConnection(c *gin.Context, account
 		}
 	}
 	payload := createGeminiTestPayload(testModelID, prompt, benchmarkOptions)
+	if err := prepareGeminiAccountContextProbe(c, testModelID, payload); err != nil {
+		return s.sendErrorAndEnd(c, fmt.Sprintf("Failed to estimate context tokens: %s", err))
+	}
 
 	// Build request based on account type
 	var req *http.Request
@@ -2986,6 +2998,7 @@ func (s *AccountTestService) processGeminiStream(c *gin.Context, body io.Reader)
 		if resp, ok := data["response"].(map[string]any); ok && resp != nil {
 			data = resp
 		}
+		captureAccountContextUsage(c, data["usageMetadata"], "promptTokenCount")
 		if candidates, ok := data["candidates"].([]any); ok && len(candidates) > 0 {
 			if candidate, ok := candidates[0].(map[string]any); ok {
 				// Extract content first (before checking completion)
@@ -3115,6 +3128,12 @@ func (s *AccountTestService) processClaudeStream(c *gin.Context, body io.Reader)
 		eventType, _ := data["type"].(string)
 
 		switch eventType {
+		case "message_start":
+			if message, ok := data["message"].(map[string]any); ok {
+				captureAccountContextClaudeUsage(c, message["usage"])
+			}
+		case "message_delta":
+			captureAccountContextClaudeUsage(c, data["usage"])
 		case "content_block_delta":
 			if delta, ok := data["delta"].(map[string]any); ok {
 				if text, ok := delta["text"].(string); ok {

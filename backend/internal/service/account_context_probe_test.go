@@ -148,7 +148,10 @@ func TestAccountContextTestRejectsUnsupportedInputs(t *testing.T) {
 		size     int
 		code     string
 	}{
-		{PlatformAnthropic, "claude-sonnet-4-6", 16000, "unsupported_account"},
+		{PlatformGrok, "grok-4.3", 16000, "unsupported_account"},
+		{PlatformAnthropic, "gpt-5.4", 16000, "unsupported_model"},
+		{PlatformGemini, "claude-sonnet-4-6", 16000, "unsupported_model"},
+		{PlatformGemini, "gemini-2.5-flash-image", 16000, "unsupported_model"},
 		{PlatformOpenAI, "claude-sonnet-4-6", 16000, "unsupported_model"},
 		{PlatformOpenAI, "gpt-image-2", 16000, "unsupported_model"},
 		{PlatformOpenAI, "gpt-5.4", -1, "invalid_size"},
@@ -160,6 +163,134 @@ func TestAccountContextTestRejectsUnsupportedInputs(t *testing.T) {
 			err := svc.testAccountContext(c, &Account{Platform: tc.platform}, tc.model, tc.size)
 			require.Error(t, err)
 			require.Contains(t, recorder.Body.String(), `"code":"`+tc.code+`"`)
+		})
+	}
+}
+
+func TestAccountContextClaudeUsageAcrossEvents(t *testing.T) {
+	c, _ := newTestContext()
+	probe := &accountContextTestProbe{estimatedTokens: 16000}
+	c.Set(accountContextTestKey, probe)
+	body := strings.Join([]string{
+		`data: {"type":"message_start","message":{"usage":{"input_tokens":6000,"cache_creation_input_tokens":9000,"cache_read_input_tokens":1000,"output_tokens":1}}}`,
+		`data: {"type":"content_block_delta","delta":{"text":"OK"}}`,
+		`data: {"type":"message_delta","usage":{"output_tokens":2}}`,
+		`data: {"type":"message_stop"}`,
+	}, "\n\n")
+	require.NoError(t, (&AccountTestService{}).processClaudeStream(c, strings.NewReader(body)))
+	result, err := accountContextTestResult(probe)
+	require.NoError(t, err)
+	require.Equal(t, 16000, result.ReportedInputTokens)
+	require.False(t, result.Inflated)
+
+	// Output-only message_delta usage must not overwrite or fabricate input.
+	probe = &accountContextTestProbe{estimatedTokens: 16000}
+	c2, _ := newTestContext()
+	c2.Set(accountContextTestKey, probe)
+	deltaOnly := "data: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":5}}\n\ndata: {\"type\":\"message_stop\"}\n\n"
+	require.NoError(t, (&AccountTestService{}).processClaudeStream(c2, strings.NewReader(deltaOnly)))
+	_, err = accountContextTestResult(probe)
+	require.Error(t, err)
+}
+
+func TestAccountContextGeminiUsage(t *testing.T) {
+	for _, wrapped := range []bool{false, true} {
+		t.Run(fmt.Sprintf("wrapped=%v", wrapped), func(t *testing.T) {
+			usageMetadata := `"usageMetadata":{"promptTokenCount":16000,"cachedContentTokenCount":8000,"candidatesTokenCount":1,"totalTokenCount":16001}`
+			candidates := `"candidates":[{"content":{"parts":[{"text":"OK"}]},"finishReason":"STOP"}]`
+			chunk := `{"` + candidates + `,` + usageMetadata + `}`
+			if wrapped {
+				chunk = `{"response":` + chunk + `}`
+			}
+			c, _ := newTestContext()
+			probe := &accountContextTestProbe{estimatedTokens: 16000}
+			c.Set(accountContextTestKey, probe)
+			require.NoError(t, (&AccountTestService{}).processGeminiStream(c, strings.NewReader("data: "+chunk+"\n\n")))
+			result, err := accountContextTestResult(probe)
+			require.NoError(t, err)
+			// promptTokenCount already includes cachedContentTokenCount.
+			require.Equal(t, 16000, result.ReportedInputTokens)
+			require.False(t, result.Inflated)
+		})
+	}
+}
+
+func TestAccountContextProbeEstimatesClaudeAndGeminiPayloads(t *testing.T) {
+	claudePrompt, err := createAccountContextTestPrompt("claude-sonnet-4-6", 16000)
+	require.NoError(t, err)
+	for _, officialAPIKey := range []bool{true, false} {
+		account := &Account{
+			Platform: PlatformAnthropic, Type: AccountTypeAPIKey,
+			Credentials: map[string]any{"api_key": "test-key", "base_url": "https://relay.example.com"},
+		}
+		if officialAPIKey {
+			account.Credentials["base_url"] = "https://api.anthropic.com"
+		}
+		c, _ := newTestContext()
+		probe := &accountContextTestProbe{}
+		c.Set(accountContextTestKey, probe)
+		payload, err := createClaudeAccountTestPayload(account, "claude-sonnet-4-6", claudePrompt)
+		require.NoError(t, err)
+		require.NoError(t, prepareClaudeAccountContextProbe(c, "claude-sonnet-4-6", payload))
+		require.Equal(t, "claude-sonnet-4-6", probe.model)
+		require.InDelta(t, 16000, probe.estimatedTokens, 200)
+	}
+
+	geminiPrompt, err := createAccountContextTestPrompt("gemini-2.5-pro", 16000)
+	require.NoError(t, err)
+	geminiPayload := createGeminiTestPayload("gemini-2.5-pro", geminiPrompt)
+	c, _ := newTestContext()
+	probe := &accountContextTestProbe{}
+	c.Set(accountContextTestKey, probe)
+	require.NoError(t, prepareGeminiAccountContextProbe(c, "gemini-2.5-pro", geminiPayload))
+	require.Equal(t, "gemini-2.5-pro", probe.model)
+	require.InDelta(t, 16000, probe.estimatedTokens, 200)
+}
+
+func TestAccountContextTestEntryPointClaudeAndGemini(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		account   *Account
+		model     string
+		body      string
+		wantPath  string
+		modelSize string
+	}{
+		{
+			name: "claude",
+			account: &Account{
+				ID: 82, Platform: PlatformAnthropic, Type: AccountTypeAPIKey,
+				Credentials: map[string]any{"api_key": "test-key", "base_url": "https://api.anthropic.com"},
+			},
+			model:     "claude-sonnet-4-6",
+			body:      "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":8000,\"cache_creation_input_tokens\":11000,\"cache_read_input_tokens\":1000}}}\n\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"text\":\"OK\"}}\n\ndata: {\"type\":\"message_stop\"}\n\n",
+			wantPath:  "/v1/messages",
+			modelSize: "claude-sonnet-4-6",
+		},
+		{
+			name: "gemini",
+			account: &Account{
+				ID: 83, Platform: PlatformGemini, Type: AccountTypeAPIKey,
+				Credentials: map[string]any{"api_key": "test-key"},
+			},
+			model:     "gemini-2.5-pro",
+			body:      "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"OK\"}]}}],\"usageMetadata\":{\"promptTokenCount\":6000}}\n\ndata: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"OK\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":20000}}\n\n",
+			wantPath:  "/models/gemini-2.5-pro:streamGenerateContent",
+			modelSize: "gemini-2.5-pro",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &openAIAccountTestRepo{mockAccountRepoForGemini: mockAccountRepoForGemini{accountsByID: map[int64]*Account{tc.account.ID: tc.account}}}
+			upstream := &queuedHTTPUpstream{responses: []*http.Response{newJSONResponse(http.StatusOK, tc.body)}}
+			svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream, cfg: &config.Config{}}
+			c, recorder := newTestContext()
+			err := svc.TestAccountConnection(c, tc.account.ID, tc.model, "ignored prompt", AccountTestModeContext)
+			require.NoError(t, err)
+			require.Len(t, upstream.requests, 1)
+			require.Contains(t, upstream.requests[0].URL.Path, tc.wantPath)
+			require.Contains(t, recorder.Body.String(), `"model":"`+tc.modelSize+`"`)
+			require.Contains(t, recorder.Body.String(), `"reported_input_tokens":20000`)
+			require.Contains(t, recorder.Body.String(), `"inflated":true`)
 		})
 	}
 }

@@ -1851,7 +1851,7 @@ export default {
         title: 'Context Inflation Check',
         size: 'Probe input size',
         sizeOption: 'About {size}K tokens',
-        hint: 'For OpenAI / Codex text models. Compares the local token estimate for the complete request with upstream input usage. Inflation up to 10% passes, and higher values are flagged. Each account consumes actual upstream usage. Larger probes require a matching context window. Each check has a five-minute timeout.',
+        hint: 'For OpenAI / Codex, Claude and Gemini text models. Compares the local token estimate for the complete request with upstream input usage. Inflation up to 10% passes, and higher values are flagged. Each account consumes actual upstream usage. Larger probes require a matching context window. Each check has a five-minute timeout.',
         running: 'Sending the context probe and waiting for input token usage…',
         estimatedTokens: 'Locally estimated input tokens',
         reportedTokens: 'Upstream input tokens',
@@ -1872,8 +1872,8 @@ export default {
           cancelled: 'Cancelled'
         },
         errors: {
-          unsupported_account: 'Select an OpenAI / Codex account for context inflation checks',
-          unsupported_model: 'Select a GPT or OpenAI reasoning text model. Other model families require their own tokenizer',
+          unsupported_account: 'Select an OpenAI / Codex, Claude or Gemini account for context inflation checks',
+          unsupported_model: 'Select a GPT, Claude or Gemini text model matching the account platform',
           invalid_size: 'Probe input size must be 16K, 64K, 128K or 275K tokens',
           missing_usage: 'The upstream returned no valid input token usage, so inflation cannot be determined'
         }

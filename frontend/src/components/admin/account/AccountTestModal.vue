@@ -81,13 +81,13 @@
         />
       </div>
 
-      <div v-if="isOpenAIAccount" class="space-y-1.5">
+      <div v-if="supportsTestMode" class="space-y-1.5">
         <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
           {{ t('admin.accounts.openai.testMode') }}
         </label>
         <Select
           v-model="testMode"
-          :options="openAITestModeOptions"
+          :options="testModeOptions"
           :disabled="status === 'connecting'"
         />
       </div>
@@ -456,13 +456,23 @@ const uploadAudioName = ref('')
 const imageFileInput = ref<HTMLInputElement | null>(null)
 const audioFileInput = ref<HTMLInputElement | null>(null)
 const isOpenAIAccount = computed(() => props.account?.platform === 'openai')
-const isContextTest = computed(() => isOpenAIAccount.value && testMode.value === 'context')
+const supportsContextTest = computed(
+  () => ['openai', 'anthropic', 'gemini'].includes(props.account?.platform || '')
+)
+const supportsTestMode = computed(() => supportsContextTest.value)
+const isContextTest = computed(() => supportsContextTest.value && testMode.value === 'context')
 const isGrokAccount = computed(() => props.account?.platform === 'grok')
 const openAITestModeOptions = computed(() => [
   { value: 'default', label: t('admin.accounts.openai.testModeDefault') },
   { value: 'compact', label: t('admin.accounts.openai.testModeCompact') },
   { value: 'context', label: t('admin.accounts.contextTest.title') }
 ])
+const testModeOptions = computed(() => (isOpenAIAccount.value
+  ? openAITestModeOptions.value
+  : [
+      { value: 'default', label: t('admin.accounts.openai.testModeDefault') },
+      { value: 'context', label: t('admin.accounts.contextTest.title') }
+    ]))
 const grokTestModeOptions = computed(() => [
   { value: 'text', label: t('admin.accounts.grok.testModeText') },
   { value: 'image', label: t('admin.accounts.grok.testModeImage') },
@@ -519,7 +529,7 @@ const showModelSelect = computed(() => {
 
 const modelOptionsForMode = computed(() => {
   if (isContextTest.value) {
-    return availableModels.value.filter(model => !/image|audio|realtime/i.test(model.id))
+    return availableModels.value.filter(model => !/image|audio|realtime|tts|embedding|live/i.test(model.id))
   }
   if (!isGrokAccount.value) return availableModels.value
   if (grokTestMode.value === 'image') {
@@ -908,7 +918,7 @@ const startTest = async () => {
       model_id: showModelSelect.value ? selectedModelId.value : '',
       prompt: supportsPromptInput.value ? testPrompt.value.trim() : ''
     }
-    if (isOpenAIAccount.value) {
+    if (supportsTestMode.value && testMode.value !== 'default') {
       requestBody.mode = testMode.value
     }
     if (isContextTest.value) {
