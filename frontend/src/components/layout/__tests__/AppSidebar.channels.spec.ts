@@ -18,9 +18,11 @@ vi.mock('@/stores', () => ({
   useAppStore: () => app,
   useAuthStore: () => auth,
   useOnboardingStore: () => ({}),
+  useTicketNotificationStore: () => ({ hasPendingTickets: false }),
   useAdminSettingsStore: () => ({ customMenuItems: [], fetch: vi.fn() })
 }))
-vi.mock('vue-router', () => ({
+vi.mock('vue-router', async (importOriginal) => ({
+  ...await importOriginal<typeof import('vue-router')>(),
   useRoute: () => ({ path: '/admin/channels/monitor' }),
   useRouter: () => ({})
 }))
@@ -36,7 +38,7 @@ function renderLinks() {
   return () => wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))
 }
 
-describe('channel navigation', () => {
+describe('sidebar navigation', () => {
   beforeEach(() => {
     auth.isAdmin = true
     auth.isSimpleMode = true
@@ -70,7 +72,17 @@ describe('channel navigation', () => {
     expect(links().includes('/admin/channels/monitor')).toBe(isAdmin)
   })
 
-  it('keeps one copy of each link in the full admin sidebar', () => {
+  it.each([
+    { isAdmin: true, isSimpleMode: true },
+    { isAdmin: true, isSimpleMode: false },
+    { isAdmin: false, isSimpleMode: true },
+    { isAdmin: false, isSimpleMode: false }
+  ])('shows one self-service invoice link (admin=$isAdmin, simple=$isSimpleMode)', (mode) => {
+    Object.assign(auth, mode)
+    expect(renderLinks()().filter((link) => link === '/invoices')).toHaveLength(1)
+  })
+
+  it('keeps one copy of each channel link in the full admin sidebar', () => {
     auth.isSimpleMode = false
     const links = renderLinks()
     for (const path of ['/available-channels', '/monitor', '/admin/channels/monitor', '/admin/channels/pricing']) {
