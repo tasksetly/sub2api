@@ -191,6 +191,15 @@ export async function exportCodes(filters?: {
   return response.data
 }
 
+export async function getInvoicePayment(id: number) {
+  const { data } = await apiClient.get<{ paid_amount: string | null; invoice_reserved: boolean }>(`/admin/redeem-codes/${id}/invoice-payment`)
+  return data
+}
+
+export async function setInvoicePayment(id: number, paidAmount: string) {
+  await apiClient.put(`/admin/redeem-codes/${id}/invoice-payment`, { paid_amount: paidAmount })
+}
+
 export const redeemAPI = {
   list,
   getById,
@@ -200,7 +209,9 @@ export const redeemAPI = {
   batchUpdate,
   expire,
   getStats,
-  exportCodes
+  exportCodes,
+  getInvoicePayment,
+  setInvoicePayment
 }
 
 export default redeemAPI

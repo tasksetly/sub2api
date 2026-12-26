@@ -25,6 +25,8 @@ const invoiceMinimumAmount = "100.00"
 
 type InvoiceApplicationInput struct {
 	PaymentOrderIDs    []int64       `json:"payment_order_ids"`
+	RedeemCodeIDs      []int64       `json:"redeem_code_ids"`
+	ConfirmedAmount    string        `json:"confirmed_amount,omitempty"`
 	InvoiceType        string        `json:"invoice_type"`
 	InvoiceSubjectType string        `json:"invoice_subject_type,omitempty"`
 	CompanyMode        string        `json:"company_mode,omitempty"`
@@ -52,6 +54,7 @@ type InvoiceApplication struct {
 	BalanceHoldAmount    *string           `json:"balance_hold_amount,omitempty"`
 	BalanceChargedAmount *string           `json:"balance_charged_amount,omitempty"`
 	OrderIDs             []int64           `json:"order_ids"`
+	RedeemCodeIDs        []int64           `json:"redeem_code_ids,omitempty"`
 	RemoteData           json.RawMessage   `json:"remote_data,omitempty"`
 	InvoiceSpecs         []json.RawMessage `json:"invoice_specs"`
 	ErrorCode            string            `json:"error_code,omitempty"`
@@ -114,11 +117,8 @@ func (s *InvoiceApplicationService) Preview(ctx context.Context, userID int64, i
 	if err != nil {
 		return nil, err
 	}
-	amount, err := s.validateAndSumOrders(ctx, userID, input.PaymentOrderIDs, false)
+	amount, err := s.quoteInvoiceSources(ctx, userID, input)
 	if err != nil {
-		return nil, err
-	}
-	if err := s.ensureOrdersUnclaimed(ctx, input.PaymentOrderIDs); err != nil {
 		return nil, err
 	}
 	body, err := marshalInvoicePayload(input, amount, "")
@@ -137,6 +137,7 @@ func (s *InvoiceApplicationService) Preview(ctx context.Context, userID int64, i
 		return nil, fmt.Errorf("check user balance for invoice preview: %w", err)
 	}
 	quote.data["userBalanceSufficient"] = json.RawMessage(strconv.FormatBool(balanceSufficient))
+	quote.data["invoiceAmount"] = json.RawMessage(strconv.Quote(amount.StringFixed(2)))
 	return json.Marshal(quote.data)
 }
 
@@ -145,9 +146,15 @@ func (s *InvoiceApplicationService) Create(ctx context.Context, userID int64, in
 	if err != nil {
 		return nil, err
 	}
-	amount, orderIDs, err := s.reserveOrders(ctx, userID, input)
+	amount, err := s.quoteInvoiceSources(ctx, userID, input)
 	if err != nil {
 		return nil, err
+	}
+	if len(input.RedeemCodeIDs) != 0 {
+		confirmed, err := parseInvoiceAmount(input.ConfirmedAmount)
+		if err != nil || !confirmed.Equal(amount) {
+			return nil, invoiceSourceAmountChanged()
+		}
 	}
 	confirmedFee, err := parseInvoiceAmount(input.ConfirmedFee)
 	if err != nil {
@@ -175,7 +182,7 @@ func (s *InvoiceApplicationService) Create(ctx context.Context, userID int64, in
 	if err != nil {
 		return nil, err
 	}
-	applicationID, err := s.persistApplication(ctx, userID, clientOrderNo, input, amount, orderIDs, body, quote.fee)
+	applicationID, err := s.persistApplication(ctx, userID, clientOrderNo, input, amount, body, quote.fee)
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +228,7 @@ func (s *InvoiceApplicationService) List(ctx context.Context, userID int64) ([]I
 		args[i] = applications[i].ID
 		marks[i] = "$" + strconv.Itoa(i+1)
 	}
-	orderRows, err := s.db.QueryContext(ctx, `SELECT application_id, payment_order_id FROM invoice_application_orders WHERE application_id IN (`+strings.Join(marks, ",")+")", args...)
+	orderRows, err := s.db.QueryContext(ctx, `SELECT application_id, source_id, is_redeem FROM (`+invoiceApplicationSourcesSQL+`) sources WHERE application_id IN (`+strings.Join(marks, ",")+")", args...)
 	if err != nil {
 		return nil, fmt.Errorf("list invoice application orders: %w", err)
 	}
@@ -232,12 +239,13 @@ func (s *InvoiceApplicationService) List(ctx context.Context, userID int64) ([]I
 		applications[i].OrderIDs = make([]int64, 0, 2)
 	}
 	for orderRows.Next() {
-		var applicationID, orderID int64
-		if err := orderRows.Scan(&applicationID, &orderID); err != nil {
+		var applicationID, sourceID int64
+		var isRedeem bool
+		if err := orderRows.Scan(&applicationID, &sourceID, &isRedeem); err != nil {
 			return nil, err
 		}
 		if index, ok := byID[applicationID]; ok {
-			applications[index].OrderIDs = append(applications[index].OrderIDs, orderID)
+			applications[index].appendSource(sourceID, isRedeem)
 		}
 	}
 	return applications, orderRows.Err()
@@ -383,25 +391,38 @@ func definitiveInvoiceRejection(err *invoice.APIError, retry bool) bool {
 	}
 }
 
-func (s *InvoiceApplicationService) reserveOrders(ctx context.Context, userID int64, input InvoiceApplicationInput) (decimal.Decimal, []int64, error) {
+func (s *InvoiceApplicationService) quoteInvoiceSources(ctx context.Context, userID int64, input InvoiceApplicationInput) (decimal.Decimal, error) {
 	if err := validateInvoiceInput(input); err != nil {
-		return decimal.Zero, nil, err
+		return decimal.Zero, err
 	}
-	orderIDs := uniquePositiveOrderIDs(input.PaymentOrderIDs)
-	if len(orderIDs) == 0 || len(orderIDs) != len(input.PaymentOrderIDs) || len(orderIDs) > 100 {
-		return decimal.Zero, nil, infraerrors.BadRequest("INVALID_INVOICE_ORDERS", "select between 1 and 100 distinct payment orders")
+	count := len(input.PaymentOrderIDs) + len(input.RedeemCodeIDs)
+	if count < 1 || count > 100 || len(uniquePositiveOrderIDs(input.PaymentOrderIDs)) != len(input.PaymentOrderIDs) ||
+		len(uniquePositiveOrderIDs(input.RedeemCodeIDs)) != len(input.RedeemCodeIDs) {
+		return decimal.Zero, infraerrors.BadRequest("INVALID_INVOICE_ORDERS", "select 1 to 100 distinct payment orders or redemption records")
 	}
-	amount, err := sumEligibleOrders(ctx, s.db, userID, orderIDs, false)
+	amount, err := sumInvoiceSources(ctx, s.db, userID, input, false)
 	if err != nil {
-		return decimal.Zero, nil, err
+		return decimal.Zero, err
 	}
-	if err := s.ensureOrdersUnclaimed(ctx, orderIDs); err != nil {
-		return decimal.Zero, nil, err
+	return amount, s.ensureOrdersUnclaimed(ctx, input.PaymentOrderIDs)
+}
+
+func sumInvoiceSources(ctx context.Context, q invoiceQueryer, userID int64, input InvoiceApplicationInput, lock bool) (decimal.Decimal, error) {
+	amount, err := sumEligibleOrders(ctx, q, userID, input.PaymentOrderIDs, lock)
+	if err != nil {
+		return decimal.Zero, err
 	}
-	return amount, orderIDs, nil
+	redeemAmount, err := sumInvoiceRedeems(ctx, q, userID, input.RedeemCodeIDs, lock)
+	if err != nil {
+		return decimal.Zero, err
+	}
+	return validateInvoiceTotal(amount.Add(redeemAmount))
 }
 
 func (s *InvoiceApplicationService) ensureOrdersUnclaimed(ctx context.Context, orderIDs []int64) error {
+	if len(orderIDs) == 0 {
+		return nil
+	}
 	marks := make([]string, len(orderIDs))
 	args := make([]any, len(orderIDs))
 	for index, orderID := range orderIDs {
@@ -419,25 +440,14 @@ func (s *InvoiceApplicationService) ensureOrdersUnclaimed(ctx context.Context, o
 	return nil
 }
 
-func (s *InvoiceApplicationService) validateAndSumOrders(ctx context.Context, userID int64, orderIDs []int64, lock bool) (decimal.Decimal, error) {
-	if err := s.requireDatabase(); err != nil {
-		return decimal.Zero, err
-	}
-	if len(orderIDs) == 0 || len(orderIDs) > 100 {
-		return decimal.Zero, infraerrors.BadRequest("INVALID_INVOICE_ORDERS", "select between 1 and 100 payment orders")
-	}
-	ids := uniquePositiveOrderIDs(orderIDs)
-	if len(ids) != len(orderIDs) {
-		return decimal.Zero, infraerrors.BadRequest("INVALID_INVOICE_ORDERS", "payment order IDs must be distinct positive integers")
-	}
-	return sumEligibleOrders(ctx, s.db, userID, ids, lock)
-}
-
 type invoiceQueryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
 func sumEligibleOrders(ctx context.Context, queryer invoiceQueryer, userID int64, orderIDs []int64, lock bool) (decimal.Decimal, error) {
+	if len(orderIDs) == 0 {
+		return decimal.Zero, nil
+	}
 	args := []any{userID}
 	marks := make([]string, len(orderIDs))
 	for i, orderID := range orderIDs {
@@ -485,6 +495,10 @@ func sumEligibleOrders(ctx context.Context, queryer invoiceQueryer, userID int64
 	if count != len(orderIDs) {
 		return decimal.Zero, infraerrors.NotFound("INVOICE_ORDER_NOT_FOUND", "one or more payment orders were not found")
 	}
+	return total, nil
+}
+
+func validateInvoiceTotal(total decimal.Decimal) (decimal.Decimal, error) {
 	if total.LessThanOrEqual(decimal.RequireFromString(invoiceMinimumAmount)) {
 		return decimal.Zero, infraerrors.BadRequest("INVOICE_AMOUNT_TOO_LOW", "invoice amount must be greater than 100.00 CNY")
 	}
@@ -601,24 +615,28 @@ func marshalInvoicePayload(input InvoiceApplicationInput, amount decimal.Decimal
 	return body, nil
 }
 
-func (s *InvoiceApplicationService) persistApplication(ctx context.Context, userID int64, clientOrderNo string, input InvoiceApplicationInput, amount decimal.Decimal, orderIDs []int64, body []byte, fee decimal.Decimal) (int64, error) {
+func invoiceSourceAmountChanged() error {
+	return infraerrors.Conflict("INVOICE_ORDER_CHANGED", "invoiceable amounts changed, preview again")
+}
+
+func (s *InvoiceApplicationService) persistApplication(ctx context.Context, userID int64, clientOrderNo string, input InvoiceApplicationInput, amount decimal.Decimal, body []byte, fee decimal.Decimal) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("begin invoice persistence: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	currentAmount, err := sumEligibleOrders(ctx, tx, userID, orderIDs, true)
+	currentAmount, err := sumInvoiceSources(ctx, tx, userID, input, true)
 	if err != nil {
 		return 0, err
 	}
 	if !currentAmount.Equal(amount) {
-		return 0, infraerrors.Conflict("INVOICE_ORDER_CHANGED", "payment order amounts changed, refresh and try again")
+		return 0, invoiceSourceAmountChanged()
 	}
 	applicationID, err := insertInvoiceApplication(ctx, tx, userID, clientOrderNo, input, amount, body, fee)
 	if err != nil {
 		return 0, err
 	}
-	for _, orderID := range orderIDs {
+	for _, orderID := range input.PaymentOrderIDs {
 		result, err := tx.ExecContext(ctx, `INSERT INTO invoice_application_orders(application_id, payment_order_id, reserved) VALUES ($1, $2, TRUE) ON CONFLICT DO NOTHING`, applicationID, orderID)
 		if err != nil {
 			return 0, fmt.Errorf("reserve payment order for invoice: %w", err)
@@ -626,6 +644,9 @@ func (s *InvoiceApplicationService) persistApplication(ctx context.Context, user
 		if affected, _ := result.RowsAffected(); affected != 1 {
 			return 0, infraerrors.Conflict("INVOICE_ORDER_RESERVED", "one or more payment orders already belong to an invoice application")
 		}
+	}
+	if err := reserveInvoiceRedeems(ctx, tx, applicationID, input.RedeemCodeIDs); err != nil {
+		return 0, err
 	}
 	if err := holdInvoiceBalance(ctx, tx, userID, fee); err != nil {
 		return 0, err
@@ -664,20 +685,32 @@ func (s *InvoiceApplicationService) loadApplication(ctx context.Context, userID,
 	if err != nil {
 		return nil, fmt.Errorf("load invoice application: %w", err)
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT payment_order_id FROM invoice_application_orders WHERE application_id = $1 ORDER BY payment_order_id`, applicationID)
+	rows, err := s.db.QueryContext(ctx, `SELECT source_id, is_redeem FROM (`+invoiceApplicationSourcesSQL+`) sources WHERE application_id = $1 ORDER BY source_id`, applicationID)
 	if err != nil {
 		return nil, fmt.Errorf("load invoice application orders: %w", err)
 	}
 	defer rows.Close()
 	application.OrderIDs = make([]int64, 0, 2)
 	for rows.Next() {
-		var orderID int64
-		if err := rows.Scan(&orderID); err != nil {
+		var sourceID int64
+		var isRedeem bool
+		if err := rows.Scan(&sourceID, &isRedeem); err != nil {
 			return nil, err
 		}
-		application.OrderIDs = append(application.OrderIDs, orderID)
+		application.appendSource(sourceID, isRedeem)
 	}
 	return application, rows.Err()
+}
+
+const invoiceApplicationSourcesSQL = `SELECT application_id, payment_order_id AS source_id, FALSE AS is_redeem FROM invoice_application_orders
+	UNION ALL SELECT application_id, redeem_code_id, TRUE FROM invoice_application_redeems`
+
+func (a *InvoiceApplication) appendSource(id int64, isRedeem bool) {
+	if isRedeem {
+		a.RedeemCodeIDs = append(a.RedeemCodeIDs, id)
+	} else {
+		a.OrderIDs = append(a.OrderIDs, id)
+	}
 }
 
 type invoiceScanner interface {
@@ -830,6 +863,9 @@ func (s *InvoiceApplicationService) rejectApplication(ctx context.Context, userI
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE invoice_application_orders SET reserved = FALSE WHERE application_id = $1`, applicationID); err != nil {
 		return false, fmt.Errorf("release rejected invoice payment orders: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE invoice_application_redeems SET reserved = FALSE WHERE application_id = $1`, applicationID); err != nil {
+		return false, fmt.Errorf("release rejected invoice redemptions: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("commit rejected invoice update: %w", err)

@@ -155,9 +155,19 @@ export interface InvoiceEnterpriseVerification {
   suggested?: { title?: string; taxNumber?: string }
 }
 
+export interface InvoiceRedeem {
+  id: number
+  type: 'balance' | 'subscription'
+  used_at: string
+  paid_amount: string | null
+  invoice_reserved: boolean
+}
+
 export interface InvoiceApplicationInput {
   confirmed_fee?: string
   payment_order_ids: number[]
+  redeem_code_ids?: number[]
+  confirmed_amount?: string
   invoice_type: string
   invoice_subject_type?: 'company'
   company_mode?: 'random' | 'fixed'
@@ -192,6 +202,7 @@ export interface InvoiceApplication {
   balance_hold_amount?: string
   balance_charged_amount?: string
   order_ids: number[]
+  redeem_code_ids?: number[]
   remote_data?: Record<string, unknown>
   invoice_specs?: InvoiceSpec[]
   error_code?: string

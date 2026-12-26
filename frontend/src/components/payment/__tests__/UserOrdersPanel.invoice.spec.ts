@@ -3,12 +3,14 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { defineComponent } from 'vue'
 import type { InvoiceApplication, PaymentOrder } from '@/types/payment'
 import UserOrdersPanel from '../UserOrdersPanel.vue'
+import InvoiceApplicationPanel from '../InvoiceApplicationPanel.vue'
 import Pagination from '@/components/common/Pagination.vue'
 
 const api = vi.hoisted(() => ({
   getMyOrders: vi.fn(),
   getRefundEligibleProviders: vi.fn(),
   getInvoiceOptions: vi.fn(),
+  getInvoiceRedeems: vi.fn(),
   listInvoices: vi.fn(),
   getInvoice: vi.fn(),
   previewInvoice: vi.fn(),
@@ -49,17 +51,46 @@ beforeEach(() => {
   api.getRefundEligibleProviders.mockResolvedValue({ data: { provider_instance_ids: [] } })
   api.getInvoiceOptions.mockResolvedValue({ data: { types: ['电子普通发票'], categories: ['咨询服务费'] } })
   api.listInvoices.mockResolvedValue({ data: [] })
+  api.getInvoiceRedeems.mockResolvedValue({ data: { items: [], total: 0 } })
   api.previewInvoice.mockResolvedValue({ data: { chargedAmount: '5.25', balanceSufficient: true, userBalanceSufficient: true } })
   api.createInvoice.mockResolvedValue({ data: { id: 1, status: 'processing' } })
 })
 
 async function openBills() {
   const wrapper = mount(UserOrdersPanel, {
-    global: { stubs: { OrderTable, BaseDialog, Select: true, Pagination: true, Icon: true } },
+    global: { stubs: { OrderTable, BaseDialog, Select: true, Pagination: true, Icon: true, RouterLink: true } },
   })
   await flushPromises()
   return wrapper
 }
+
+describe('standalone invoice page', () => {
+  it('combines verified redemptions and online orders with the same ID', async () => {
+    api.getMyOrders.mockResolvedValue({ data: { items: [order(7, 60)], total: 1 } })
+    api.getInvoiceRedeems.mockResolvedValue({ data: { total: 3, items: [
+      { id: 7, type: 'balance', paid_amount: '40.01', used_at: '2026-12-26', invoice_reserved: false },
+      { id: 8, type: 'balance', paid_amount: null, used_at: '2026-12-26', invoice_reserved: false },
+      { id: 9, type: 'subscription', paid_amount: '120.00', used_at: '2026-12-26', invoice_reserved: true },
+    ] } })
+    api.previewInvoice.mockResolvedValue({ data: { invoiceAmount: '100.01', chargedAmount: '5.25', balanceSufficient: true, userBalanceSufficient: true } })
+    const wrapper = mount(InvoiceApplicationPanel, { global: { stubs: { BaseDialog, Pagination: true, Icon: true, RouterLink: true } } })
+    await flushPromises()
+    const [online, verified, unverified, reserved] = wrapper.findAll('input[type=checkbox]')
+    expect(unverified.attributes('disabled')).toBeDefined()
+    expect(reserved.attributes('disabled')).toBeDefined()
+    await online.setValue(true)
+    await verified.setValue(true)
+    const button = (key: string) => wrapper.findAll('button').find(item => item.text() === `payment.invoice.${key}`)!
+    await button('apply').trigger('click')
+    await flushPromises()
+    await button('preview').trigger('click')
+    await flushPromises()
+    expect(api.previewInvoice).toHaveBeenCalledWith(expect.objectContaining({ payment_order_ids: [7], redeem_code_ids: [7] }))
+    await button('submit').trigger('click')
+    await flushPromises()
+    expect(api.createInvoice).toHaveBeenCalledWith(expect.objectContaining({ payment_order_ids: [7], redeem_code_ids: [7], confirmed_amount: '100.01', confirmed_fee: '5.25' }))
+  })
+})
 
 describe('billing invoice entry', () => {
   it('requires a combined paid amount strictly greater than 100', async () => {

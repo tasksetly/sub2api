@@ -37,7 +37,7 @@ func TestSumInvoiceBillsRequiresMoreThanOneHundred(t *testing.T) {
 				rows.AddRow(ids[index], "COMPLETED", amount, "0.00", []byte(`{"currency":"CNY"}`))
 			}
 			mock.ExpectQuery("SELECT id, status, pay_amount::text").WillReturnRows(rows)
-			amount, err := sumEligibleOrders(context.Background(), db, 7, ids, false)
+			amount, err := sumInvoiceSources(context.Background(), db, 7, InvoiceApplicationInput{PaymentOrderIDs: ids}, false)
 			if tc.want == "" {
 				if infraerrors.Reason(err) != "INVOICE_AMOUNT_TOO_LOW" {
 					t.Fatalf("unexpected error: %v", err)
@@ -100,6 +100,7 @@ func TestRejectedInvoiceReleasesFeeAndOrdersOnce(t *testing.T) {
 	mock.ExpectQuery("UPDATE users SET balance").WithArgs(int64(7), "5.25", "0.00").WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(7))
 	mock.ExpectExec("UPDATE invoice_applications").WithArgs(int64(10), apiErr.Code, apiErr.Message).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("UPDATE invoice_application_orders SET reserved = FALSE").WithArgs(int64(10)).WillReturnResult(sqlmock.NewResult(0, 2))
+	mock.ExpectExec("UPDATE invoice_application_redeems SET reserved = FALSE").WithArgs(int64(10)).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 	if rejected, err := service.rejectApplication(context.Background(), 7, 10, apiErr); err != nil || !rejected {
 		t.Fatalf("rejected = %v, error = %v", rejected, err)

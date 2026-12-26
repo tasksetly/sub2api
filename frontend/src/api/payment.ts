@@ -15,7 +15,8 @@ import type {
   InvoiceApplication,
   InvoiceApplicationInput,
   InvoiceFeePreview,
-  InvoiceOptions
+  InvoiceOptions,
+  InvoiceRedeem
 } from '@/types/payment'
 import type { BasePaginationResponse } from '@/types'
 
@@ -60,6 +61,10 @@ export const paymentAPI = {
 
   getInvoiceOptions() {
     return apiClient.get<InvoiceOptions>('/payment/invoices/options')
+  },
+
+  getInvoiceRedeems(params: { page: number; page_size: number }) {
+    return apiClient.get<BasePaginationResponse<InvoiceRedeem>>('/payment/invoices/redeems', { params })
   },
 
   previewInvoice(data: InvoiceApplicationInput) {

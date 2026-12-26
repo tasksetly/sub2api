@@ -25,6 +25,40 @@ func NewPaymentHandler(paymentService *service.PaymentService, configService *se
 	}
 }
 
+// GetInvoiceRedeemPayment reads the amount verified for a card-store redemption.
+func (h *PaymentHandler) GetInvoiceRedeemPayment(c *gin.Context) {
+	id, ok := parseIDParam(c, "id")
+	if !ok {
+		return
+	}
+	payment, err := h.paymentService.InvoiceApplications().GetInvoiceRedeemPayment(c.Request.Context(), id)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, payment)
+}
+
+// SetInvoiceRedeemPayment records a verified CNY amount; an explicit empty string removes it.
+func (h *PaymentHandler) SetInvoiceRedeemPayment(c *gin.Context) {
+	id, ok := parseIDParam(c, "id")
+	if !ok {
+		return
+	}
+	var req struct {
+		PaidAmount *string `json:"paid_amount"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || req.PaidAmount == nil {
+		response.BadRequest(c, "paid_amount is required")
+		return
+	}
+	if err := h.paymentService.InvoiceApplications().SetInvoiceRedeemPayment(c.Request.Context(), id, *req.PaidAmount); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, gin.H{"message": "updated"})
+}
+
 // --- Dashboard ---
 
 // GetDashboard returns payment dashboard statistics.

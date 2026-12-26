@@ -137,6 +137,7 @@ var auditActionOverrides = map[string]string{
 	"DELETE /api/v1/admin/backups/:id":                        "admin.backups.delete",
 	"PUT /api/v1/admin/backups/s3-config":                     "admin.backups.s3_config.update",
 	"PUT /api/v1/admin/payment/invoice-settings":              "admin.payment.invoice_settings.update",
+	"PUT /api/v1/admin/redeem-codes/:id/invoice-payment":      "admin.redeem_codes.invoice_payment.update",
 	"POST /api/v1/admin/settings/admin-api-key/regenerate":    "admin.admin_api_key.regenerate",
 	"DELETE /api/v1/admin/settings/admin-api-key":             "admin.admin_api_key.delete",
 	"PUT /api/v1/admin/prompt-audit/config":                   "admin.prompt_audit.config.update",

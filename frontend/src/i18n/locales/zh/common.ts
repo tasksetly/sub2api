@@ -223,6 +223,7 @@ export default {
     logout: '退出登录',
     mySubscriptions: '我的订阅',
     buySubscription: '充值/订阅',
+    invoices: '自助开票',
     recharge: '充值',
     subscribe: '订阅',
     docs: '文档',

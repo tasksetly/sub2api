@@ -422,6 +422,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/invoices',
+    name: 'SelfServiceInvoices',
+    component: () => import('@/views/user/InvoiceView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Self-service Invoicing',
+      titleKey: 'nav.invoices',
+      descriptionKey: 'payment.invoice.selfServiceDescription'
+    }
+  },
+  {
     // 我的订单已合并到充值页底部，旧链接重定向过去
     path: '/orders',
     name: 'OrderList',

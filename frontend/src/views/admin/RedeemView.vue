@@ -198,6 +198,10 @@
                 </svg>
                 <span class="text-xs">{{ t('common.delete') }}</span>
               </button>
+              <button v-else-if="row.status === 'used' && (row.type === 'balance' || row.type === 'subscription')"
+                type="button" class="btn btn-secondary !px-2 !py-1 text-xs" @click="openInvoicePayment(row.id)">
+                {{ t('payment.invoice.verifyRedemption') }}
+              </button>
               <span v-else class="text-gray-400 dark:text-dark-500">-</span>
             </div>
           </template>
@@ -607,6 +611,26 @@
         </div>
       </div>
     </Teleport>
+    <BaseDialog :show="invoicePaymentID !== null" :title="`${t('payment.invoice.verifyRedemption')} #${invoicePaymentID ?? ''}`" width="narrow" @close="closeInvoicePayment">
+      <p v-if="invoicePaymentLoading" role="status" class="text-sm text-gray-500">{{ t('common.loading') }}</p>
+      <p v-else-if="invoicePaymentError" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ invoicePaymentError }}</p>
+      <p v-else-if="invoicePaymentReserved" class="text-sm text-gray-500">
+        {{ t('payment.invoice.alreadyApplied') }} · {{ verifiedAmount }} CNY
+      </p>
+      <form v-else class="space-y-4" @submit.prevent="saveInvoicePayment(verifiedAmount)">
+        <p class="text-sm text-gray-600 dark:text-gray-300">{{ t('payment.invoice.verifyRedemptionHint') }}</p>
+        <label class="block">
+          <span class="input-label">{{ t('payment.invoice.verifiedAmount') }}</span>
+          <input v-model.trim="verifiedAmount" type="text" inputmode="decimal" maxlength="13" class="input" :disabled="invoicePaymentSaving" />
+        </label>
+        <div class="flex flex-wrap justify-end gap-2">
+          <button v-if="hadVerifiedAmount" type="button" class="btn btn-secondary" :disabled="invoicePaymentSaving" @click="saveInvoicePayment('')">
+            {{ t('payment.invoice.clearVerification') }}
+          </button>
+          <button type="submit" class="btn btn-primary" :disabled="invoicePaymentSaving || !verifiedAmount">{{ t('common.save') }}</button>
+        </div>
+      </form>
+    </BaseDialog>
   </AppLayout>
 </template>
 
@@ -614,6 +638,8 @@
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
+import { extractI18nErrorMessage } from '@/utils/apiError'
+import BaseDialog from '@/components/common/BaseDialog.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { useTableSelection } from '@/composables/useTableSelection'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
@@ -646,6 +672,52 @@ const { t } = useI18n()
 const appStore = useAppStore()
 const { copyToClipboard: clipboardCopy } = useClipboard()
 const browserTimeZone = getBrowserTimeZone()
+const invoicePaymentID = ref<number | null>(null)
+const invoicePaymentLoading = ref(false)
+const invoicePaymentSaving = ref(false)
+const invoicePaymentError = ref('')
+const invoicePaymentReserved = ref(false)
+const verifiedAmount = ref('')
+const hadVerifiedAmount = ref(false)
+
+async function openInvoicePayment(id: number) {
+  invoicePaymentID.value = id
+  invoicePaymentLoading.value = true
+  invoicePaymentError.value = ''
+  try {
+    const payment = await adminAPI.redeem.getInvoicePayment(id)
+    if (invoicePaymentID.value !== id) return
+    verifiedAmount.value = payment.paid_amount ?? ''
+    hadVerifiedAmount.value = payment.paid_amount !== null
+    invoicePaymentReserved.value = payment.invoice_reserved
+  } catch (error: unknown) {
+    if (invoicePaymentID.value === id) invoicePaymentError.value = invoicePaymentErrorMessage(error)
+  } finally {
+    if (invoicePaymentID.value === id) invoicePaymentLoading.value = false
+  }
+}
+
+async function saveInvoicePayment(amount: string) {
+  if (invoicePaymentID.value === null || invoicePaymentSaving.value) return
+  invoicePaymentSaving.value = true
+  try {
+    await adminAPI.redeem.setInvoicePayment(invoicePaymentID.value, amount)
+    appStore.showSuccess(t('payment.invoice.verificationSaved'))
+    invoicePaymentID.value = null
+  } catch (error: unknown) {
+    appStore.showError(invoicePaymentErrorMessage(error))
+  } finally {
+    invoicePaymentSaving.value = false
+  }
+}
+
+function closeInvoicePayment() {
+  if (!invoicePaymentSaving.value) invoicePaymentID.value = null
+}
+
+function invoicePaymentErrorMessage(error: unknown) {
+  return extractI18nErrorMessage(error, t, 'payment.invoice.errors', t('common.error'))
+}
 
 interface GroupOption {
   value: number

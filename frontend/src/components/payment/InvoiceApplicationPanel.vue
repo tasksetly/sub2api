@@ -1,7 +1,7 @@
 <template>
   <slot
     :busy="busy"
-    :selectedCount="selectedOrders.length"
+    :selectedCount="selectedCount"
     :selectedAmount="selectedAmount"
     :selectionMeetsMinimum="selectionMeetsMinimum"
     :canApply="selectionMeetsMinimum && !busy"
@@ -17,10 +17,10 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h3 class="text-base font-semibold text-gray-900 dark:text-white">{{ t('payment.invoice.title') }}</h3>
-        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('payment.invoice.description') }}</p>
+        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t(slots.default ? 'payment.invoice.description' : 'payment.invoice.selfServiceDescription') }}</p>
       </div>
       <div class="flex items-center gap-2">
-        <button class="btn btn-secondary" :disabled="loading" @click="refreshHistory">
+        <button type="button" class="btn btn-secondary" :aria-label="t('common.refresh')" :disabled="loading" @click="refreshHistory">
           <Icon name="refresh" size="sm" :class="loading ? 'animate-spin' : ''" />
         </button>
       </div>
@@ -33,14 +33,19 @@
     <template v-else>
       <div v-if="!$slots.default" class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm text-gray-600 dark:text-gray-300">
-          {{ t('payment.invoice.selectedSummary', { count: selectedOrders.length, amount: formatPaymentAmount(selectedAmount, 'CNY') }) }}
+          {{ t('payment.invoice.selectedSummary', { count: selectedCount, amount: formatPaymentAmount(selectedAmount, 'CNY') }) }}
         </p>
-        <button class="btn btn-primary" :disabled="!selectionMeetsMinimum || busy" @click="openApplication()">
-          {{ t('payment.invoice.apply') }}
-        </button>
+        <div class="flex flex-wrap gap-2">
+          <button v-if="selectedCount" type="button" class="btn btn-secondary" :disabled="busy" @click="clearSelection">{{ t('payment.invoice.clearSelection') }}</button>
+          <button type="button" class="btn btn-primary" :disabled="!selectionMeetsMinimum || busy" @click="openApplication()">
+            {{ t('payment.invoice.apply') }}
+          </button>
+        </div>
       </div>
+      <p v-if="!slots.default && selectedCount && !selectionMeetsMinimum" class="text-xs text-amber-700 dark:text-amber-300">{{ t('payment.invoice.minimumAmount') }}</p>
 
-      <div v-if="!$slots.default" class="space-y-2">
+      <div v-if="!slots.default" class="space-y-2">
+        <h4 class="text-sm font-semibold">{{ t('payment.invoice.onlinePayments') }}</h4>
         <label
           v-for="order in orders"
           :key="order.id"
@@ -75,6 +80,31 @@
         @update:pageSize="changeOrderPageSize"
       />
 
+      <div v-if="!slots.default" class="space-y-2 border-t border-gray-100 pt-4 dark:border-dark-700">
+        <h4 class="text-sm font-semibold">{{ t('payment.invoice.redemptions') }}</h4>
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
+          <p class="text-gray-500 dark:text-gray-400">{{ t('payment.invoice.redemptionHint') }}</p>
+          <router-link to="/tickets" class="font-medium text-primary-600 underline dark:text-primary-400">{{ t('nav.tickets') }}</router-link>
+        </div>
+        <label v-for="item in redemptions" :key="item.id" class="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 px-3 py-2.5 dark:border-dark-700">
+          <input type="checkbox" class="h-4 w-4 rounded border-gray-300 text-primary-600"
+            :aria-label="t('payment.invoice.selectRedemption', { id: item.id })" :checked="selectedRedeems.has(item.id)"
+            :disabled="busy || !redeemInvoiceable(item)" @change="toggleRedeem(item)" />
+          <span class="min-w-0 flex-1 text-sm text-gray-800 dark:text-gray-100">
+            #{{ item.id }} · {{ t(item.type === 'subscription' ? 'payment.invoice.subscriptionCode' : 'payment.invoice.balanceCode') }}
+            <span class="ml-2 text-xs text-gray-500">{{ new Date(item.used_at).toLocaleDateString() }}</span>
+          </span>
+          <span v-if="item.paid_amount" class="text-sm font-medium">{{ formatPaymentAmount(Number(item.paid_amount), 'CNY') }}</span>
+          <span v-if="redeemClaimed(item)" class="text-xs text-gray-500">{{ t('payment.invoice.alreadyApplied') }}</span>
+          <span v-else-if="!item.paid_amount" class="text-xs text-amber-700 dark:text-amber-300">{{ t('payment.invoice.unverifiedRedemption') }}</span>
+        </label>
+        <p v-if="redemptions.length === 0 && !redeemsLoading" class="rounded-lg bg-gray-50 p-4 text-center text-sm text-gray-500 dark:bg-dark-800">
+          {{ t('payment.invoice.noRedemptions') }}
+        </p>
+        <Pagination v-if="redeemPagination.total > 0" :page="redeemPagination.page" :total="redeemPagination.total"
+          :page-size="redeemPagination.page_size" @update:page="changeRedeemPage" @update:pageSize="changeRedeemPageSize" />
+      </div>
+
       <div v-if="applications.length" class="space-y-2 border-t border-gray-100 pt-4 dark:border-dark-700">
         <h4 class="text-sm font-semibold text-gray-800 dark:text-gray-100">{{ t('payment.invoice.history') }}</h4>
         <article v-for="application in applications" :key="application.id" class="rounded-xl bg-gray-50 p-3 dark:bg-dark-800">
@@ -83,7 +113,8 @@
               <p class="truncate text-sm font-medium text-gray-900 dark:text-white">{{ application.title }}</p>
               <p class="mt-1 text-xs text-gray-500">
                 {{ t('payment.invoice.applicationAmount', { amount: application.amount }) }}
-                · {{ t('payment.invoice.orderCount', { count: application.order_ids.length }) }}
+                <template v-if="application.order_ids.length"> · {{ t('payment.invoice.orderCount', { count: application.order_ids.length }) }}</template>
+                <template v-if="application.redeem_code_ids?.length"> · {{ t('payment.invoice.redemptionCount', { count: application.redeem_code_ids.length }) }}</template>
                 · {{ new Date(application.created_at).toLocaleString() }}
               </p>
             </div>
@@ -139,9 +170,9 @@
   <BaseDialog :show="showDialog" :title="t('payment.invoice.applyTitle')" width="wide" @close="closeDialog">
     <form class="space-y-4" @submit.prevent="createApplication">
       <p class="rounded-lg bg-gray-50 p-3 text-sm text-gray-700 dark:bg-dark-800 dark:text-gray-200">
-        {{ t('payment.invoice.amountSummary', { count: applicationOrders.length, amount: formatPaymentAmount(applicationAmountCents / 100, 'CNY') }) }}
+        {{ t('payment.invoice.amountSummary', { count: applicationOrders.length + applicationRedeems.length, amount: formatPaymentAmount(applicationAmountCents / 100, 'CNY') }) }}
       </p>
-      <p class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-300">
+      <p v-if="applicationOrders.length" class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-300">
         {{ t('payment.invoice.noRefundNotice') }}
       </p>
       <p class="text-sm text-gray-600 dark:text-gray-300">{{ t('payment.invoice.balanceChargeNotice') }}</p>
@@ -258,7 +289,7 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore, useAuthStore } from '@/stores'
 import { paymentAPI } from '@/api/payment'
 import { extractApiErrorCode, extractApiErrorMetadata, extractI18nErrorMessage } from '@/utils/apiError'
-import type { InvoiceApplication, InvoiceApplicationInput, InvoiceEnterpriseVerification, InvoiceFeePreview, InvoiceOptionValue, InvoiceOptions, InvoicePDF, PaymentOrder } from '@/types/payment'
+import type { InvoiceApplication, InvoiceApplicationInput, InvoiceEnterpriseVerification, InvoiceFeePreview, InvoiceOptionValue, InvoiceOptions, InvoicePDF, InvoiceRedeem, PaymentOrder } from '@/types/payment'
 import { formatPaymentAmount, normalizePaymentCurrency } from '@/components/payment/currency'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Pagination from '@/components/common/Pagination.vue'
@@ -273,6 +304,7 @@ const appStore = useAppStore()
 const authStore = useAuthStore()
 const loading = ref(false)
 const ordersLoading = ref(false)
+const redeemsLoading = ref(false)
 const optionsLoading = ref(false)
 const dialogLoading = ref(false)
 const busy = computed(() => optionsLoading.value || dialogLoading.value)
@@ -282,6 +314,9 @@ const loadError = ref('')
 const showDialog = ref(false)
 const options = ref<InvoiceOptions>({})
 const orders = ref<PaymentOrder[]>([])
+const redemptions = ref<InvoiceRedeem[]>([])
+const selectedRedeems = reactive(new Map<number, InvoiceRedeem>())
+const redeemPagination = reactive({ page: 1, page_size: 20, total: 0 })
 const applications = ref<InvoiceApplication[]>([])
 const selected = reactive(new Map<number, PaymentOrder>())
 const singleOrder = ref<PaymentOrder | null>(null)
@@ -302,15 +337,20 @@ const form = reactive({
 })
 
 const claimedOrderIDs = computed(() => new Set(applications.value.filter((item) => item.status !== 'rejected').flatMap((item) => item.order_ids)))
+const claimedRedeemIDs = computed(() => new Set(applications.value.filter((item) => item.status !== 'rejected').flatMap((item) => item.redeem_code_ids || [])))
 const selectedOrders = computed(() => [...selected.values()])
-const selectedAmountCents = computed(() => selectedOrders.value.reduce((sum, order) => sum + paidAmountCents(order), 0))
+const selectedCount = computed(() => selected.size + selectedRedeems.size)
+const selectedAmountCents = computed(() => selectedOrders.value.reduce((sum, order) => sum + paidAmountCents(order), 0)
+  + [...selectedRedeems.values()].reduce((sum, item) => sum + Math.round(Number(item.paid_amount) * 100), 0))
 const selectedAmount = computed(() => selectedAmountCents.value / 100)
 const selectionMeetsMinimum = computed(() => selectedAmountCents.value > MIN_INVOICE_AMOUNT_CENTS)
 const applicationOrders = computed(() => singleOrder.value ? [singleOrder.value] : selectedOrders.value)
+const applicationRedeems = computed(() => singleOrder.value ? [] : [...selectedRedeems.keys()])
 const applicationAmountCents = computed(() => singleOrder.value ? paidAmountCents(singleOrder.value) : selectedAmountCents.value)
 const canPreview = computed(() => !busy.value && (singleOrder.value ? canApplySingle(singleOrder.value) : selectionMeetsMinimum.value))
 const preview = computed(() => feePreview.value?.input === JSON.stringify(buildInput()) ? feePreview.value.data : null)
-const canSubmit = computed(() => canPreview.value && preview.value?.balanceSufficient === true && preview.value.userBalanceSufficient)
+const canSubmit = computed(() => canPreview.value && preview.value?.balanceSufficient === true && preview.value.userBalanceSufficient
+  && (!applicationRedeems.value.length || !!preview.value.invoiceAmount))
 const previewRuleMessages = computed(() => Array.isArray(preview.value?.ruleMessages) ? preview.value.ruleMessages.filter((item): item is string => typeof item === 'string') : [])
 const companyOptions = computed(() => normalizeOptions(options.value.companyOptions))
 const companyOptionsList = computed(() => normalizeOptions(options.value.companies))
@@ -339,7 +379,8 @@ async function loadHistory() {
   try {
     applications.value = (await paymentAPI.listInvoices()).data || []
     for (const orderID of claimedOrderIDs.value) selected.delete(orderID)
-    if (!slots.default) await loadOrders()
+    for (const id of claimedRedeemIDs.value) selectedRedeems.delete(id)
+    if (!slots.default) await Promise.all([loadOrders(), loadRedeems()])
   } catch (err: unknown) {
     loadError.value = extractI18nErrorMessage(err, t, 'payment.errors', t('payment.invoice.unavailable'))
   } finally {
@@ -364,11 +405,62 @@ async function loadOrders() {
     const response = await paymentAPI.getMyOrders({ page: orderPagination.page, page_size: orderPagination.page_size, status: 'COMPLETED' })
     orders.value = response.data.items || []
     orderPagination.total = response.data.total || 0
+    for (const order of orders.value) {
+      if (!selected.has(order.id)) continue
+      if (invoiceable(order)) selected.set(order.id, order)
+      else selected.delete(order.id)
+    }
   } catch (err: unknown) {
     appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
   } finally {
     ordersLoading.value = false
   }
+}
+
+async function loadRedeems() {
+  redeemsLoading.value = true
+  try {
+    const response = await paymentAPI.getInvoiceRedeems({ page: redeemPagination.page, page_size: redeemPagination.page_size })
+    redemptions.value = response.data.items || []
+    redeemPagination.total = response.data.total || 0
+    for (const item of redemptions.value) {
+      if (!selectedRedeems.has(item.id)) continue
+      if (redeemInvoiceable(item)) selectedRedeems.set(item.id, item)
+      else selectedRedeems.delete(item.id)
+    }
+  } catch (err: unknown) {
+    appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+  } finally {
+    redeemsLoading.value = false
+  }
+}
+
+function changeRedeemPage(page: number) {
+  redeemPagination.page = page
+  void loadRedeems()
+}
+
+function changeRedeemPageSize(size: number) {
+  redeemPagination.page_size = size
+  changeRedeemPage(1)
+}
+
+function redeemClaimed(item: InvoiceRedeem) {
+  return item.invoice_reserved || claimedRedeemIDs.value.has(item.id)
+}
+
+function redeemInvoiceable(item: InvoiceRedeem) {
+  return Number(item.paid_amount) > 0 && !redeemClaimed(item)
+}
+
+function toggleRedeem(item: InvoiceRedeem) {
+  if (busy.value) return
+  if (selectedRedeems.delete(item.id) || !redeemInvoiceable(item)) return
+  if (selectedCount.value >= 100) {
+    appStore.showError(t('payment.invoice.selectionLimit'))
+    return
+  }
+  selectedRedeems.set(item.id, item)
 }
 
 function paidAmountCents(order: PaymentOrder) {
@@ -396,7 +488,7 @@ function toggleOrder(order: PaymentOrder) {
     return
   }
   if (!invoiceable(order)) return
-  if (selected.size >= 100) {
+  if (selectedCount.value >= 100) {
     appStore.showError(t('payment.invoice.selectionLimit'))
     return
   }
@@ -422,7 +514,9 @@ async function openApplication(order?: PaymentOrder) {
 }
 
 function clearSelection() {
-  if (!busy.value) selected.clear()
+  if (busy.value) return
+  selected.clear()
+  selectedRedeems.clear()
 }
 
 function changeOrderPage(page: number) {
@@ -448,6 +542,7 @@ function normalizeOptions(values?: InvoiceOptionValue[]) {
 function buildInput(): InvoiceApplicationInput {
   return {
     payment_order_ids: applicationOrders.value.map((order) => order.id),
+    ...(applicationRedeems.value.length ? { redeem_code_ids: applicationRedeems.value } : {}),
     invoice_type: form.invoice_type.trim(),
     invoice_subject_type: 'company',
     ...(form.company_option ? { company_option: form.company_option } : { company_mode: form.company_mode }),
@@ -490,9 +585,14 @@ async function createApplication() {
   dialogLoading.value = true
   try {
     const input = buildInput()
-    const { data: application } = await paymentAPI.createInvoice({ ...input, confirmed_fee: preview.value.chargedAmount })
+    const { data: application } = await paymentAPI.createInvoice({
+      ...input,
+      confirmed_fee: preview.value.chargedAmount,
+      ...(input.redeem_code_ids?.length ? { confirmed_amount: preview.value.invoiceAmount } : {}),
+    })
     closeDialog()
     for (const id of input.payment_order_ids) selected.delete(id)
+    for (const id of input.redeem_code_ids || []) selectedRedeems.delete(id)
     await refreshHistory()
     if (application.status === 'submitting') {
       appStore.showSuccess(t('payment.invoice.submitPending'))
@@ -502,7 +602,7 @@ async function createApplication() {
   } catch (err: unknown) {
     const code = extractApiErrorCode(err)
     readEnterpriseFailure(err)
-    if (code === 'INVOICE_FEE_CHANGED' || code === 'INVOICE_USER_BALANCE_INSUFFICIENT' || code === 'ENTERPRISE_VERIFY_FAILED') {
+    if (code === 'INVOICE_FEE_CHANGED' || code === 'INVOICE_USER_BALANCE_INSUFFICIENT' || code === 'ENTERPRISE_VERIFY_FAILED' || code === 'INVOICE_ORDER_CHANGED') {
       feePreview.value = null
     }
     appStore.showError(extractI18nErrorMessage(err, t, 'payment.invoice.errors', t('common.error')))
@@ -551,7 +651,7 @@ async function refreshApplication(application: InvoiceApplication) {
     const updated = (await paymentAPI.getInvoice(application.id)).data
     applications.value = applications.value.map((item) => item.id === updated.id ? updated : item)
     if (updated.status === 'rejected') {
-      if (!slots.default) await loadOrders()
+      if (!slots.default) await Promise.all([loadOrders(), loadRedeems()])
       emit('updated')
     }
   } catch (err: unknown) {

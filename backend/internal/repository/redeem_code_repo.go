@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 
@@ -133,12 +134,15 @@ func (r *redeemCodeRepository) ListWithFilters(ctx context.Context, params pagin
 		}
 	}
 	if search != "" {
-		q = q.Where(
-			redeemcode.Or(
+		// The self-service invoice page shows #ID, not the actual redemption code.
+		if id, err := strconv.ParseInt(strings.TrimPrefix(search, "#"), 10, 64); strings.HasPrefix(search, "#") && err == nil && id > 0 {
+			q = q.Where(redeemcode.IDEQ(id))
+		} else {
+			q = q.Where(redeemcode.Or(
 				redeemcode.CodeContainsFold(search),
 				redeemcode.HasUserWith(user.EmailContainsFold(search)),
-			),
-		)
+			))
+		}
 	}
 
 	total, err := q.Count(ctx)

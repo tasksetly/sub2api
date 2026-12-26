@@ -455,7 +455,7 @@ export default {
       title: 'Redeem Code Management',
       description: 'Generate and manage redeem codes',
       generateCodes: 'Generate Codes',
-      searchCodes: 'Search codes or email...',
+      searchCodes: 'Search codes, email, or #record ID…',
       allTypes: 'All Types',
       allStatus: 'All Status',
       balance: 'Balance',

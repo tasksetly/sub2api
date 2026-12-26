@@ -1,6 +1,10 @@
 <template>
   <AppLayout>
     <div :class="['mx-auto space-y-6', storeUrl ? 'max-w-none' : 'max-w-2xl']">
+      <div class="card flex flex-wrap items-center justify-between gap-3 p-4">
+        <p class="text-sm text-gray-600 dark:text-gray-300">{{ t('payment.invoice.redemptionHint') }}</p>
+        <router-link to="/invoices" class="btn btn-secondary">{{ t('nav.invoices') }}</router-link>
+      </div>
       <div :class="storeUrl ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]' : ''">
       <!-- Card Store iframe (left) -->
       <div v-if="storeUrl" class="card flex flex-col overflow-hidden">

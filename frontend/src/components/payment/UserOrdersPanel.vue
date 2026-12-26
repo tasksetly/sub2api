@@ -18,6 +18,7 @@
             <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.invoice.billingHint') }}</p>
           </div>
           <div class="flex items-center gap-2">
+            <router-link to="/invoices" class="btn btn-secondary">{{ t('nav.invoices') }}</router-link>
             <button v-if="invoice.selectedCount" class="btn btn-secondary" :disabled="invoice.busy" @click="invoice.clear()">{{ t('payment.invoice.clearSelection') }}</button>
             <button class="btn btn-primary" :disabled="!invoice.canApply" @click="invoice.apply()">{{ t('payment.invoice.mergeApply') }}</button>
           </div>

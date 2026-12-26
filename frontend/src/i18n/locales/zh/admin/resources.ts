@@ -476,7 +476,7 @@ export default {
       allStatus: '全部状态',
       unused: '未使用',
       used: '已使用',
-      searchCodes: '搜索兑换码或邮箱...',
+      searchCodes: '搜索兑换码、邮箱或 #记录编号…',
       exportCsv: '导出 CSV',
       batchUpdate: '批量修改',
       batchUpdateTitle: '批量修改兑换码',

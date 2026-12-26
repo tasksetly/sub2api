@@ -400,6 +400,21 @@ func (h *PaymentHandler) GetOrder(c *gin.Context) {
 	response.Success(c, sanitizePaymentOrderForResponse(order))
 }
 
+// ListInvoiceRedeems returns only records redeemed by the authenticated user, without code text.
+func (h *PaymentHandler) ListInvoiceRedeems(c *gin.Context) {
+	subject, ok := requireAuth(c)
+	if !ok {
+		return
+	}
+	page, pageSize := response.ParsePagination(c)
+	items, total, err := h.paymentService.InvoiceApplications().ListInvoiceRedeems(c.Request.Context(), subject.UserID, pageSize, (page-1)*pageSize)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Paginated(c, items, total, page, pageSize)
+}
+
 func (h *PaymentHandler) GetInvoiceOptions(c *gin.Context) {
 	if _, ok := requireAuth(c); !ok {
 		return

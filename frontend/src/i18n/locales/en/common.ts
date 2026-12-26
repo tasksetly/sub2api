@@ -223,6 +223,7 @@ export default {
     logout: 'Logout',
     mySubscriptions: 'My Subscriptions',
     buySubscription: 'Recharge / Subscription',
+    invoices: 'Self-service Invoicing',
     recharge: 'Recharge',
     subscribe: 'Subscription',
     docs: 'Docs',
