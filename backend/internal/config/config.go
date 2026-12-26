@@ -109,7 +109,7 @@ type Config struct {
 	Idempotency             IdempotencyConfig             `mapstructure:"idempotency"`
 	BatchImage              BatchImageConfig              `mapstructure:"batch_image"`
 	ImageStorage            ImageStorageConfig            `mapstructure:"image_storage"`
-	Invoice                 InvoiceAPIConfig               `mapstructure:"invoice"`
+	Invoice                 InvoiceAPIConfig              `mapstructure:"invoice"`
 	SupportTicket           SupportTicketConfig           `mapstructure:"support_ticket"`
 	Plugins                 PluginConfig                  `mapstructure:"plugins"`
 
@@ -1843,9 +1843,10 @@ type TurnstileConfig struct {
 
 // InvoiceAPIConfig configures the server-side agent-qq invoice API client.
 type InvoiceAPIConfig struct {
-	BaseURL string `mapstructure:"base_url"`
-	KeyID   string `mapstructure:"key_id"`
-	Secret  string `mapstructure:"secret"`
+	BaseURL       string `mapstructure:"base_url"`
+	KeyID         string `mapstructure:"key_id"`
+	Secret        string `mapstructure:"secret"`
+	WebhookSecret string `mapstructure:"webhook_secret"`
 }
 
 func (c InvoiceAPIConfig) IsConfigured() bool {
@@ -2850,6 +2851,7 @@ func setEnvReachableDefaults() {
 	viper.SetDefault("invoice.base_url", "https://agent-qq.com")
 	viper.SetDefault("invoice.key_id", "")
 	viper.SetDefault("invoice.secret", "")
+	viper.SetDefault("invoice.webhook_secret", "")
 	viper.SetDefault("gateway.forced_codex_instructions_template_file", "")
 	viper.SetDefault("gateway.session_idle_timeout_minutes", 0)
 	viper.SetDefault("gateway.user_message_queue.mode", "")

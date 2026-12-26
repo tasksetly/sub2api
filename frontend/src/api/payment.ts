@@ -78,8 +78,9 @@ export const paymentAPI = {
     return apiClient.get<InvoiceApplication>(`/payment/invoices/${id}`)
   },
 
-  async downloadInvoicePDF(id: number) {
-    const response = await apiClient.get<Blob>(`/payment/invoices/${id}/pdf`, {
+  async downloadInvoicePDF(id: number, pdfID?: string) {
+    const target = pdfID ? `/payment/invoices/${id}/pdfs/${encodeURIComponent(pdfID)}` : `/payment/invoices/${id}/pdf`
+    const response = await apiClient.get<Blob>(target, {
       responseType: 'blob',
       validateStatus: () => true,
     })
@@ -99,6 +100,10 @@ export const paymentAPI = {
         reason: payload.reason,
         metadata: payload.metadata,
       }
+    }
+    const contentType = String(response.headers['content-type'] || '').split(';')[0]?.trim().toLowerCase()
+    if (contentType !== 'application/pdf') {
+      throw new Error('Invoice service returned an invalid PDF response')
     }
     return response
   },

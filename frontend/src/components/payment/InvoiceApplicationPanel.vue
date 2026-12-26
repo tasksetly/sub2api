@@ -78,11 +78,27 @@
               <button v-if="application.status !== 'rejected'" class="btn btn-secondary !px-2 !py-1" :disabled="refreshingID === application.id" @click="refreshApplication(application)">
                 {{ t('payment.invoice.refreshStatus') }}
               </button>
-              <button v-if="application.status === 'issued'" class="btn btn-primary !px-2 !py-1" @click="downloadPDF(application)">
+              <button v-if="application.status === 'issued' && invoicePDFs(application).length <= 1" class="btn btn-primary !px-2 !py-1" @click="downloadPDF(application)">
                 {{ t('payment.invoice.download') }}
               </button>
             </div>
           </div>
+          <p v-if="application.remote_data?.partialIssued === true" class="mt-2 text-xs text-blue-700 dark:text-blue-300">{{ t('payment.invoice.partialIssued') }}</p>
+          <div v-if="application.status === 'issued' && invoicePDFs(application).length > 1" class="mt-2 flex flex-wrap gap-2">
+            <button v-for="pdf in invoicePDFs(application)" :key="pdf.pdfId" class="btn btn-secondary !px-2 !py-1 text-xs" @click="downloadPDF(application, pdf.pdfId)">
+              {{ t('payment.invoice.downloadPart', { seq: pdf.seq }) }}
+              <span v-if="pdf.amount"> · ¥{{ pdf.amount }}</span>
+            </button>
+          </div>
+          <dl v-if="application.invoice_specs?.length" class="mt-2 space-y-1 text-xs text-gray-600 dark:text-gray-300">
+            <div v-for="(spec, index) in application.invoice_specs" :key="index" class="flex flex-wrap gap-x-3">
+              <dt>{{ t('payment.invoice.specs') }} {{ index + 1 }}</dt>
+              <dd v-if="spec.spec">{{ t('payment.invoice.specModel') }} {{ spec.spec }}</dd>
+              <dd v-if="spec.unit">{{ t('payment.invoice.specUnit') }} {{ spec.unit }}</dd>
+              <dd v-if="spec.quantity">{{ t('payment.invoice.specQuantity') }} {{ spec.quantity }}</dd>
+              <dd v-if="spec.unitPrice">{{ t('payment.invoice.specUnitPrice') }} {{ spec.unitPrice }}</dd>
+            </div>
+          </dl>
           <p v-if="application.balance_charged_amount !== undefined" class="mt-2 text-xs text-gray-500">
             {{ t('payment.invoice.balanceCharged', { amount: application.balance_charged_amount }) }}
           </p>
@@ -157,9 +173,38 @@
           <datalist id="invoice-company-options"><option v-for="company in companyOptionsList" :key="company.value" :value="company.value" /></datalist>
         </div>
       </div>
+      <fieldset class="space-y-2">
+        <legend class="input-label">{{ t('payment.invoice.specs') }}</legend>
+        <div v-for="(spec, index) in specs" :key="index" class="grid gap-2 rounded-lg border border-gray-200 p-3 dark:border-dark-700 sm:grid-cols-2">
+          <label class="text-xs text-gray-600 dark:text-gray-300">
+            {{ t('payment.invoice.specModel') }}
+            <input v-model="spec.spec" class="input mt-1 w-full" maxlength="100" />
+          </label>
+          <label class="text-xs text-gray-600 dark:text-gray-300">
+            {{ t('payment.invoice.specUnit') }}
+            <input v-model="spec.unit" class="input mt-1 w-full" maxlength="30" />
+          </label>
+          <label class="text-xs text-gray-600 dark:text-gray-300">
+            {{ t('payment.invoice.specQuantity') }}
+            <input v-model="spec.quantity" class="input mt-1 w-full" inputmode="decimal" />
+          </label>
+          <label class="text-xs text-gray-600 dark:text-gray-300">
+            {{ t('payment.invoice.specUnitPrice') }}
+            <input v-model="spec.unitPrice" class="input mt-1 w-full" inputmode="decimal" />
+          </label>
+          <button type="button" class="btn btn-secondary justify-self-start" @click="specs.splice(index, 1)">{{ t('common.remove') }}</button>
+        </div>
+        <button type="button" class="btn btn-secondary" :disabled="specs.length >= 50 || dialogLoading" @click="addSpec">{{ t('payment.invoice.addSpec') }}</button>
+      </fieldset>
       <div>
         <label class="input-label">{{ t('payment.invoice.remark') }}</label>
         <textarea v-model="form.invoice_remark" class="input mt-1 w-full" rows="3" maxlength="1000" />
+      </div>
+      <div v-if="enterpriseVerification" class="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-200">
+        <p>{{ enterpriseVerification.hint || t('payment.invoice.enterpriseVerification') }}</p>
+        <p v-if="enterpriseVerification.suggested?.title">{{ enterpriseVerification.suggested.title }}</p>
+        <p v-if="enterpriseVerification.suggested?.taxNumber">{{ enterpriseVerification.suggested.taxNumber }}</p>
+        <button v-if="enterpriseVerification.suggested?.title || enterpriseVerification.suggested?.taxNumber" type="button" class="btn btn-secondary" :disabled="dialogLoading" @click="applyEnterpriseSuggestion">{{ t('payment.invoice.applyEnterpriseSuggestion') }}</button>
       </div>
       <div v-if="preview" class="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-900/40 dark:bg-blue-900/20 dark:text-blue-200">
         <div class="flex flex-wrap justify-between gap-2">
@@ -194,12 +239,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore, useAuthStore } from '@/stores'
 import { paymentAPI } from '@/api/payment'
-import { extractApiErrorCode, extractI18nErrorMessage } from '@/utils/apiError'
-import type { InvoiceApplication, InvoiceApplicationInput, InvoiceFeePreview, InvoiceOptionValue, InvoiceOptions, PaymentOrder } from '@/types/payment'
+import { extractApiErrorCode, extractApiErrorMetadata, extractI18nErrorMessage } from '@/utils/apiError'
+import type { InvoiceApplication, InvoiceApplicationInput, InvoiceEnterpriseVerification, InvoiceFeePreview, InvoiceOptionValue, InvoiceOptions, InvoicePDF, PaymentOrder } from '@/types/payment'
 import { formatPaymentAmount, normalizePaymentCurrency } from '@/components/payment/currency'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Pagination from '@/components/common/Pagination.vue'
@@ -220,6 +265,8 @@ const orders = ref<PaymentOrder[]>([])
 const applications = ref<InvoiceApplication[]>([])
 const selected = reactive(new Map<number, PaymentOrder>())
 const feePreview = ref<{ input: string; data: InvoiceFeePreview } | null>(null)
+const specs = ref<Array<{ spec: string; unit: string; quantity: string; unitPrice: string }>>([])
+const enterpriseFailure = ref<InvoiceEnterpriseVerification | null>(null)
 const orderPagination = reactive({ page: 1, page_size: 20, total: 0 })
 const form = reactive({
   invoice_type: '',
@@ -242,6 +289,17 @@ const canSubmit = computed(() => selectedAmountCents.value > 10000 && preview.va
 const previewRuleMessages = computed(() => Array.isArray(preview.value?.ruleMessages) ? preview.value.ruleMessages.filter((item): item is string => typeof item === 'string') : [])
 const companyOptions = computed(() => normalizeOptions(options.value.companyOptions))
 const companyOptionsList = computed(() => normalizeOptions(options.value.companies))
+const enterpriseVerification = computed(() => {
+  const verification = enterpriseFailure.value || preview.value?.enterpriseVerification
+  if (!verification || (!enterpriseFailure.value && verification.passed !== false && !verification.hint)) return null
+  return verification
+})
+
+watch(() => JSON.stringify(buildInput()), () => { enterpriseFailure.value = null })
+
+function addSpec() {
+  specs.value.push({ spec: '', unit: '', quantity: '', unitPrice: '' })
+}
 
 async function loadData() {
   loading.value = true
@@ -322,6 +380,12 @@ function buildInput(): InvoiceApplicationInput {
     recipient_email: form.recipient_email.trim(),
     category: form.category.trim(),
     invoice_remark: form.invoice_remark,
+    invoice_specs: specs.value.map((item) => ({
+      ...(item.spec ? { spec: item.spec } : {}),
+      ...(item.unit ? { unit: item.unit } : {}),
+      ...(item.quantity.trim() ? { quantity: item.quantity.trim() } : {}),
+      ...(item.unitPrice.trim() ? { unitPrice: item.unitPrice.trim() } : {}),
+    })),
   }
 }
 
@@ -330,10 +394,12 @@ async function previewApplication() {
   action.value = 'preview'
   dialogLoading.value = true
   feePreview.value = null
+  enterpriseFailure.value = null
   try {
     feePreview.value = { input: JSON.stringify(input), data: (await paymentAPI.previewInvoice(input)).data }
   } catch (err: unknown) {
-    appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+    readEnterpriseFailure(err)
+    appStore.showError(extractI18nErrorMessage(err, t, 'payment.invoice.errors', t('common.error')))
   } finally {
     dialogLoading.value = false
     action.value = ''
@@ -357,7 +423,8 @@ async function createApplication() {
     }
   } catch (err: unknown) {
     const code = extractApiErrorCode(err)
-    if (code === 'INVOICE_FEE_CHANGED' || code === 'INVOICE_USER_BALANCE_INSUFFICIENT') {
+    readEnterpriseFailure(err)
+    if (code === 'INVOICE_FEE_CHANGED' || code === 'INVOICE_USER_BALANCE_INSUFFICIENT' || code === 'ENTERPRISE_VERIFY_FAILED') {
       feePreview.value = null
     }
     appStore.showError(extractI18nErrorMessage(err, t, 'payment.invoice.errors', t('common.error')))
@@ -372,6 +439,26 @@ async function createApplication() {
 function closeDialog() {
   showDialog.value = false
   feePreview.value = null
+  enterpriseFailure.value = null
+}
+
+function readEnterpriseFailure(err: unknown) {
+  const raw = extractApiErrorMetadata(err)?.enterprise_verification
+  if (typeof raw !== 'string') return
+  try {
+    const value: unknown = JSON.parse(raw)
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      enterpriseFailure.value = value as InvoiceEnterpriseVerification
+    }
+  } catch { /* The provider's message remains available in the error toast. */ }
+}
+
+function applyEnterpriseSuggestion() {
+  const suggested = enterpriseVerification.value?.suggested
+  if (suggested?.title) form.title = suggested.title
+  if (suggested?.taxNumber) form.tax_number = suggested.taxNumber
+  feePreview.value = null
+  enterpriseFailure.value = null
 }
 
 async function refreshHistory() {
@@ -391,9 +478,15 @@ async function refreshApplication(application: InvoiceApplication) {
   }
 }
 
-async function downloadPDF(application: InvoiceApplication) {
+function invoicePDFs(application: InvoiceApplication): InvoicePDF[] {
+  const values = application.remote_data?.pdfs
+  if (!Array.isArray(values)) return []
+  return values.filter((value): value is InvoicePDF => value && typeof value === 'object' && typeof value.pdfId === 'string' && typeof value.seq === 'number')
+}
+
+async function downloadPDF(application: InvoiceApplication, pdfID?: string) {
   try {
-    const response = await paymentAPI.downloadInvoicePDF(application.id)
+    const response = await paymentAPI.downloadInvoicePDF(application.id, pdfID)
     const blobURL = URL.createObjectURL(response.data)
     const anchor = document.createElement('a')
     anchor.href = blobURL

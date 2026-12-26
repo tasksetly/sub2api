@@ -55,6 +55,7 @@ func RegisterPaymentRoutes(
 			invoices.POST("", paymentHandler.CreateInvoice)
 			invoices.GET("", paymentHandler.ListInvoices)
 			invoices.GET("/:id/pdf", paymentHandler.DownloadInvoicePDF)
+			invoices.GET("/:id/pdfs/:pdfId", paymentHandler.DownloadInvoicePDF)
 			invoices.GET("/:id", paymentHandler.GetInvoice)
 		}
 
@@ -97,6 +98,7 @@ func RegisterPaymentRoutes(
 		webhook.POST("/wxpay", webhookHandler.WxpayNotify)
 		webhook.POST("/stripe", webhookHandler.StripeWebhook)
 		webhook.POST("/airwallex", webhookHandler.AirwallexWebhook)
+		webhook.POST("/invoice", webhookHandler.InvoiceIssued)
 	}
 
 	// --- Admin payment endpoints (admin auth) ---

@@ -128,8 +128,30 @@ export interface InvoiceOptions {
   companies?: InvoiceOptionValue[]
   companyOptions?: InvoiceOptionValue[]
   companySelectionRules?: unknown
+  enterpriseVerify?: unknown
   companyMode?: 'random' | 'fixed' | string
   fixedCompany?: string
+}
+
+export interface InvoiceSpec {
+  spec?: string
+  unit?: string
+  quantity?: string | number
+  unitPrice?: string | number
+}
+
+export interface InvoicePDF {
+  pdfId: string
+  seq: number
+  filename?: string
+  amount?: string
+}
+
+export interface InvoiceEnterpriseVerification {
+  status?: string
+  passed?: boolean
+  hint?: string
+  suggested?: { title?: string; taxNumber?: string }
 }
 
 export interface InvoiceApplicationInput {
@@ -145,6 +167,7 @@ export interface InvoiceApplicationInput {
   recipient_email?: string
   category: string
   invoice_remark?: string
+  invoice_specs?: InvoiceSpec[]
 }
 
 export interface InvoiceFeePreview extends Record<string, unknown> {
@@ -152,6 +175,7 @@ export interface InvoiceFeePreview extends Record<string, unknown> {
   invoiceAmount?: string
   balanceSufficient: boolean
   userBalanceSufficient: boolean
+  enterpriseVerification?: InvoiceEnterpriseVerification
 }
 
 export interface InvoiceApplication {
@@ -168,6 +192,7 @@ export interface InvoiceApplication {
   balance_charged_amount?: string
   order_ids: number[]
   remote_data?: Record<string, unknown>
+  invoice_specs?: InvoiceSpec[]
   error_code?: string
   error_message?: string
   created_at: string

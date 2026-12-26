@@ -24,50 +24,54 @@ import (
 const invoiceMinimumAmount = "100.00"
 
 type InvoiceApplicationInput struct {
-	PaymentOrderIDs    []int64 `json:"payment_order_ids"`
-	InvoiceType        string  `json:"invoice_type"`
-	InvoiceSubjectType string  `json:"invoice_subject_type,omitempty"`
-	CompanyMode        string  `json:"company_mode,omitempty"`
-	CompanyOption      string  `json:"company_option,omitempty"`
-	CompanyName        string  `json:"company_name,omitempty"`
-	Title              string  `json:"title"`
-	TaxNumber          string  `json:"tax_number,omitempty"`
-	RecipientEmail     string  `json:"recipient_email,omitempty"`
-	Category           string  `json:"category"`
-	InvoiceRemark      string  `json:"invoice_remark,omitempty"`
-	ConfirmedFee       string  `json:"confirmed_fee,omitempty"`
+	PaymentOrderIDs    []int64       `json:"payment_order_ids"`
+	InvoiceType        string        `json:"invoice_type"`
+	InvoiceSubjectType string        `json:"invoice_subject_type,omitempty"`
+	CompanyMode        string        `json:"company_mode,omitempty"`
+	CompanyOption      string        `json:"company_option,omitempty"`
+	CompanyName        string        `json:"company_name,omitempty"`
+	Title              string        `json:"title"`
+	TaxNumber          string        `json:"tax_number,omitempty"`
+	RecipientEmail     string        `json:"recipient_email,omitempty"`
+	Category           string        `json:"category"`
+	InvoiceRemark      string        `json:"invoice_remark,omitempty"`
+	InvoiceSpecs       []InvoiceSpec `json:"invoice_specs,omitempty"`
+	ConfirmedFee       string        `json:"confirmed_fee,omitempty"`
 }
 
 type InvoiceApplication struct {
-	ID                   int64           `json:"id"`
-	ClientOrderNo        string          `json:"client_order_no"`
-	RemoteOrderID        string          `json:"remote_order_id,omitempty"`
-	Status               string          `json:"status"`
-	InvoiceType          string          `json:"invoice_type"`
-	Title                string          `json:"title"`
-	Category             string          `json:"category"`
-	Amount               string          `json:"amount"`
-	ChargedAmount        string          `json:"charged_amount"`
-	BalanceHoldAmount    *string         `json:"balance_hold_amount,omitempty"`
-	BalanceChargedAmount *string         `json:"balance_charged_amount,omitempty"`
-	OrderIDs             []int64         `json:"order_ids"`
-	RemoteData           json.RawMessage `json:"remote_data,omitempty"`
-	ErrorCode            string          `json:"error_code,omitempty"`
-	ErrorMessage         string          `json:"error_message,omitempty"`
-	CreatedAt            time.Time       `json:"created_at"`
-	UpdatedAt            time.Time       `json:"updated_at"`
+	ID                   int64             `json:"id"`
+	ClientOrderNo        string            `json:"client_order_no"`
+	RemoteOrderID        string            `json:"remote_order_id,omitempty"`
+	Status               string            `json:"status"`
+	InvoiceType          string            `json:"invoice_type"`
+	Title                string            `json:"title"`
+	Category             string            `json:"category"`
+	Amount               string            `json:"amount"`
+	ChargedAmount        string            `json:"charged_amount"`
+	BalanceHoldAmount    *string           `json:"balance_hold_amount,omitempty"`
+	BalanceChargedAmount *string           `json:"balance_charged_amount,omitempty"`
+	OrderIDs             []int64           `json:"order_ids"`
+	RemoteData           json.RawMessage   `json:"remote_data,omitempty"`
+	InvoiceSpecs         []json.RawMessage `json:"invoice_specs"`
+	ErrorCode            string            `json:"error_code,omitempty"`
+	ErrorMessage         string            `json:"error_message,omitempty"`
+	CreatedAt            time.Time         `json:"created_at"`
+	UpdatedAt            time.Time         `json:"updated_at"`
 }
 
 type InvoiceApplicationService struct {
-	db     *sql.DB
-	client *invoice.Client
-	redeem *RedeemService
+	db            *sql.DB
+	client        *invoice.Client
+	redeem        *RedeemService
+	webhookSecret string
 }
 
 func NewInvoiceApplicationService(database *sql.DB, cfg config.InvoiceAPIConfig, redeem *RedeemService) *InvoiceApplicationService {
 	return &InvoiceApplicationService{
-		db:     database,
-		redeem: redeem,
+		db:            database,
+		redeem:        redeem,
+		webhookSecret: cfg.WebhookSecret,
 		client: invoice.NewClient(invoice.Config{
 			BaseURL: cfg.BaseURL,
 			KeyID:   cfg.KeyID,
@@ -168,7 +172,7 @@ func (s *InvoiceApplicationService) List(ctx context.Context, userID int64) ([]I
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, client_order_no, COALESCE(remote_order_id, ''), status, invoice_type, title,
 		       category, amount::text, charged_amount::text, remote_data, error_code, error_message,
-		       created_at, updated_at, balance_hold_amount::text, balance_charged_amount::text
+		       created_at, updated_at, balance_hold_amount::text, balance_charged_amount::text, request_body
 		FROM invoice_applications
 		WHERE user_id = $1
 		ORDER BY created_at DESC
@@ -231,6 +235,13 @@ func (s *InvoiceApplicationService) Get(ctx context.Context, userID, application
 }
 
 func (s *InvoiceApplicationService) DownloadPDF(ctx context.Context, userID, applicationID int64) (*invoice.PDF, error) {
+	return s.DownloadInvoicePDF(ctx, userID, applicationID, "")
+}
+
+func (s *InvoiceApplicationService) DownloadInvoicePDF(ctx context.Context, userID, applicationID int64, pdfID string) (*invoice.PDF, error) {
+	if pdfID != "" && !validInvoiceRemoteID(pdfID) {
+		return nil, infraerrors.BadRequest("INVALID_INVOICE_PDF_ID", "invalid invoice PDF ID")
+	}
 	application, err := s.Get(ctx, userID, applicationID, true)
 	if err != nil {
 		return nil, err
@@ -241,7 +252,11 @@ func (s *InvoiceApplicationService) DownloadPDF(ctx context.Context, userID, app
 	if application.Status != "issued" {
 		return nil, infraerrors.Conflict("INVOICE_NOT_READY", "invoice PDF is not ready")
 	}
-	file, err := s.client.DownloadPDF(ctx, "/openapi/v1/orders/"+application.RemoteOrderID+"/pdf")
+	target := "/openapi/v1/orders/" + application.RemoteOrderID + "/pdf"
+	if pdfID != "" {
+		target = "/openapi/v1/orders/" + application.RemoteOrderID + "/pdfs/" + pdfID
+	}
+	file, err := s.client.DownloadPDF(ctx, target)
 	if err != nil {
 		return nil, mapInvoiceAPIError(err)
 	}
@@ -322,6 +337,8 @@ func definitiveInvoiceRejection(err *invoice.APIError, retry bool) bool {
 	switch err.Code {
 	case "INVALID_REQUEST", "BALANCE_INSUFFICIENT":
 		return err.StatusCode == 400 || err.StatusCode == 409 || err.StatusCode == 413
+	case "ENTERPRISE_VERIFY_FAILED":
+		return err.StatusCode == 422 && !retry
 	case "AUTH_INVALID", "SERVER_CALL_REQUIRED", "REQUEST_REJECTED", "FORBIDDEN",
 		"MEMBER_DISABLED", "NOTIFICATION_BINDING_REQUIRED", "RATE_LIMITED", "API_NOT_CONFIGURED":
 		// These errors may occur before an earlier accepted order is looked up.
@@ -489,28 +506,29 @@ func validateInvoiceInput(input InvoiceApplicationInput) error {
 			return infraerrors.BadRequest("INVALID_RECIPIENT_EMAIL", "recipient email is invalid")
 		}
 	}
-	if len(input.InvoiceRemark) > 1000 || strings.IndexByte(input.InvoiceRemark, 0) >= 0 {
+	if len([]rune(input.InvoiceRemark)) > 1000 || strings.IndexByte(input.InvoiceRemark, 0) >= 0 {
 		return infraerrors.BadRequest("INVALID_INVOICE_REMARK", "invoice remark must be at most 1000 characters")
 	}
 	if input.CompanyMode != "" && input.CompanyMode != "random" && input.CompanyMode != "fixed" {
 		return infraerrors.BadRequest("INVALID_COMPANY_MODE", "company mode must be random or fixed")
 	}
-	return nil
+	return validateInvoiceSpecs(input.InvoiceSpecs)
 }
 
 type agentInvoiceRequest struct {
-	ClientOrderNo      string `json:"clientOrderNo,omitempty"`
-	InvoiceType        string `json:"invoiceType"`
-	InvoiceSubjectType string `json:"invoiceSubjectType"`
-	CompanyMode        string `json:"companyMode,omitempty"`
-	CompanyOption      string `json:"companyOption,omitempty"`
-	CompanyName        string `json:"companyName,omitempty"`
-	Title              string `json:"title"`
-	TaxNumber          string `json:"taxNumber,omitempty"`
-	RecipientEmail     string `json:"recipientEmail,omitempty"`
-	Category           string `json:"category"`
-	Amount             string `json:"amount"`
-	InvoiceRemark      string `json:"invoiceRemark,omitempty"`
+	ClientOrderNo      string        `json:"clientOrderNo,omitempty"`
+	InvoiceType        string        `json:"invoiceType"`
+	InvoiceSubjectType string        `json:"invoiceSubjectType"`
+	CompanyMode        string        `json:"companyMode,omitempty"`
+	CompanyOption      string        `json:"companyOption,omitempty"`
+	CompanyName        string        `json:"companyName,omitempty"`
+	Title              string        `json:"title"`
+	TaxNumber          string        `json:"taxNumber,omitempty"`
+	RecipientEmail     string        `json:"recipientEmail,omitempty"`
+	Category           string        `json:"category"`
+	Amount             string        `json:"amount"`
+	InvoiceRemark      string        `json:"invoiceRemark,omitempty"`
+	InvoiceSpecs       []InvoiceSpec `json:"invoiceSpecs,omitempty"`
 }
 
 func marshalInvoicePayload(input InvoiceApplicationInput, amount decimal.Decimal, clientOrderNo string) ([]byte, error) {
@@ -536,8 +554,16 @@ func marshalInvoicePayload(input InvoiceApplicationInput, amount decimal.Decimal
 		Category:           strings.TrimSpace(input.Category),
 		Amount:             amount.StringFixed(2),
 		InvoiceRemark:      input.InvoiceRemark,
+		InvoiceSpecs:       input.InvoiceSpecs,
 	}
-	return json.Marshal(payload)
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > invoice.MaxRequestBytes {
+		return nil, infraerrors.New(413, "INVALID_INVOICE_FIELDS", "invoice request exceeds 128 KiB")
+	}
+	return body, nil
 }
 
 func (s *InvoiceApplicationService) persistApplication(ctx context.Context, userID int64, clientOrderNo string, input InvoiceApplicationInput, amount decimal.Decimal, orderIDs []int64, body []byte, fee decimal.Decimal) (int64, error) {
@@ -594,7 +620,7 @@ func (s *InvoiceApplicationService) loadApplication(ctx context.Context, userID,
 	row := s.db.QueryRowContext(ctx, `
 		SELECT id, client_order_no, COALESCE(remote_order_id, ''), status, invoice_type, title,
 		       category, amount::text, charged_amount::text, remote_data, error_code, error_message,
-		       created_at, updated_at, balance_hold_amount::text, balance_charged_amount::text
+		       created_at, updated_at, balance_hold_amount::text, balance_charged_amount::text, request_body
 		FROM invoice_applications WHERE id = $1 AND user_id = $2`, applicationID, userID)
 	application, err := scanInvoiceApplication(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -627,10 +653,11 @@ func scanInvoiceApplication(row invoiceScanner) (*InvoiceApplication, error) {
 	var application InvoiceApplication
 	var remoteID, errorCode, errorMessage sql.NullString
 	var remoteData []byte
+	var requestBody string
 	if err := row.Scan(&application.ID, &application.ClientOrderNo, &remoteID, &application.Status,
 		&application.InvoiceType, &application.Title, &application.Category, &application.Amount,
 		&application.ChargedAmount, &remoteData, &errorCode, &errorMessage, &application.CreatedAt,
-		&application.UpdatedAt, &application.BalanceHoldAmount, &application.BalanceChargedAmount); err != nil {
+		&application.UpdatedAt, &application.BalanceHoldAmount, &application.BalanceChargedAmount, &requestBody); err != nil {
 		return nil, err
 	}
 	application.RemoteOrderID = remoteID.String
@@ -638,6 +665,21 @@ func scanInvoiceApplication(row invoiceScanner) (*InvoiceApplication, error) {
 	application.ErrorMessage = errorMessage.String
 	if len(remoteData) > 0 {
 		application.RemoteData = append(json.RawMessage(nil), remoteData...)
+	}
+	var details struct {
+		InvoiceSpecs []json.RawMessage `json:"invoiceSpecs"`
+	}
+	if err := json.Unmarshal([]byte(requestBody), &details); err != nil {
+		return nil, fmt.Errorf("decode saved invoice details: %w", err)
+	}
+	if len(remoteData) > 0 {
+		if err := json.Unmarshal(remoteData, &details); err != nil {
+			return nil, fmt.Errorf("decode remote invoice details: %w", err)
+		}
+	}
+	application.InvoiceSpecs = details.InvoiceSpecs
+	if application.InvoiceSpecs == nil {
+		application.InvoiceSpecs = make([]json.RawMessage, 0)
 	}
 	return &application, nil
 }
@@ -798,8 +840,14 @@ func mapInvoiceAPIError(err error) error {
 		message = "invoice service request failed"
 	}
 	switch apiErr.StatusCode {
-	case 400:
-		return infraerrors.BadRequest(apiErr.Code, message)
+	case 400, 413:
+		return infraerrors.New(apiErr.StatusCode, apiErr.Code, message)
+	case 422:
+		metadata := map[string]string{}
+		if apiErr.Code == "ENTERPRISE_VERIFY_FAILED" && json.Valid(apiErr.Data) {
+			metadata["enterprise_verification"] = string(apiErr.Data)
+		}
+		return infraerrors.New(422, apiErr.Code, message).WithMetadata(metadata)
 	case 401, 403:
 		return infraerrors.Forbidden(apiErr.Code, message)
 	case 404:

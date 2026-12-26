@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -23,6 +24,7 @@ const (
 	defaultBaseURL     = "https://agent-qq.com"
 	apiPrefix          = "/openapi/v1"
 	maxJSONResponse    = 1 << 20
+	MaxRequestBytes    = 128 << 10
 	maxInvoicePDFBytes = 64 << 20
 )
 
@@ -61,6 +63,7 @@ type PDF struct {
 	ContentType string
 	Filename    string
 	Body        []byte
+	Count       int
 }
 
 func NewClient(cfg Config) *Client {
@@ -70,8 +73,12 @@ func NewClient(cfg Config) *Client {
 	}
 	parsed, err := url.Parse(baseURL)
 	if err == nil {
-		if parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || (parsed.Path != "" && parsed.Path != "/") {
-			err = errors.New("invoice API base URL must be an HTTPS origin")
+		path := strings.TrimSuffix(parsed.Path, "/")
+		if parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || (path != "" && path != apiPrefix) {
+			err = errors.New("invoice API base URL must be an HTTPS origin or v1 API base")
+		} else {
+			parsed.Path = ""
+			parsed.RawPath = ""
 		}
 	}
 	if err != nil {
@@ -151,7 +158,11 @@ func (c *Client) DownloadPDF(ctx context.Context, target string) (*PDF, error) {
 		return nil, errors.New("invoice PDF exceeds 64 MiB")
 	}
 	_, params, _ := mime.ParseMediaType(response.Header.Get("Content-Disposition"))
-	return &PDF{ContentType: "application/pdf", Filename: params["filename"], Body: body}, nil
+	count, err := strconv.Atoi(response.Header.Get("X-Invoice-Pdf-Count"))
+	if err != nil || count < 1 {
+		count = 1
+	}
+	return &PDF{ContentType: "application/pdf", Filename: params["filename"], Body: body, Count: count}, nil
 }
 
 func (c *Client) newRequest(ctx context.Context, method, target string, body []byte) (*http.Request, error) {
@@ -171,6 +182,9 @@ func (c *Client) newRequest(ctx context.Context, method, target string, body []b
 	}
 	if method == http.MethodGet && len(body) != 0 {
 		return nil, errors.New("invoice API GET requests must not include a body")
+	}
+	if len(body) > MaxRequestBytes {
+		return nil, errors.New("invoice API request exceeds 128 KiB")
 	}
 	canonicalTarget, err := canonicalRequestTarget(target)
 	if err != nil {

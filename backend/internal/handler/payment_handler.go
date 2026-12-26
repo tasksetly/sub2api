@@ -476,7 +476,7 @@ func (h *PaymentHandler) DownloadInvoicePDF(c *gin.Context) {
 		response.BadRequest(c, "Invalid invoice ID")
 		return
 	}
-	file, err := h.paymentService.InvoiceApplications().DownloadPDF(c.Request.Context(), subject.UserID, applicationID)
+	file, err := h.paymentService.InvoiceApplications().DownloadInvoicePDF(c.Request.Context(), subject.UserID, applicationID, c.Param("pdfId"))
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -486,6 +486,7 @@ func (h *PaymentHandler) DownloadInvoicePDF(c *gin.Context) {
 		filename = "invoice.pdf"
 	}
 	c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filename}))
+	c.Header("X-Invoice-Pdf-Count", strconv.Itoa(file.Count))
 	c.Data(200, "application/pdf", file.Body)
 }
 

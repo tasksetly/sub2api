@@ -1,6 +1,10 @@
 package invoice
 
-import "testing"
+import (
+	"context"
+	"net/http"
+	"testing"
+)
 
 func TestRequestSignatureMatchesDocumentedVector(t *testing.T) {
 	body := []byte(`{"clientOrderNo":"T-1","amount":"100.00"}`)
@@ -28,5 +32,18 @@ func TestCanonicalRequestTargetSortsAndRejectsRepeatedQueryNames(t *testing.T) {
 	}
 	if _, err := canonicalRequestTarget("/openapi/v1/orders?clientOrderNo=x&client%4FrderNo=y"); err == nil {
 		t.Fatal("canonicalRequestTarget() accepted duplicate encoded parameter names")
+	}
+}
+
+func TestNewClientAcceptsDocumentedAPIBase(t *testing.T) {
+	for _, base := range []string{"https://agent-qq.com", "https://agent-qq.com/openapi/v1", "https://agent-qq.com/openapi/v1/"} {
+		client := NewClient(Config{BaseURL: base, KeyID: "test-key", Secret: "raw-secret"})
+		request, err := client.newRequest(context.Background(), http.MethodGet, "/openapi/v1/account", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if request.URL.String() != "https://agent-qq.com/openapi/v1/account" {
+			t.Fatalf("unexpected API URL for %q: %s", base, request.URL)
+		}
 	}
 }
