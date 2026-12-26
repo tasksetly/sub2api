@@ -16,10 +16,14 @@ func (s *InvoiceApplicationService) HandleWebhook(ctx context.Context, rawBody [
 	if err := s.requireDatabase(); err != nil {
 		return err
 	}
-	if s.webhookSecret == "" {
+	settings, err := s.loadInvoiceSettings(ctx)
+	if err != nil {
+		return err
+	}
+	if settings.webhookSecret == "" {
 		return infraerrors.ServiceUnavailable("INVOICE_WEBHOOK_NOT_CONFIGURED", "invoice callback secret is not configured")
 	}
-	event, err := invoice.VerifyCallback(rawBody, headers, s.webhookSecret)
+	event, err := invoice.VerifyCallback(rawBody, headers, settings.webhookSecret)
 	if err != nil {
 		return infraerrors.Unauthorized("INVOICE_WEBHOOK_INVALID", "invalid invoice callback")
 	}

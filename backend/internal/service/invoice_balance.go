@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/invoice"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/shopspring/decimal"
 )
@@ -18,9 +19,9 @@ type invoiceFeeQuote struct {
 	providerBalanceSufficient bool
 }
 
-func (s *InvoiceApplicationService) previewFee(ctx context.Context, body []byte) (invoiceFeeQuote, error) {
+func previewInvoiceFee(ctx context.Context, client *invoice.Client, body []byte) (invoiceFeeQuote, error) {
 	var quote invoiceFeeQuote
-	data, err := s.callJSON(ctx, "POST", "/openapi/v1/orders/preview", body)
+	data, err := callInvoiceJSON(ctx, client, "POST", "/openapi/v1/orders/preview", body)
 	if err != nil {
 		return quote, err
 	}

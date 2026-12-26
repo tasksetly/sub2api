@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/Wei-Shaw/sub2api/internal/config"
 )
 
 func TestInvoiceWebhookPersistsOnceAndRollsBackOnUpdateFailure(t *testing.T) {
@@ -33,13 +34,13 @@ func TestInvoiceWebhookPersistsOnceAndRollsBackOnUpdateFailure(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer db.Close()
-			service := &InvoiceApplicationService{db: db, webhookSecret: "callback-secret"}
+			service := NewInvoiceApplicationService(db, config.InvoiceAPIConfig{WebhookSecret: "obsolete-secret"}, nil, &invoiceSettingRepoStub{values: map[string]string{settingInvoiceWebhookSecret: "callback-secret"}})
 			const eventID = "12345678-1234-1234-1234-123456789abc"
 			const orderID = "abcdefab-1234-1234-1234-abcdefabcdef"
 			body := []byte(fmt.Sprintf(`{"eventId":%q,"type":"invoice.issued","createdAt":"2026-12-26T08:00:00Z","data":{"orderId":%q,"clientOrderNo":"persisted-order","pdfVersion":"version-1","pdfCount":2}}`, eventID, orderID))
 			timestamp := strconv.FormatInt(time.Now().UnixMilli(), 10)
 			digest := sha256.Sum256(body)
-			mac := hmac.New(sha256.New, []byte(service.webhookSecret))
+			mac := hmac.New(sha256.New, []byte("callback-secret"))
 			_, _ = mac.Write([]byte(strings.Join([]string{"v1", timestamp, eventID, hex.EncodeToString(digest[:])}, "\n")))
 			headers := make(http.Header)
 			headers.Set("X-Invoice-Timestamp", timestamp)

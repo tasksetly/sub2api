@@ -114,6 +114,8 @@ func RegisterPaymentRoutes(
 		// Config
 		adminGroup.GET("/config", adminPaymentHandler.GetConfig)
 		adminGroup.PUT("/config", adminPaymentHandler.UpdateConfig)
+		adminGroup.GET("/invoice-settings", adminPaymentHandler.GetInvoiceSettings)
+		adminGroup.PUT("/invoice-settings", adminPaymentHandler.UpdateInvoiceSettings)
 
 		// Orders
 		adminOrders := adminGroup.Group("/orders")

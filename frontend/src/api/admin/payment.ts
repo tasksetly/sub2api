@@ -53,6 +53,20 @@ export interface UpdatePaymentConfigRequest {
   help_text?: string
 }
 
+export interface AdminInvoiceSettings {
+  base_url: string
+  key_id: string
+  api_configured: boolean
+  webhook_secret_configured: boolean
+}
+
+export interface UpdateInvoiceSettingsRequest {
+  base_url?: string
+  key_id?: string
+  secret?: string
+  webhook_secret?: string
+}
+
 export interface RefundResult {
   success: boolean
   warning?: string
@@ -72,6 +86,14 @@ export const adminPaymentAPI = {
   /** Update payment configuration */
   updateConfig(data: UpdatePaymentConfigRequest) {
     return apiClient.put('/admin/payment/config', data)
+  },
+
+  getInvoiceSettings() {
+    return apiClient.get<AdminInvoiceSettings>('/admin/payment/invoice-settings')
+  },
+
+  updateInvoiceSettings(data: UpdateInvoiceSettingsRequest) {
+    return apiClient.put<AdminInvoiceSettings>('/admin/payment/invoice-settings', data)
   },
 
   // ==================== Dashboard ====================

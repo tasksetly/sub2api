@@ -1417,7 +1417,8 @@ image_storage:
 # =============================================================================
 # Agent-QQ Invoice API (快捷开票台服务端接口)
 # =============================================================================
-# These credentials are used only by the server. Environment variables are
+# Optional legacy fallback. Prefer Admin > System Settings > Payment Settings >
+# Agent-QQ Invoice Settings. The environment variable equivalents are
 # INVOICE_BASE_URL, INVOICE_KEY_ID, INVOICE_SECRET, and INVOICE_WEBHOOK_SECRET.
 invoice:
   base_url: "https://agent-qq.com"

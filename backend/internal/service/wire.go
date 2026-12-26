@@ -1193,7 +1193,7 @@ func ProvidePaymentService(entClient *dbent.Client, registry *payment.Registry, 
 	if cfg != nil {
 		invoiceConfig = cfg.Invoice
 	}
-	svc.SetInvoiceApplicationService(NewInvoiceApplicationService(database, invoiceConfig, redeemService))
+	svc.SetInvoiceApplicationService(NewInvoiceApplicationService(database, invoiceConfig, redeemService, configService.settingRepo))
 	return svc
 }
 

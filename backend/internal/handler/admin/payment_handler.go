@@ -503,3 +503,30 @@ func (h *PaymentHandler) UpdateConfig(c *gin.Context) {
 	}
 	response.Success(c, gin.H{"message": "updated"})
 }
+
+// GetInvoiceSettings returns invoice settings without either secret.
+func (h *PaymentHandler) GetInvoiceSettings(c *gin.Context) {
+	settings, err := h.paymentService.InvoiceApplications().GetInvoiceSettings(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	response.Success(c, settings)
+}
+
+// UpdateInvoiceSettings changes invoice settings without restarting the server.
+func (h *PaymentHandler) UpdateInvoiceSettings(c *gin.Context) {
+	var req service.UpdateInvoiceSettingsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid invoice settings")
+		return
+	}
+	settings, err := h.paymentService.InvoiceApplications().UpdateInvoiceSettings(c.Request.Context(), req)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	response.Success(c, settings)
+}

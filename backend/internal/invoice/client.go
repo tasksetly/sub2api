@@ -29,9 +29,10 @@ const (
 )
 
 type Config struct {
-	BaseURL string
-	KeyID   string
-	Secret  string
+	BaseURL   string
+	KeyID     string
+	Secret    string
+	Transport http.RoundTripper
 }
 
 type Client struct {
@@ -66,31 +67,35 @@ type PDF struct {
 	Count       int
 }
 
-func NewClient(cfg Config) *Client {
-	baseURL := strings.TrimSpace(cfg.BaseURL)
+// NormalizeBaseURL accepts an HTTPS origin or an invoice v1 API base and returns the origin.
+func NormalizeBaseURL(baseURL string) (*url.URL, error) {
+	baseURL = strings.TrimSpace(baseURL)
 	if baseURL == "" {
 		baseURL = defaultBaseURL
 	}
 	parsed, err := url.Parse(baseURL)
-	if err == nil {
-		path := strings.TrimSuffix(parsed.Path, "/")
-		if parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || (path != "" && path != apiPrefix) {
-			err = errors.New("invoice API base URL must be an HTTPS origin or v1 API base")
-		} else {
-			parsed.Path = ""
-			parsed.RawPath = ""
-		}
-	}
 	if err != nil {
-		parsed, _ = url.Parse(defaultBaseURL)
+		return nil, errors.New("invalid invoice API base URL")
 	}
+	path := strings.TrimSuffix(parsed.Path, "/")
+	if parsed.Scheme != "https" || parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || (path != "" && path != apiPrefix) {
+		return nil, errors.New("invoice API base URL must be an HTTPS origin or v1 API base")
+	}
+	parsed.Path = ""
+	parsed.RawPath = ""
+	return parsed, nil
+}
+
+func NewClient(cfg Config) *Client {
+	parsed, err := NormalizeBaseURL(cfg.BaseURL)
 	return &Client{
 		baseURL:   parsed,
 		keyID:     strings.TrimSpace(cfg.KeyID),
 		secret:    cfg.Secret,
 		configErr: err,
 		httpClient: &http.Client{
-			Timeout: 15 * time.Second,
+			Timeout:   15 * time.Second,
+			Transport: cfg.Transport,
 			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 				return http.ErrUseLastResponse
 			},

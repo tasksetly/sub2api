@@ -8642,6 +8642,8 @@
             </div>
           </div>
 
+          <InvoiceSettingsCard v-if="activeTab === 'payment'" />
+
           <!-- 充值优惠阶梯（独立卡片，与服务商管理同级） -->
           <RechargeBonusTierEditor
             v-if="form.payment_enabled"
@@ -9243,6 +9245,7 @@ import NotificationWebhookSettings from "@/views/admin/settings/NotificationWebh
 import GlobalIPBlacklistSettings from "@/views/admin/settings/GlobalIPBlacklistSettings.vue";
 import EmailTemplateEditor from "@/views/admin/settings/EmailTemplateEditor.vue";
 import SMTPProviderSettings from "@/views/admin/settings/SMTPProviderSettings.vue";
+import InvoiceSettingsCard from "@/components/admin/settings/InvoiceSettingsCard.vue";
 import RechargeBonusTierEditor from "@/components/admin/settings/RechargeBonusTierEditor.vue";
 import {
   normalizeRechargeBonusMode,

@@ -61,34 +61,22 @@ type InvoiceApplication struct {
 }
 
 type InvoiceApplicationService struct {
-	db            *sql.DB
-	client        *invoice.Client
-	redeem        *RedeemService
-	webhookSecret string
+	db       *sql.DB
+	redeem   *RedeemService
+	settings SettingRepository
+	fallback config.InvoiceAPIConfig
 }
 
-func NewInvoiceApplicationService(database *sql.DB, cfg config.InvoiceAPIConfig, redeem *RedeemService) *InvoiceApplicationService {
-	return &InvoiceApplicationService{
-		db:            database,
-		redeem:        redeem,
-		webhookSecret: cfg.WebhookSecret,
-		client: invoice.NewClient(invoice.Config{
-			BaseURL: cfg.BaseURL,
-			KeyID:   cfg.KeyID,
-			Secret:  cfg.Secret,
-		}),
-	}
-}
-
-func (s *InvoiceApplicationService) Configured() bool {
-	return s != nil && s.db != nil && s.client != nil && s.client.Configured()
+func NewInvoiceApplicationService(database *sql.DB, cfg config.InvoiceAPIConfig, redeem *RedeemService, settings SettingRepository) *InvoiceApplicationService {
+	return &InvoiceApplicationService{db: database, redeem: redeem, settings: settings, fallback: cfg}
 }
 
 func (s *InvoiceApplicationService) Options(ctx context.Context) (json.RawMessage, error) {
-	if err := s.requireConfigured(); err != nil {
+	client, err := s.configuredClient(ctx)
+	if err != nil {
 		return nil, err
 	}
-	return s.callJSON(ctx, "GET", "/openapi/v1/invoice-options", nil)
+	return callInvoiceJSON(ctx, client, "GET", "/openapi/v1/invoice-options", nil)
 }
 
 func (s *InvoiceApplicationService) ReservedOrderIDs(ctx context.Context, userID int64, orderIDs []int64) (map[int64]bool, error) {
@@ -122,7 +110,8 @@ func (s *InvoiceApplicationService) ReservedOrderIDs(ctx context.Context, userID
 }
 
 func (s *InvoiceApplicationService) Preview(ctx context.Context, userID int64, input InvoiceApplicationInput) (json.RawMessage, error) {
-	if err := s.requireConfigured(); err != nil {
+	client, err := s.configuredClient(ctx)
+	if err != nil {
 		return nil, err
 	}
 	amount, err := s.validateAndSumOrders(ctx, userID, input.PaymentOrderIDs, false)
@@ -136,7 +125,7 @@ func (s *InvoiceApplicationService) Preview(ctx context.Context, userID int64, i
 	if err != nil {
 		return nil, err
 	}
-	quote, err := s.previewFee(ctx, body)
+	quote, err := previewInvoiceFee(ctx, client, body)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +141,8 @@ func (s *InvoiceApplicationService) Preview(ctx context.Context, userID int64, i
 }
 
 func (s *InvoiceApplicationService) Create(ctx context.Context, userID int64, input InvoiceApplicationInput) (*InvoiceApplication, error) {
-	if err := s.requireConfigured(); err != nil {
+	client, err := s.configuredClient(ctx)
+	if err != nil {
 		return nil, err
 	}
 	amount, orderIDs, err := s.reserveOrders(ctx, userID, input)
@@ -167,7 +157,7 @@ func (s *InvoiceApplicationService) Create(ctx context.Context, userID int64, in
 	if err != nil {
 		return nil, err
 	}
-	quote, err := s.previewFee(ctx, previewBody)
+	quote, err := previewInvoiceFee(ctx, client, previewBody)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +182,7 @@ func (s *InvoiceApplicationService) Create(ctx context.Context, userID int64, in
 	if quote.fee.IsPositive() {
 		s.invalidateBalanceCache(ctx, userID)
 	}
-	return s.submit(ctx, userID, applicationID)
+	return s.submit(ctx, client, userID, applicationID)
 }
 
 func (s *InvoiceApplicationService) List(ctx context.Context, userID int64) ([]InvoiceApplication, error) {
@@ -261,7 +251,11 @@ func (s *InvoiceApplicationService) Get(ctx context.Context, userID, application
 	if !refresh || application.Status == "rejected" {
 		return application, nil
 	}
-	return s.refresh(ctx, userID, application)
+	client, err := s.configuredClient(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.refresh(ctx, client, userID, application)
 }
 
 func (s *InvoiceApplicationService) DownloadPDF(ctx context.Context, userID, applicationID int64) (*invoice.PDF, error) {
@@ -272,7 +266,18 @@ func (s *InvoiceApplicationService) DownloadInvoicePDF(ctx context.Context, user
 	if pdfID != "" && !validInvoiceRemoteID(pdfID) {
 		return nil, infraerrors.BadRequest("INVALID_INVOICE_PDF_ID", "invalid invoice PDF ID")
 	}
-	application, err := s.Get(ctx, userID, applicationID, true)
+	application, err := s.loadApplication(ctx, userID, applicationID)
+	if err != nil {
+		return nil, err
+	}
+	if application.Status == "rejected" {
+		return nil, infraerrors.Conflict("INVOICE_NOT_READY", "invoice PDF is not ready")
+	}
+	client, err := s.configuredClient(ctx)
+	if err != nil {
+		return nil, err
+	}
+	application, err = s.refresh(ctx, client, userID, application)
 	if err != nil {
 		return nil, err
 	}
@@ -286,19 +291,19 @@ func (s *InvoiceApplicationService) DownloadInvoicePDF(ctx context.Context, user
 	if pdfID != "" {
 		target = "/openapi/v1/orders/" + application.RemoteOrderID + "/pdfs/" + pdfID
 	}
-	file, err := s.client.DownloadPDF(ctx, target)
+	file, err := client.DownloadPDF(ctx, target)
 	if err != nil {
 		return nil, mapInvoiceAPIError(err)
 	}
 	return file, nil
 }
 
-func (s *InvoiceApplicationService) refresh(ctx context.Context, userID int64, application *InvoiceApplication) (*InvoiceApplication, error) {
+func (s *InvoiceApplicationService) refresh(ctx context.Context, client *invoice.Client, userID int64, application *InvoiceApplication) (*InvoiceApplication, error) {
 	target := "/openapi/v1/orders?clientOrderNo=" + url.QueryEscape(application.ClientOrderNo)
 	if application.RemoteOrderID != "" {
 		target = "/openapi/v1/orders/" + application.RemoteOrderID
 	}
-	data, err := s.client.CallJSON(ctx, "GET", target, nil)
+	data, err := client.CallJSON(ctx, "GET", target, nil)
 	if err == nil {
 		if updateErr := s.updateRemoteData(ctx, userID, application.ID, data); updateErr != nil {
 			return nil, updateErr
@@ -308,19 +313,19 @@ func (s *InvoiceApplicationService) refresh(ctx context.Context, userID int64, a
 			return application, err
 		}
 		// A status response may omit the fee. Replay the accepted order to obtain its original charge.
-		return s.submit(ctx, userID, application.ID)
+		return s.submit(ctx, client, userID, application.ID)
 	}
 	var apiErr *invoice.APIError
 	if errors.As(err, &apiErr) && apiErr.StatusCode == 404 {
 		if application.RemoteOrderID == "" || application.BalanceHoldAmount != nil {
-			return s.submit(ctx, userID, application.ID)
+			return s.submit(ctx, client, userID, application.ID)
 		}
 		return application, nil
 	}
 	return nil, mapInvoiceAPIError(err)
 }
 
-func (s *InvoiceApplicationService) submit(ctx context.Context, userID, applicationID int64) (*InvoiceApplication, error) {
+func (s *InvoiceApplicationService) submit(ctx context.Context, client *invoice.Client, userID, applicationID int64) (*InvoiceApplication, error) {
 	// Once the hold is committed, record the upstream result even if the browser disconnects.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 25*time.Second)
 	defer cancel()
@@ -343,7 +348,7 @@ func (s *InvoiceApplicationService) submit(ctx context.Context, userID, applicat
 	if err != nil {
 		return nil, fmt.Errorf("record invoice submission attempt: %w", err)
 	}
-	data, err := s.client.CallJSON(ctx, "POST", "/openapi/v1/orders", []byte(persistedBody))
+	data, err := client.CallJSON(ctx, "POST", "/openapi/v1/orders", []byte(persistedBody))
 	if err != nil {
 		var apiErr *invoice.APIError
 		if errors.As(err, &apiErr) && definitiveInvoiceRejection(apiErr, retry) {
@@ -835,14 +840,19 @@ func (s *InvoiceApplicationService) rejectApplication(ctx context.Context, userI
 	return true, nil
 }
 
-func (s *InvoiceApplicationService) requireConfigured() error {
+func (s *InvoiceApplicationService) configuredClient(ctx context.Context) (*invoice.Client, error) {
 	if err := s.requireDatabase(); err != nil {
-		return err
+		return nil, err
 	}
-	if s.client == nil || !s.client.Configured() {
-		return infraerrors.ServiceUnavailable("INVOICE_API_NOT_CONFIGURED", "invoice service is not configured")
+	settings, err := s.loadInvoiceSettings(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	client := settings.client()
+	if !client.Configured() {
+		return nil, infraerrors.ServiceUnavailable("INVOICE_API_NOT_CONFIGURED", "invoice service is not configured")
+	}
+	return client, nil
 }
 
 func (s *InvoiceApplicationService) requireDatabase() error {
@@ -852,8 +862,8 @@ func (s *InvoiceApplicationService) requireDatabase() error {
 	return nil
 }
 
-func (s *InvoiceApplicationService) callJSON(ctx context.Context, method, target string, body []byte) (json.RawMessage, error) {
-	data, err := s.client.CallJSON(ctx, method, target, body)
+func callInvoiceJSON(ctx context.Context, client *invoice.Client, method, target string, body []byte) (json.RawMessage, error) {
+	data, err := client.CallJSON(ctx, method, target, body)
 	if err != nil {
 		return nil, mapInvoiceAPIError(err)
 	}

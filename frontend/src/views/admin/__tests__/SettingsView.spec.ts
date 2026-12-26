@@ -563,6 +563,7 @@ function mountView() {
         Icon: true,
         ConfirmDialog: true,
         PaymentProviderList: true,
+        InvoiceSettingsCard: true,
         PaymentProviderDialog: true,
         GroupBadge: true,
         GroupOptionItem: true,
