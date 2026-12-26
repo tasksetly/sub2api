@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { defineComponent } from 'vue'
-import type { PaymentOrder } from '@/types/payment'
+import type { InvoiceApplication, PaymentOrder } from '@/types/payment'
 import UserOrdersPanel from '../UserOrdersPanel.vue'
 import Pagination from '@/components/common/Pagination.vue'
 
@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   getRefundEligibleProviders: vi.fn(),
   getInvoiceOptions: vi.fn(),
   listInvoices: vi.fn(),
+  getInvoice: vi.fn(),
   previewInvoice: vi.fn(),
   createInvoice: vi.fn(),
 }))
@@ -42,7 +43,9 @@ function order(id: number, amount: number, extra: Partial<PaymentOrder> = {}): P
 
 beforeEach(() => {
   vi.clearAllMocks()
-  api.getMyOrders.mockResolvedValue({ data: { items: [order(1, 60), order(2, 40), order(3, 100.01)], total: 30 } })
+  api.getMyOrders.mockResolvedValue({
+    data: { items: [order(1, 60), order(2, 40), order(3, 95, { pay_amount: 100.01 }), order(5, 110, { pay_amount: 100 })], total: 30 },
+  })
   api.getRefundEligibleProviders.mockResolvedValue({ data: { provider_instance_ids: [] } })
   api.getInvoiceOptions.mockResolvedValue({ data: { types: ['电子普通发票'], categories: ['咨询服务费'] } })
   api.listInvoices.mockResolvedValue({ data: [] })
@@ -69,6 +72,7 @@ describe('billing invoice entry', () => {
     await wrapper.get('[data-order-id="3"] input').setValue(true)
     expect(apply.attributes('disabled')).toBeUndefined()
     await apply.trigger('click')
+    await flushPromises()
     expect(wrapper.find('[data-dialog]').exists()).toBe(true)
     expect(api.createInvoice).not.toHaveBeenCalled()
   })
@@ -81,6 +85,7 @@ describe('billing invoice entry', () => {
     await flushPromises()
     await wrapper.get('[data-order-id="4"] input').setValue(true)
     await wrapper.findAll('button').find(button => button.text() === 'payment.invoice.mergeApply')!.trigger('click')
+    await flushPromises()
     const submit = wrapper.findAll('button').find(button => button.text() === 'payment.invoice.submit')!
     expect(submit.attributes('disabled')).toBeDefined()
     await wrapper.findAll('button').find(button => button.text() === 'payment.invoice.preview')!.trigger('click')
@@ -93,10 +98,15 @@ describe('billing invoice entry', () => {
     expect(api.createInvoice).toHaveBeenCalledWith(expect.objectContaining({ payment_order_ids: [1, 4], confirmed_fee: '5.25' }))
   })
 
-  it('opens the shared form for a single eligible bill and blocks insufficient fee balance', async () => {
+  it('invoices a single bill by paid amount without replacing the merge selection', async () => {
     const wrapper = await openBills()
     expect(wrapper.find('[data-order-id="1"] button').exists()).toBe(false)
-    await wrapper.get('[data-order-id="3"] button').trigger('click')
+    expect(wrapper.find('[data-order-id="5"] button').exists()).toBe(false)
+    await wrapper.get('[data-order-id="1"] input').setValue(true)
+    const singleInvoice = wrapper.get('[data-order-id="3"] button')
+    expect(singleInvoice.text()).toBe('payment.invoice.quickApply')
+    await singleInvoice.trigger('click')
+    await flushPromises()
     api.previewInvoice.mockResolvedValue({ data: { chargedAmount: '5.25', balanceSufficient: true, userBalanceSufficient: false } })
     await wrapper.findAll('button').find(button => button.text() === 'payment.invoice.preview')!.trigger('click')
     await flushPromises()
@@ -104,10 +114,47 @@ describe('billing invoice entry', () => {
     const submit = wrapper.findAll('button').find(button => button.text() === 'payment.invoice.submit')!
     expect(submit.attributes('disabled')).toBeDefined()
     expect(api.createInvoice).not.toHaveBeenCalled()
+    await wrapper.findAll('button').find(button => button.text() === 'common.cancel')!.trigger('click')
+    expect(wrapper.get<HTMLInputElement>('[data-order-id="1"] input').element.checked).toBe(true)
+    expect(wrapper.get<HTMLInputElement>('[data-order-id="3"] input').element.checked).toBe(false)
+  })
+
+  it('loads options on demand and lets the user retry after a failure', async () => {
+    api.getInvoiceOptions.mockRejectedValueOnce(new Error('options unavailable'))
+    const wrapper = await openBills()
+    const singleInvoice = wrapper.get('[data-order-id="3"] button')
+    expect(api.getInvoiceOptions).not.toHaveBeenCalled()
+    expect(api.listInvoices).toHaveBeenCalledOnce()
+    await singleInvoice.trigger('click')
+    await flushPromises()
+    expect(showError).toHaveBeenCalledWith('options unavailable')
+    expect(wrapper.find('[data-dialog]').exists()).toBe(false)
+    expect(singleInvoice.attributes('disabled')).toBeUndefined()
+    await singleInvoice.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-dialog]').exists()).toBe(true)
+  })
+
+  it('restores the invoice action after checking a rejected application', async () => {
+    const bill = order(3, 150, { invoice_reserved: true })
+    const application: InvoiceApplication = {
+      id: 1, client_order_no: 'invoice-1', status: 'processing', invoice_type: 'normal', title: 'Example',
+      category: 'service', amount: '150.00', charged_amount: '0.00', order_ids: [3],
+      created_at: bill.created_at, updated_at: bill.created_at,
+    }
+    api.getMyOrders.mockResolvedValueOnce({ data: { items: [bill], total: 1 } })
+    api.listInvoices.mockResolvedValue({ data: [application] })
+    api.getInvoice.mockResolvedValueOnce({ data: { ...application, status: 'rejected' } })
+    const wrapper = await openBills()
+    expect(wrapper.find('[data-order-id="3"] button').exists()).toBe(false)
+    api.getMyOrders.mockResolvedValue({ data: { items: [order(3, 150)], total: 1 } })
+    await wrapper.findAll('button').find(button => button.text() === 'payment.invoice.refreshStatus')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-order-id="3"] button').text()).toBe('payment.invoice.quickApply')
   })
 
   it('blocks previously invoiced bills even when they are outside the recent application history', async () => {
-    api.getMyOrders.mockResolvedValue({ data: { items: [order(1, 200, { invoice_reserved: true }), order(2, 200, { refund_amount: 10 }), order(3, 200, { currency: 'USD' })], total: 3 } })
+    api.getMyOrders.mockResolvedValue({ data: { items: [order(1, 200, { invoice_reserved: true }), order(2, 200, { refund_amount: 10 }), order(3, 200, { currency: 'USD' }), order(4, 200, { status: 'PAID' })], total: 4 } })
     const wrapper = await openBills()
     for (const checkbox of wrapper.findAll('article input')) expect(checkbox.attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-order-id="1"]').text()).toContain('payment.invoice.alreadyApplied')

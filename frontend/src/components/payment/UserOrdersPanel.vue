@@ -22,7 +22,7 @@
             <button class="btn btn-primary" :disabled="!invoice.canApply" @click="invoice.apply()">{{ t('payment.invoice.mergeApply') }}</button>
           </div>
         </div>
-        <p v-if="invoice.selectedCount && !invoice.canApply && invoice.selectedAmount <= 100" class="mt-2 text-xs text-amber-700 dark:text-amber-300">{{ t('payment.invoice.minimumAmount') }}</p>
+        <p v-if="invoice.selectedCount && !invoice.selectionMeetsMinimum" class="mt-2 text-xs text-amber-700 dark:text-amber-300">{{ t('payment.invoice.minimumAmount') }}</p>
       </div>
 
       <!-- Table -->
@@ -32,7 +32,7 @@
             type="checkbox"
             class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
             :checked="invoice.isSelected(row.id)"
-            :disabled="!invoice.available || invoice.busy || !invoice.invoiceable(row)"
+            :disabled="invoice.busy || !invoice.invoiceable(row)"
             :aria-label="t('payment.invoice.selectBill', { id: row.id })"
             @change="invoice.toggleOrder(row)"
           />
@@ -40,7 +40,7 @@
         <template #actions="{ row }">
           <div class="flex items-center gap-2">
             <span v-if="invoice.isClaimed(row)" class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.invoice.alreadyApplied') }}</span>
-            <button v-else-if="invoice.invoiceable(row) && row.pay_amount > 100" :disabled="!invoice.available || invoice.busy" class="btn btn-secondary !px-2 !py-1 text-xs" @click="invoice.apply(row)">{{ t('payment.invoice.quickApply') }}</button>
+            <button v-else-if="invoice.canApplySingle(row)" type="button" :disabled="invoice.busy" class="btn btn-primary !px-2 !py-1 !text-xs" @click="invoice.apply(row)">{{ t('payment.invoice.quickApply') }}</button>
             <button v-if="row.status === 'PENDING'" @click="handleCancel(row.id)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-yellow-600 hover:bg-yellow-50 dark:text-yellow-400 dark:hover:bg-yellow-900/20">
               <Icon name="x" size="sm" />
               <span>{{ t('payment.orders.cancel') }}</span>

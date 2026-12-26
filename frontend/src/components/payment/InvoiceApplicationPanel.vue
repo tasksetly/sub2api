@@ -1,13 +1,14 @@
 <template>
   <slot
-    :available="!loading && !loadError"
-    :busy="dialogLoading"
+    :busy="busy"
     :selectedCount="selectedOrders.length"
     :selectedAmount="selectedAmount"
-    :canApply="selectedAmountCents > 10000 && !loading && !loadError && !dialogLoading"
+    :selectionMeetsMinimum="selectionMeetsMinimum"
+    :canApply="selectionMeetsMinimum && !busy"
     :isSelected="isSelected"
     :isClaimed="isClaimed"
     :invoiceable="invoiceable"
+    :canApplySingle="canApplySingle"
     :toggleOrder="toggleOrder"
     :apply="openApplication"
     :clear="clearSelection"
@@ -19,7 +20,7 @@
         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('payment.invoice.description') }}</p>
       </div>
       <div class="flex items-center gap-2">
-        <button class="btn btn-secondary" :disabled="loading" @click="loadData">
+        <button class="btn btn-secondary" :disabled="loading" @click="refreshHistory">
           <Icon name="refresh" size="sm" :class="loading ? 'animate-spin' : ''" />
         </button>
       </div>
@@ -34,7 +35,7 @@
         <p class="text-sm text-gray-600 dark:text-gray-300">
           {{ t('payment.invoice.selectedSummary', { count: selectedOrders.length, amount: formatPaymentAmount(selectedAmount, 'CNY') }) }}
         </p>
-        <button class="btn btn-primary" :disabled="selectedOrders.length === 0 || selectedAmountCents <= 10000 || dialogLoading" @click="openApplication()">
+        <button class="btn btn-primary" :disabled="!selectionMeetsMinimum || busy" @click="openApplication()">
           {{ t('payment.invoice.apply') }}
         </button>
       </div>
@@ -50,7 +51,7 @@
             type="checkbox"
             class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
             :checked="isSelected(order.id)"
-            :disabled="!invoiceable(order)"
+            :disabled="busy || !invoiceable(order)"
             @change="toggleOrder(order)"
           />
           <span class="min-w-0 flex-1 text-sm text-gray-800 dark:text-gray-100">
@@ -138,7 +139,7 @@
   <BaseDialog :show="showDialog" :title="t('payment.invoice.applyTitle')" width="wide" @close="closeDialog">
     <form class="space-y-4" @submit.prevent="createApplication">
       <p class="rounded-lg bg-gray-50 p-3 text-sm text-gray-700 dark:bg-dark-800 dark:text-gray-200">
-        {{ t('payment.invoice.amountSummary', { count: selectedOrders.length, amount: formatPaymentAmount(selectedAmount, 'CNY') }) }}
+        {{ t('payment.invoice.amountSummary', { count: applicationOrders.length, amount: formatPaymentAmount(applicationAmountCents / 100, 'CNY') }) }}
       </p>
       <p class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-300">
         {{ t('payment.invoice.noRefundNotice') }}
@@ -221,7 +222,7 @@
       </div>
       <div v-if="preview" class="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-900/40 dark:bg-blue-900/20 dark:text-blue-200">
         <div class="flex flex-wrap justify-between gap-2">
-          <span>{{ t('payment.invoice.previewInvoiceAmount') }} {{ preview.invoiceAmount || formatPaymentAmount(selectedAmount, 'CNY') }}</span>
+          <span>{{ t('payment.invoice.previewInvoiceAmount') }} {{ preview.invoiceAmount || formatPaymentAmount(applicationAmountCents / 100, 'CNY') }}</span>
           <span>{{ t('payment.invoice.previewCharge', { amount: preview.chargedAmount }) }}</span>
         </div>
         <div v-if="remoteString(preview, 'category') || remoteString(preview, 'companyLabel') || remoteString(preview, 'issuerCompany')" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
@@ -235,15 +236,15 @@
           <li v-for="message in previewRuleMessages" :key="message">{{ message }}</li>
         </ul>
       </div>
-      <p v-if="selectedAmountCents <= 10000" class="text-sm text-amber-700 dark:text-amber-300">{{ t('payment.invoice.minimumAmount') }}</p>
+      <p v-if="applicationAmountCents <= MIN_INVOICE_AMOUNT_CENTS" class="text-sm text-amber-700 dark:text-amber-300">{{ t('payment.invoice.minimumAmount') }}</p>
     </form>
     <template #footer>
       <div class="flex flex-wrap justify-end gap-2">
         <button type="button" class="btn btn-secondary" @click="closeDialog">{{ t('common.cancel') }}</button>
-        <button type="button" class="btn btn-secondary" :disabled="dialogLoading || selectedAmountCents <= 10000" @click="previewApplication">
+        <button type="button" class="btn btn-secondary" :disabled="!canPreview" @click="previewApplication">
           {{ dialogLoading && action === 'preview' ? t('common.processing') : t('payment.invoice.preview') }}
         </button>
-        <button type="button" class="btn btn-primary" :disabled="dialogLoading || !canSubmit" @click="createApplication">
+        <button type="button" class="btn btn-primary" :disabled="!canSubmit" @click="createApplication">
           {{ dialogLoading && action === 'create' ? t('common.processing') : t('payment.invoice.submit') }}
         </button>
       </div>
@@ -263,6 +264,7 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import Icon from '@/components/icons/Icon.vue'
 
+const MIN_INVOICE_AMOUNT_CENTS = 10_000
 const { t } = useI18n()
 const slots = useSlots()
 const props = defineProps<{ paymentOrders?: PaymentOrder[] }>()
@@ -271,7 +273,9 @@ const appStore = useAppStore()
 const authStore = useAuthStore()
 const loading = ref(false)
 const ordersLoading = ref(false)
+const optionsLoading = ref(false)
 const dialogLoading = ref(false)
+const busy = computed(() => optionsLoading.value || dialogLoading.value)
 const refreshingID = ref<number | null>(null)
 const action = ref<'preview' | 'create' | ''>('')
 const loadError = ref('')
@@ -280,6 +284,7 @@ const options = ref<InvoiceOptions>({})
 const orders = ref<PaymentOrder[]>([])
 const applications = ref<InvoiceApplication[]>([])
 const selected = reactive(new Map<number, PaymentOrder>())
+const singleOrder = ref<PaymentOrder | null>(null)
 const feePreview = ref<{ input: string; data: InvoiceFeePreview } | null>(null)
 const specs = ref<Array<{ spec: string; unit: string; quantity: string; unitPrice: string }>>([])
 const enterpriseFailure = ref<InvoiceEnterpriseVerification | null>(null)
@@ -298,10 +303,14 @@ const form = reactive({
 
 const claimedOrderIDs = computed(() => new Set(applications.value.filter((item) => item.status !== 'rejected').flatMap((item) => item.order_ids)))
 const selectedOrders = computed(() => [...selected.values()])
-const selectedAmountCents = computed(() => selectedOrders.value.reduce((sum, order) => sum + Math.round(Number(order.pay_amount || 0) * 100), 0))
+const selectedAmountCents = computed(() => selectedOrders.value.reduce((sum, order) => sum + paidAmountCents(order), 0))
 const selectedAmount = computed(() => selectedAmountCents.value / 100)
+const selectionMeetsMinimum = computed(() => selectedAmountCents.value > MIN_INVOICE_AMOUNT_CENTS)
+const applicationOrders = computed(() => singleOrder.value ? [singleOrder.value] : selectedOrders.value)
+const applicationAmountCents = computed(() => singleOrder.value ? paidAmountCents(singleOrder.value) : selectedAmountCents.value)
+const canPreview = computed(() => !busy.value && (singleOrder.value ? canApplySingle(singleOrder.value) : selectionMeetsMinimum.value))
 const preview = computed(() => feePreview.value?.input === JSON.stringify(buildInput()) ? feePreview.value.data : null)
-const canSubmit = computed(() => selectedAmountCents.value > 10000 && preview.value?.balanceSufficient === true && preview.value.userBalanceSufficient)
+const canSubmit = computed(() => canPreview.value && preview.value?.balanceSufficient === true && preview.value.userBalanceSufficient)
 const previewRuleMessages = computed(() => Array.isArray(preview.value?.ruleMessages) ? preview.value.ruleMessages.filter((item): item is string => typeof item === 'string') : [])
 const companyOptions = computed(() => normalizeOptions(options.value.companyOptions))
 const companyOptionsList = computed(() => normalizeOptions(options.value.companies))
@@ -324,27 +333,29 @@ function addSpec() {
   specs.value.push({ spec: '', unit: '', quantity: '', unitPrice: '' })
 }
 
-async function loadData() {
+async function loadHistory() {
   loading.value = true
   loadError.value = ''
   try {
-    const [optionResponse, invoiceResponse] = await Promise.all([paymentAPI.getInvoiceOptions(), paymentAPI.listInvoices()])
-    options.value = optionResponse.data || {}
-    applications.value = invoiceResponse.data || []
+    applications.value = (await paymentAPI.listInvoices()).data || []
     for (const orderID of claimedOrderIDs.value) selected.delete(orderID)
-    if (!form.invoice_type) form.invoice_type = options.value.types?.[0] || ''
-    if (!form.category) form.category = options.value.categories?.[0] || ''
-    if (!form.company_option) form.company_option = companyOptions.value[0]?.value || ''
-    if (!companyOptions.value.length && (options.value.companyMode === 'random' || options.value.companyMode === 'fixed')) {
-      form.company_mode = options.value.companyMode
-    }
-    if (!form.company_name && options.value.fixedCompany) form.company_name = options.value.fixedCompany
     if (!slots.default) await loadOrders()
   } catch (err: unknown) {
     loadError.value = extractI18nErrorMessage(err, t, 'payment.errors', t('payment.invoice.unavailable'))
   } finally {
     loading.value = false
   }
+}
+
+async function loadOptions() {
+  options.value = (await paymentAPI.getInvoiceOptions()).data || {}
+  if (!form.invoice_type) form.invoice_type = options.value.types?.[0] || ''
+  if (!form.category) form.category = options.value.categories?.[0] || ''
+  if (!form.company_option) form.company_option = companyOptions.value[0]?.value || ''
+  if (!companyOptions.value.length && (options.value.companyMode === 'random' || options.value.companyMode === 'fixed')) {
+    form.company_mode = options.value.companyMode
+  }
+  if (!form.company_name && options.value.fixedCompany) form.company_name = options.value.fixedCompany
 }
 
 async function loadOrders() {
@@ -360,8 +371,16 @@ async function loadOrders() {
   }
 }
 
+function paidAmountCents(order: PaymentOrder) {
+  return Math.round(order.pay_amount * 100)
+}
+
 function invoiceable(order: PaymentOrder) {
-  return order.status === 'COMPLETED' && Number(order.refund_amount) === 0 && Number(order.pay_amount) > 0 && normalizePaymentCurrency(order.currency) === 'CNY' && !isClaimed(order)
+  return order.status === 'COMPLETED' && Number(order.refund_amount) === 0 && paidAmountCents(order) > 0 && normalizePaymentCurrency(order.currency) === 'CNY' && !isClaimed(order)
+}
+
+function canApplySingle(order: PaymentOrder) {
+  return invoiceable(order) && paidAmountCents(order) > MIN_INVOICE_AMOUNT_CENTS
 }
 
 function isClaimed(order: PaymentOrder) {
@@ -371,7 +390,7 @@ function isClaimed(order: PaymentOrder) {
 function isSelected(orderID: number) { return selected.has(orderID) }
 
 function toggleOrder(order: PaymentOrder) {
-  if (dialogLoading.value || loading.value || loadError.value) return
+  if (busy.value) return
   if (selected.has(order.id)) {
     selected.delete(order.id)
     return
@@ -384,21 +403,26 @@ function toggleOrder(order: PaymentOrder) {
   selected.set(order.id, order)
 }
 
-function openApplication(order?: PaymentOrder) {
-  if (dialogLoading.value || loading.value || loadError.value) return
-  if (order) {
-    if (!invoiceable(order) || Math.round(Number(order.pay_amount) * 100) <= 10000) return
-    selected.clear()
-    selected.set(order.id, order)
+async function openApplication(order?: PaymentOrder) {
+  const canApply = () => order ? canApplySingle(order) : selectionMeetsMinimum.value
+  if (busy.value || showDialog.value || !canApply()) return
+  optionsLoading.value = true
+  try {
+    await loadOptions()
+    if (!canApply()) return
+    singleOrder.value = order ?? null
+    feePreview.value = null
+    enterpriseFailure.value = null
+    showDialog.value = true
+  } catch (err: unknown) {
+    appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('payment.invoice.unavailable')))
+  } finally {
+    optionsLoading.value = false
   }
-  if (selectedAmountCents.value <= 10000) return
-  feePreview.value = null
-  enterpriseFailure.value = null
-  showDialog.value = true
 }
 
 function clearSelection() {
-  if (!dialogLoading.value) selected.clear()
+  if (!busy.value) selected.clear()
 }
 
 function changeOrderPage(page: number) {
@@ -423,7 +447,7 @@ function normalizeOptions(values?: InvoiceOptionValue[]) {
 
 function buildInput(): InvoiceApplicationInput {
   return {
-    payment_order_ids: selectedOrders.value.map((order) => order.id),
+    payment_order_ids: applicationOrders.value.map((order) => order.id),
     invoice_type: form.invoice_type.trim(),
     invoice_subject_type: 'company',
     ...(form.company_option ? { company_option: form.company_option } : { company_mode: form.company_mode }),
@@ -443,6 +467,7 @@ function buildInput(): InvoiceApplicationInput {
 }
 
 async function previewApplication() {
+  if (!canPreview.value) return
   const input = buildInput()
   action.value = 'preview'
   dialogLoading.value = true
@@ -460,16 +485,15 @@ async function previewApplication() {
 }
 
 async function createApplication() {
-  if (!canSubmit.value || !preview.value || dialogLoading.value) return
+  if (!canSubmit.value || !preview.value) return
   action.value = 'create'
   dialogLoading.value = true
   try {
-    const { data: application } = await paymentAPI.createInvoice({ ...buildInput(), confirmed_fee: preview.value.chargedAmount })
-    showDialog.value = false
-    selected.clear()
-    feePreview.value = null
-    await loadData()
-    emit('updated')
+    const input = buildInput()
+    const { data: application } = await paymentAPI.createInvoice({ ...input, confirmed_fee: preview.value.chargedAmount })
+    closeDialog()
+    for (const id of input.payment_order_ids) selected.delete(id)
+    await refreshHistory()
     if (application.status === 'submitting') {
       appStore.showSuccess(t('payment.invoice.submitPending'))
     } else {
@@ -492,6 +516,7 @@ async function createApplication() {
 
 function closeDialog() {
   showDialog.value = false
+  singleOrder.value = null
   feePreview.value = null
   enterpriseFailure.value = null
 }
@@ -516,11 +541,8 @@ function applyEnterpriseSuggestion() {
 }
 
 async function refreshHistory() {
-  try {
-    applications.value = (await paymentAPI.listInvoices()).data || []
-    for (const orderID of claimedOrderIDs.value) selected.delete(orderID)
-    emit('updated')
-  } catch { /* current history stays visible */ }
+  await loadHistory()
+  emit('updated')
 }
 
 async function refreshApplication(application: InvoiceApplication) {
@@ -528,6 +550,10 @@ async function refreshApplication(application: InvoiceApplication) {
   try {
     const updated = (await paymentAPI.getInvoice(application.id)).data
     applications.value = applications.value.map((item) => item.id === updated.id ? updated : item)
+    if (updated.status === 'rejected') {
+      if (!slots.default) await loadOrders()
+      emit('updated')
+    }
   } catch (err: unknown) {
     appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
   } finally {
@@ -593,5 +619,5 @@ function remoteString(data: Record<string, unknown> | null | undefined, key: str
   return ''
 }
 
-onMounted(() => { void loadData() })
+onMounted(() => { void loadHistory() })
 </script>
