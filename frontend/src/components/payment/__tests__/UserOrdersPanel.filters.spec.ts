@@ -4,9 +4,12 @@ import UserOrdersPanel from '../UserOrdersPanel.vue'
 import Select from '@/components/common/Select.vue'
 import Pagination from '@/components/common/Pagination.vue'
 
-const api = vi.hoisted(() => ({ getMyOrders: vi.fn(), getRefundEligibleProviders: vi.fn() }))
+const api = vi.hoisted(() => ({ getMyOrders: vi.fn(), getRefundEligibleProviders: vi.fn(), getInvoiceOptions: vi.fn(), listInvoices: vi.fn() }))
 vi.mock('@/api/payment', () => ({ paymentAPI: api }))
-vi.mock('@/stores', () => ({ useAppStore: () => ({ showError: vi.fn() }) }))
+vi.mock('@/stores', () => ({
+  useAppStore: () => ({ showError: vi.fn() }),
+  useAuthStore: () => ({ refreshUser: vi.fn().mockResolvedValue(undefined) }),
+}))
 vi.mock('vue-i18n', async (importOriginal) => ({
   ...await importOriginal<typeof import('vue-i18n')>(),
   useI18n: () => ({ t: (key: string) => key })
@@ -17,6 +20,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   api.getMyOrders.mockResolvedValue({ data: { items: [], total: 100 } })
   api.getRefundEligibleProviders.mockResolvedValue({ data: { provider_instance_ids: [] } })
+  api.getInvoiceOptions.mockResolvedValue({ data: {} })
+  api.listInvoices.mockResolvedValue({ data: [] })
 })
 
 async function openOrders() {

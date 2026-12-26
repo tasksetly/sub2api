@@ -1,5 +1,8 @@
 <template>
   <DataTable :columns="columns" :data="orders" :loading="loading">
+    <template v-if="$slots.select" #cell-select="{ row }">
+      <slot name="select" :row="row" />
+    </template>
     <template #cell-id="{ value }">
       <span class="font-mono text-sm">#{{ value }}</span>
     </template>
@@ -42,7 +45,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useSlots } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PaymentOrder } from '@/types/payment'
 import type { Column } from '@/components/common/types'
@@ -51,6 +54,7 @@ import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
 import { CREDIT_BALANCE_SYMBOL, currencySymbol } from '@/components/payment/currency'
 
 const { t } = useI18n()
+const slots = useSlots()
 
 const props = defineProps<{
   orders: PaymentOrder[]
@@ -71,6 +75,7 @@ const columns = computed((): Column[] => {
     { key: 'id', label: t('payment.orders.orderId') },
     { key: 'out_trade_no', label: t('payment.orders.orderNo') },
   ]
+  if (slots.select) cols.unshift({ key: 'select', label: t('payment.invoice.selectOrder') })
   if (props.showUser) {
     cols.push({ key: 'user_email', label: t('payment.admin.colUser') })
   }

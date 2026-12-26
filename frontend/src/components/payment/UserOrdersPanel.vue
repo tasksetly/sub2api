@@ -1,5 +1,6 @@
 <template>
   <div class="space-y-4">
+    <InvoiceApplicationPanel v-slot="invoice" :payment-orders="orders" @updated="fetchOrders">
       <!-- Header + Filters -->
       <div class="card p-4">
         <div class="flex flex-wrap items-center gap-3">
@@ -11,17 +12,40 @@
             </button>
           </div>
         </div>
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3 dark:border-dark-700">
+          <div class="space-y-1">
+            <p class="text-sm text-gray-700 dark:text-gray-200">{{ t('payment.invoice.selectedSummary', { count: invoice.selectedCount, amount: formatPaymentAmount(invoice.selectedAmount, 'CNY') }) }}</p>
+            <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.invoice.billingHint') }}</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button v-if="invoice.selectedCount" class="btn btn-secondary" :disabled="invoice.busy" @click="invoice.clear()">{{ t('payment.invoice.clearSelection') }}</button>
+            <button class="btn btn-primary" :disabled="!invoice.canApply" @click="invoice.apply()">{{ t('payment.invoice.mergeApply') }}</button>
+          </div>
+        </div>
+        <p v-if="invoice.selectedCount && !invoice.canApply && invoice.selectedAmount <= 100" class="mt-2 text-xs text-amber-700 dark:text-amber-300">{{ t('payment.invoice.minimumAmount') }}</p>
       </div>
 
       <!-- Table -->
       <OrderTable :orders="orders" :loading="loading">
+        <template #select="{ row }">
+          <input
+            type="checkbox"
+            class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+            :checked="invoice.isSelected(row.id)"
+            :disabled="!invoice.available || invoice.busy || !invoice.invoiceable(row)"
+            :aria-label="t('payment.invoice.selectBill', { id: row.id })"
+            @change="invoice.toggleOrder(row)"
+          />
+        </template>
         <template #actions="{ row }">
           <div class="flex items-center gap-2">
+            <span v-if="invoice.isClaimed(row)" class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.invoice.alreadyApplied') }}</span>
+            <button v-else-if="invoice.invoiceable(row) && row.pay_amount > 100" :disabled="!invoice.available || invoice.busy" class="btn btn-secondary !px-2 !py-1 text-xs" @click="invoice.apply(row)">{{ t('payment.invoice.quickApply') }}</button>
             <button v-if="row.status === 'PENDING'" @click="handleCancel(row.id)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-yellow-600 hover:bg-yellow-50 dark:text-yellow-400 dark:hover:bg-yellow-900/20">
               <Icon name="x" size="sm" />
               <span>{{ t('payment.orders.cancel') }}</span>
             </button>
-            <button v-if="canRequestRefund(row)" @click="openRefundDialog(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-purple-600 hover:bg-purple-50 dark:text-purple-400 dark:hover:bg-purple-900/20">
+            <button v-if="canRequestRefund(row) && !invoice.isClaimed(row)" @click="openRefundDialog(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-purple-600 hover:bg-purple-50 dark:text-purple-400 dark:hover:bg-purple-900/20">
               <Icon name="dollar" size="sm" />
               <span>{{ t('payment.orders.requestRefund') }}</span>
             </button>
@@ -38,6 +62,7 @@
         @update:page="handlePageChange"
         @update:pageSize="handlePageSizeChange"
       />
+    </InvoiceApplicationPanel>
 
     <!-- Cancel Confirm Dialog -->
     <BaseDialog :show="!!cancelTargetId" :title="t('payment.orders.cancel')" width="narrow" @close="cancelTargetId = null">
@@ -90,6 +115,8 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import OrderTable from '@/components/payment/OrderTable.vue'
+import InvoiceApplicationPanel from '@/components/payment/InvoiceApplicationPanel.vue'
+import { formatPaymentAmount } from '@/components/payment/currency'
 
 const { t } = useI18n()
 const appStore = useAppStore()

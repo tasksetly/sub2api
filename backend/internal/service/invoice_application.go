@@ -91,6 +91,36 @@ func (s *InvoiceApplicationService) Options(ctx context.Context) (json.RawMessag
 	return s.callJSON(ctx, "GET", "/openapi/v1/invoice-options", nil)
 }
 
+func (s *InvoiceApplicationService) ReservedOrderIDs(ctx context.Context, userID int64, orderIDs []int64) (map[int64]bool, error) {
+	reserved := make(map[int64]bool)
+	if s == nil || s.db == nil || len(orderIDs) == 0 {
+		return reserved, nil
+	}
+	args := []any{userID}
+	marks := make([]string, len(orderIDs))
+	for index, id := range orderIDs {
+		args = append(args, id)
+		marks[index] = "$" + strconv.Itoa(index+2)
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT orders.payment_order_id FROM invoice_application_orders AS orders
+		JOIN invoice_applications AS applications ON applications.id = orders.application_id
+		WHERE applications.user_id = $1 AND orders.reserved = TRUE
+		  AND orders.payment_order_id IN (`+strings.Join(marks, ",")+")", args...)
+	if err != nil {
+		return nil, fmt.Errorf("load invoice reservations for payment orders: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var orderID int64
+		if err := rows.Scan(&orderID); err != nil {
+			return nil, fmt.Errorf("read invoice reservation: %w", err)
+		}
+		reserved[orderID] = true
+	}
+	return reserved, rows.Err()
+}
+
 func (s *InvoiceApplicationService) Preview(ctx context.Context, userID int64, input InvoiceApplicationInput) (json.RawMessage, error) {
 	if err := s.requireConfigured(); err != nil {
 		return nil, err

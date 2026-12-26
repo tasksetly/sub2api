@@ -1,5 +1,18 @@
 <template>
-  <section class="card space-y-4 p-4">
+  <slot
+    :available="!loading && !loadError"
+    :busy="dialogLoading"
+    :selectedCount="selectedOrders.length"
+    :selectedAmount="selectedAmount"
+    :canApply="selectedAmountCents > 10000 && !loading && !loadError && !dialogLoading"
+    :isSelected="isSelected"
+    :isClaimed="isClaimed"
+    :invoiceable="invoiceable"
+    :toggleOrder="toggleOrder"
+    :apply="openApplication"
+    :clear="clearSelection"
+  />
+  <section class="card space-y-4 p-4" :class="slots.default ? 'mt-4' : ''">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h3 class="text-base font-semibold text-gray-900 dark:text-white">{{ t('payment.invoice.title') }}</h3>
@@ -17,16 +30,16 @@
     </div>
 
     <template v-else>
-      <div class="flex flex-wrap items-center justify-between gap-3">
+      <div v-if="!$slots.default" class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm text-gray-600 dark:text-gray-300">
           {{ t('payment.invoice.selectedSummary', { count: selectedOrders.length, amount: formatPaymentAmount(selectedAmount, 'CNY') }) }}
         </p>
-        <button class="btn btn-primary" :disabled="selectedOrders.length === 0 || selectedAmountCents <= 10000" @click="showDialog = true">
+        <button class="btn btn-primary" :disabled="selectedOrders.length === 0 || selectedAmountCents <= 10000 || dialogLoading" @click="openApplication()">
           {{ t('payment.invoice.apply') }}
         </button>
       </div>
 
-      <div class="space-y-2">
+      <div v-if="!$slots.default" class="space-y-2">
         <label
           v-for="order in orders"
           :key="order.id"
@@ -45,7 +58,7 @@
             <span class="ml-2 text-xs text-gray-500">{{ new Date(order.created_at).toLocaleDateString() }}</span>
           </span>
           <span class="text-sm font-medium text-gray-900 dark:text-white">{{ formatPaymentAmount(order.pay_amount, order.currency) }}</span>
-          <span v-if="claimedOrderIDs.has(order.id)" class="text-xs text-gray-500">{{ t('payment.invoice.alreadyApplied') }}</span>
+          <span v-if="isClaimed(order)" class="text-xs text-gray-500">{{ t('payment.invoice.alreadyApplied') }}</span>
           <span v-else-if="!invoiceable(order)" class="text-xs text-gray-500">{{ t('payment.invoice.ineligible') }}</span>
         </label>
         <p v-if="orders.length === 0 && !ordersLoading" class="rounded-lg bg-gray-50 p-4 text-center text-sm text-gray-500 dark:bg-dark-800">
@@ -53,7 +66,7 @@
         </p>
       </div>
       <Pagination
-        v-if="orderPagination.total > 0"
+        v-if="!$slots.default && orderPagination.total > 0"
         :page="orderPagination.page"
         :total="orderPagination.total"
         :page-size="orderPagination.page_size"
@@ -239,7 +252,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, useSlots, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore, useAuthStore } from '@/stores'
 import { paymentAPI } from '@/api/payment'
@@ -251,6 +264,9 @@ import Pagination from '@/components/common/Pagination.vue'
 import Icon from '@/components/icons/Icon.vue'
 
 const { t } = useI18n()
+const slots = useSlots()
+const props = defineProps<{ paymentOrders?: PaymentOrder[] }>()
+const emit = defineEmits<{ updated: [] }>()
 const appStore = useAppStore()
 const authStore = useAuthStore()
 const loading = ref(false)
@@ -296,6 +312,13 @@ const enterpriseVerification = computed(() => {
 })
 
 watch(() => JSON.stringify(buildInput()), () => { enterpriseFailure.value = null })
+watch(() => props.paymentOrders, (currentOrders) => {
+  for (const order of currentOrders || []) {
+    if (!selected.has(order.id)) continue
+    if (invoiceable(order)) selected.set(order.id, order)
+    else selected.delete(order.id)
+  }
+})
 
 function addSpec() {
   specs.value.push({ spec: '', unit: '', quantity: '', unitPrice: '' })
@@ -316,7 +339,7 @@ async function loadData() {
       form.company_mode = options.value.companyMode
     }
     if (!form.company_name && options.value.fixedCompany) form.company_name = options.value.fixedCompany
-    await loadOrders()
+    if (!slots.default) await loadOrders()
   } catch (err: unknown) {
     loadError.value = extractI18nErrorMessage(err, t, 'payment.errors', t('payment.invoice.unavailable'))
   } finally {
@@ -338,14 +361,44 @@ async function loadOrders() {
 }
 
 function invoiceable(order: PaymentOrder) {
-  return order.status === 'COMPLETED' && Number(order.refund_amount) === 0 && normalizePaymentCurrency(order.currency) === 'CNY' && !claimedOrderIDs.value.has(order.id)
+  return order.status === 'COMPLETED' && Number(order.refund_amount) === 0 && Number(order.pay_amount) > 0 && normalizePaymentCurrency(order.currency) === 'CNY' && !isClaimed(order)
+}
+
+function isClaimed(order: PaymentOrder) {
+  return order.invoice_reserved === true || claimedOrderIDs.value.has(order.id)
 }
 
 function isSelected(orderID: number) { return selected.has(orderID) }
 
 function toggleOrder(order: PaymentOrder) {
-  if (selected.has(order.id)) selected.delete(order.id)
-  else selected.set(order.id, order)
+  if (dialogLoading.value || loading.value || loadError.value) return
+  if (selected.has(order.id)) {
+    selected.delete(order.id)
+    return
+  }
+  if (!invoiceable(order)) return
+  if (selected.size >= 100) {
+    appStore.showError(t('payment.invoice.selectionLimit'))
+    return
+  }
+  selected.set(order.id, order)
+}
+
+function openApplication(order?: PaymentOrder) {
+  if (dialogLoading.value || loading.value || loadError.value) return
+  if (order) {
+    if (!invoiceable(order) || Math.round(Number(order.pay_amount) * 100) <= 10000) return
+    selected.clear()
+    selected.set(order.id, order)
+  }
+  if (selectedAmountCents.value <= 10000) return
+  feePreview.value = null
+  enterpriseFailure.value = null
+  showDialog.value = true
+}
+
+function clearSelection() {
+  if (!dialogLoading.value) selected.clear()
 }
 
 function changeOrderPage(page: number) {
@@ -416,6 +469,7 @@ async function createApplication() {
     selected.clear()
     feePreview.value = null
     await loadData()
+    emit('updated')
     if (application.status === 'submitting') {
       appStore.showSuccess(t('payment.invoice.submitPending'))
     } else {
@@ -462,7 +516,11 @@ function applyEnterpriseSuggestion() {
 }
 
 async function refreshHistory() {
-  try { applications.value = (await paymentAPI.listInvoices()).data || [] } catch { /* current history stays visible */ }
+  try {
+    applications.value = (await paymentAPI.listInvoices()).data || []
+    for (const orderID of claimedOrderIDs.value) selected.delete(orderID)
+    emit('updated')
+  } catch { /* current history stays visible */ }
 }
 
 async function refreshApplication(application: InvoiceApplication) {

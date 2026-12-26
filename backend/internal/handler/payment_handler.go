@@ -362,7 +362,20 @@ func (h *PaymentHandler) GetMyOrders(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	response.Paginated(c, sanitizePaymentOrdersForResponse(orders), int64(total), page, pageSize)
+	items := sanitizePaymentOrdersForResponse(orders)
+	orderIDs := make([]int64, len(items))
+	for index := range items {
+		orderIDs[index] = items[index].ID
+	}
+	reserved, err := h.paymentService.InvoiceApplications().ReservedOrderIDs(c.Request.Context(), subject.UserID, orderIDs)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	for index := range items {
+		items[index].InvoiceReserved = reserved[items[index].ID]
+	}
+	response.Paginated(c, items, int64(total), page, pageSize)
 }
 
 // GetOrder returns a single order for the authenticated user.
@@ -757,6 +770,7 @@ type PaymentOrderResult struct {
 	RefundRequestReason *string    `json:"refund_request_reason,omitempty"`
 	PlanID              *int64     `json:"plan_id,omitempty"`
 	ProviderInstanceID  *string    `json:"provider_instance_id,omitempty"`
+	InvoiceReserved     bool       `json:"invoice_reserved,omitempty"`
 }
 
 func sanitizePaymentOrdersForResponse(orders []*dbent.PaymentOrder) []PaymentOrderResult {

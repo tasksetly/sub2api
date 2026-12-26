@@ -118,6 +118,7 @@ export interface PaymentOrder {
   refund_request_reason?: string
   plan_id?: number
   provider_instance_id?: string
+  invoice_reserved?: boolean
 }
 
 export type InvoiceOptionValue = string | Record<string, unknown>

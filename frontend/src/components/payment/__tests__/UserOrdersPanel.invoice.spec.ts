@@ -1,0 +1,116 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { defineComponent } from 'vue'
+import type { PaymentOrder } from '@/types/payment'
+import UserOrdersPanel from '../UserOrdersPanel.vue'
+import Pagination from '@/components/common/Pagination.vue'
+
+const api = vi.hoisted(() => ({
+  getMyOrders: vi.fn(),
+  getRefundEligibleProviders: vi.fn(),
+  getInvoiceOptions: vi.fn(),
+  listInvoices: vi.fn(),
+  previewInvoice: vi.fn(),
+  createInvoice: vi.fn(),
+}))
+const showError = vi.hoisted(() => vi.fn())
+vi.mock('@/api/payment', () => ({ paymentAPI: api }))
+vi.mock('@/stores', () => ({
+  useAppStore: () => ({ showError, showSuccess: vi.fn() }),
+  useAuthStore: () => ({ refreshUser: vi.fn().mockResolvedValue(undefined) }),
+}))
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+enableAutoUnmount(afterEach)
+
+const OrderTable = defineComponent({
+  props: ['orders'],
+  template: '<div><article v-for="order in orders" :key="order.id" :data-order-id="order.id"><slot name="select" :row="order" /><slot name="actions" :row="order" /></article></div>',
+})
+const BaseDialog = defineComponent({
+  props: ['show'],
+  template: '<div v-if="show" data-dialog><slot /><slot name="footer" /></div>',
+})
+
+function order(id: number, amount: number, extra: Partial<PaymentOrder> = {}): PaymentOrder {
+  return {
+    id, user_id: 1, amount, pay_amount: amount, currency: 'CNY', fee_rate: 0,
+    payment_type: 'alipay', out_trade_no: `bill-${id}`, status: 'COMPLETED',
+    order_type: 'balance', created_at: '2026-12-26T08:00:00Z', expires_at: '',
+    refund_amount: 0, ...extra,
+  }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  api.getMyOrders.mockResolvedValue({ data: { items: [order(1, 60), order(2, 40), order(3, 100.01)], total: 30 } })
+  api.getRefundEligibleProviders.mockResolvedValue({ data: { provider_instance_ids: [] } })
+  api.getInvoiceOptions.mockResolvedValue({ data: { types: ['电子普通发票'], categories: ['咨询服务费'] } })
+  api.listInvoices.mockResolvedValue({ data: [] })
+  api.previewInvoice.mockResolvedValue({ data: { chargedAmount: '5.25', balanceSufficient: true, userBalanceSufficient: true } })
+  api.createInvoice.mockResolvedValue({ data: { id: 1, status: 'processing' } })
+})
+
+async function openBills() {
+  const wrapper = mount(UserOrdersPanel, {
+    global: { stubs: { OrderTable, BaseDialog, Select: true, Pagination: true, Icon: true } },
+  })
+  await flushPromises()
+  return wrapper
+}
+
+describe('billing invoice entry', () => {
+  it('requires a combined paid amount strictly greater than 100', async () => {
+    const wrapper = await openBills()
+    const apply = wrapper.findAll('button').find(button => button.text() === 'payment.invoice.mergeApply')!
+    await wrapper.get('[data-order-id="1"] input').setValue(true)
+    await wrapper.get('[data-order-id="2"] input').setValue(true)
+    expect(apply.attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-dialog]').exists()).toBe(false)
+    await wrapper.get('[data-order-id="3"] input').setValue(true)
+    expect(apply.attributes('disabled')).toBeUndefined()
+    await apply.trigger('click')
+    expect(wrapper.find('[data-dialog]').exists()).toBe(true)
+    expect(api.createInvoice).not.toHaveBeenCalled()
+  })
+
+  it('keeps selected bills across pages and submits the confirmed fee once', async () => {
+    const wrapper = await openBills()
+    await wrapper.get('[data-order-id="1"] input').setValue(true)
+    api.getMyOrders.mockResolvedValue({ data: { items: [order(4, 50)], total: 30 } })
+    wrapper.getComponent(Pagination).vm.$emit('update:page', 2)
+    await flushPromises()
+    await wrapper.get('[data-order-id="4"] input').setValue(true)
+    await wrapper.findAll('button').find(button => button.text() === 'payment.invoice.mergeApply')!.trigger('click')
+    const submit = wrapper.findAll('button').find(button => button.text() === 'payment.invoice.submit')!
+    expect(submit.attributes('disabled')).toBeDefined()
+    await wrapper.findAll('button').find(button => button.text() === 'payment.invoice.preview')!.trigger('click')
+    await flushPromises()
+    expect(api.previewInvoice).toHaveBeenCalledWith(expect.objectContaining({ payment_order_ids: [1, 4] }))
+    expect(submit.attributes('disabled')).toBeUndefined()
+    await submit.trigger('click')
+    await flushPromises()
+    expect(api.createInvoice).toHaveBeenCalledTimes(1)
+    expect(api.createInvoice).toHaveBeenCalledWith(expect.objectContaining({ payment_order_ids: [1, 4], confirmed_fee: '5.25' }))
+  })
+
+  it('opens the shared form for a single eligible bill and blocks insufficient fee balance', async () => {
+    const wrapper = await openBills()
+    expect(wrapper.find('[data-order-id="1"] button').exists()).toBe(false)
+    await wrapper.get('[data-order-id="3"] button').trigger('click')
+    api.previewInvoice.mockResolvedValue({ data: { chargedAmount: '5.25', balanceSufficient: true, userBalanceSufficient: false } })
+    await wrapper.findAll('button').find(button => button.text() === 'payment.invoice.preview')!.trigger('click')
+    await flushPromises()
+    expect(api.previewInvoice).toHaveBeenCalledWith(expect.objectContaining({ payment_order_ids: [3] }))
+    const submit = wrapper.findAll('button').find(button => button.text() === 'payment.invoice.submit')!
+    expect(submit.attributes('disabled')).toBeDefined()
+    expect(api.createInvoice).not.toHaveBeenCalled()
+  })
+
+  it('blocks previously invoiced bills even when they are outside the recent application history', async () => {
+    api.getMyOrders.mockResolvedValue({ data: { items: [order(1, 200, { invoice_reserved: true }), order(2, 200, { refund_amount: 10 }), order(3, 200, { currency: 'USD' })], total: 3 } })
+    const wrapper = await openBills()
+    for (const checkbox of wrapper.findAll('article input')) expect(checkbox.attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-order-id="1"]').text()).toContain('payment.invoice.alreadyApplied')
+    expect(wrapper.findAll('article button')).toHaveLength(0)
+  })
+})

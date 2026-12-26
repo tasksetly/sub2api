@@ -268,7 +268,6 @@
         </div>
         <!-- My Orders (merged from the former /orders page) -->
         <UserOrdersPanel v-if="paymentPhase === 'select'" id="orders" />
-        <InvoiceApplicationPanel v-if="paymentPhase === 'select'" />
       </template>
     </div>
     <!-- Renewal Plan Selection Modal -->
@@ -336,7 +335,6 @@ import { platformAccentBarClass, platformBadgeLightClass, platformBadgeClass, pl
 import SubscriptionPlanCard from '@/components/payment/SubscriptionPlanCard.vue'
 import PaymentStatusPanel from '@/components/payment/PaymentStatusPanel.vue'
 import UserOrdersPanel from '@/components/payment/UserOrdersPanel.vue'
-import InvoiceApplicationPanel from '@/components/payment/InvoiceApplicationPanel.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { DEFAULT_PAYMENT_CURRENCY, formatPaymentAmount, normalizePaymentCurrency } from '@/components/payment/currency'
 import { planValiditySuffix as validitySuffixOf } from '@/components/payment/validity'
