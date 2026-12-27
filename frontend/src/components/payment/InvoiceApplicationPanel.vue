@@ -44,66 +44,74 @@
       </div>
       <p v-if="!slots.default && selectedCount && !selectionMeetsMinimum" class="text-xs text-amber-700 dark:text-amber-300">{{ t('payment.invoice.minimumAmount') }}</p>
 
-      <div v-if="!slots.default" class="space-y-2">
-        <h4 class="text-sm font-semibold">{{ t('payment.invoice.onlinePayments') }}</h4>
-        <label
-          v-for="order in orders"
-          :key="order.id"
-          class="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 px-3 py-2.5 dark:border-dark-700"
-          :class="invoiceable(order) ? 'cursor-pointer hover:border-primary-300 dark:hover:border-primary-700' : 'opacity-55'"
-        >
-          <input
-            type="checkbox"
-            class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-            :checked="isSelected(order.id)"
-            :disabled="busy || !invoiceable(order)"
-            @change="toggleOrder(order)"
+      <template v-if="!slots.default">
+        <section class="space-y-2">
+          <h4 class="text-sm font-semibold">{{ t('payment.invoice.onlinePayments') }}</h4>
+          <OrderTable :orders="orders" :loading="ordersLoading">
+            <template #select="{ row }">
+              <input
+                type="checkbox"
+                class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                :aria-label="t('payment.invoice.selectBill', { id: row.id })"
+                :checked="isSelected(row.id)"
+                :disabled="busy || !invoiceable(row)"
+                @change="toggleOrder(row)"
+              />
+            </template>
+            <template #actions="{ row }">
+              <span v-if="isClaimed(row)" class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.invoice.alreadyApplied') }}</span>
+              <span v-else-if="!invoiceable(row)" class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.invoice.ineligible') }}</span>
+              <button v-else-if="canApplySingle(row)" type="button" class="btn btn-primary !px-2 !py-1 !text-xs" :disabled="busy" @click="openApplication(row)">{{ t('payment.invoice.quickApply') }}</button>
+              <span v-else class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.invoice.eligible') }}</span>
+            </template>
+          </OrderTable>
+          <Pagination
+            v-if="orderPagination.total > 0"
+            :page="orderPagination.page"
+            :total="orderPagination.total"
+            :page-size="orderPagination.page_size"
+            @update:page="changeOrderPage"
+            @update:pageSize="changeOrderPageSize"
           />
-          <span class="min-w-0 flex-1 text-sm text-gray-800 dark:text-gray-100">
-            #{{ order.id }} · {{ order.out_trade_no }}
-            <span class="ml-2 text-xs text-gray-500">{{ new Date(order.created_at).toLocaleDateString() }}</span>
-          </span>
-          <span class="text-sm font-medium text-gray-900 dark:text-white">{{ formatPaymentAmount(order.pay_amount, order.currency) }}</span>
-          <span v-if="isClaimed(order)" class="text-xs text-gray-500">{{ t('payment.invoice.alreadyApplied') }}</span>
-          <span v-else-if="!invoiceable(order)" class="text-xs text-gray-500">{{ t('payment.invoice.ineligible') }}</span>
-        </label>
-        <p v-if="orders.length === 0 && !ordersLoading" class="rounded-lg bg-gray-50 p-4 text-center text-sm text-gray-500 dark:bg-dark-800">
-          {{ t('payment.invoice.noOrders') }}
-        </p>
-      </div>
-      <Pagination
-        v-if="!$slots.default && orderPagination.total > 0"
-        :page="orderPagination.page"
-        :total="orderPagination.total"
-        :page-size="orderPagination.page_size"
-        @update:page="changeOrderPage"
-        @update:pageSize="changeOrderPageSize"
-      />
+        </section>
 
-      <div v-if="!slots.default" class="space-y-2 border-t border-gray-100 pt-4 dark:border-dark-700">
-        <h4 class="text-sm font-semibold">{{ t('payment.invoice.redemptions') }}</h4>
-        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
-          <p class="text-gray-500 dark:text-gray-400">{{ t('payment.invoice.redemptionHint') }}</p>
-          <router-link to="/tickets" class="font-medium text-primary-600 underline dark:text-primary-400">{{ t('nav.tickets') }}</router-link>
-        </div>
-        <label v-for="item in redemptions" :key="item.id" class="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 px-3 py-2.5 dark:border-dark-700">
-          <input type="checkbox" class="h-4 w-4 rounded border-gray-300 text-primary-600"
-            :aria-label="t('payment.invoice.selectRedemption', { id: item.id })" :checked="selectedRedeems.has(item.id)"
-            :disabled="busy || !redeemInvoiceable(item)" @change="toggleRedeem(item)" />
-          <span class="min-w-0 flex-1 text-sm text-gray-800 dark:text-gray-100">
-            #{{ item.id }} · {{ t(item.type === 'subscription' ? 'payment.invoice.subscriptionCode' : 'payment.invoice.balanceCode') }}
-            <span class="ml-2 text-xs text-gray-500">{{ new Date(item.used_at).toLocaleDateString() }}</span>
-          </span>
-          <span v-if="item.paid_amount" class="text-sm font-medium">{{ formatPaymentAmount(Number(item.paid_amount), 'CNY') }}</span>
-          <span v-if="redeemClaimed(item)" class="text-xs text-gray-500">{{ t('payment.invoice.alreadyApplied') }}</span>
-          <span v-else-if="!item.paid_amount" class="text-xs text-amber-700 dark:text-amber-300">{{ t('payment.invoice.unverifiedRedemption') }}</span>
-        </label>
-        <p v-if="redemptions.length === 0 && !redeemsLoading" class="rounded-lg bg-gray-50 p-4 text-center text-sm text-gray-500 dark:bg-dark-800">
-          {{ t('payment.invoice.noRedemptions') }}
-        </p>
-        <Pagination v-if="redeemPagination.total > 0" :page="redeemPagination.page" :total="redeemPagination.total"
-          :page-size="redeemPagination.page_size" @update:page="changeRedeemPage" @update:pageSize="changeRedeemPageSize" />
-      </div>
+        <section class="space-y-2 border-t border-gray-100 pt-4 dark:border-dark-700">
+          <h4 class="text-sm font-semibold">{{ t('payment.invoice.redemptions') }}</h4>
+          <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
+            <p class="text-gray-500 dark:text-gray-400">{{ t('payment.invoice.redemptionHint') }}</p>
+            <router-link to="/tickets" class="font-medium text-primary-600 underline dark:text-primary-400">{{ t('nav.tickets') }}</router-link>
+          </div>
+          <DataTable :columns="redeemColumns" :data="redemptions" :loading="redeemsLoading">
+            <template #cell-select="{ row }">
+              <input
+                type="checkbox"
+                class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                :aria-label="t('payment.invoice.selectRedemption', { id: row.id })"
+                :checked="selectedRedeems.has(row.id)"
+                :disabled="busy || !redeemInvoiceable(row)"
+                @change="toggleRedeem(row)"
+              />
+            </template>
+            <template #cell-id="{ value }"><span class="font-mono">#{{ value }}</span></template>
+            <template #cell-code_preview="{ value }"><span class="font-mono">{{ value || '—' }}</span></template>
+            <template #cell-type="{ value }">{{ t(value === 'subscription' ? 'redeem.subscriptionAssigned' : 'redeem.balanceAddedRedeem') }}</template>
+            <template #cell-value="{ row }">{{ typeof row.value === 'number' ? formatRedeemHistoryValue(row, t) : '—' }}</template>
+            <template #cell-paid_amount="{ value }">
+              <span v-if="value" class="font-medium">{{ formatPaymentAmount(Number(value), 'CNY') }}</span>
+              <span v-else>—</span>
+            </template>
+            <template #cell-used_at="{ value }"><span class="text-xs text-gray-500 dark:text-gray-400">{{ formatDateTime(value) }}</span></template>
+            <template #cell-invoice_status="{ row }">
+              <span v-if="redeemClaimed(row)" class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.invoice.alreadyApplied') }}</span>
+              <span v-else-if="!redeemInvoiceable(row)" class="text-xs text-amber-700 dark:text-amber-300">{{ t('payment.invoice.unverifiedRedemption') }}</span>
+              <span v-else class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.invoice.eligible') }}</span>
+            </template>
+            <template #empty><p class="text-sm text-gray-500 dark:text-gray-400">{{ t('payment.invoice.noRedemptions') }}</p></template>
+          </DataTable>
+          <Pagination v-if="redeemPagination.total > 0" :page="redeemPagination.page" :total="redeemPagination.total"
+            :page-size="redeemPagination.page_size" @update:page="changeRedeemPage" @update:pageSize="changeRedeemPageSize" />
+        </section>
+      </template>
 
       <div v-if="applications.length" class="space-y-2 border-t border-gray-100 pt-4 dark:border-dark-700">
         <h4 class="text-sm font-semibold text-gray-800 dark:text-gray-100">{{ t('payment.invoice.history') }}</h4>
@@ -128,6 +136,23 @@
               </button>
             </div>
           </div>
+          <details
+            v-if="application.order_ids.length || application.redeem_code_ids?.length"
+            :open="application.order_ids.length + (application.redeem_code_ids?.length ?? 0) <= 3"
+            class="mt-2 text-xs text-gray-600 dark:text-gray-300"
+          >
+            <summary class="w-fit cursor-pointer font-medium">{{ t('payment.invoice.relatedRecords') }}</summary>
+            <dl class="mt-1 space-y-1 pl-4">
+              <div v-if="application.order_ids.length" class="flex flex-wrap gap-x-2">
+                <dt>{{ t('payment.orders.orderId') }}</dt>
+                <dd class="flex flex-wrap gap-x-2 font-mono"><span v-for="id in application.order_ids" :key="id">#{{ id }}</span></dd>
+              </div>
+              <div v-if="application.redeem_code_ids?.length" class="flex flex-wrap gap-x-2">
+                <dt>{{ t('redeem.recordId') }}</dt>
+                <dd class="flex flex-wrap gap-x-2 font-mono"><span v-for="id in application.redeem_code_ids" :key="id">#{{ id }}</span></dd>
+              </div>
+            </dl>
+          </details>
           <p v-if="application.remote_data?.partialIssued === true" class="mt-2 text-xs text-blue-700 dark:text-blue-300">{{ t('payment.invoice.partialIssued') }}</p>
           <div v-if="application.status === 'issued' && invoicePDFs(application).length > 1" class="mt-2 flex flex-wrap gap-2">
             <button v-for="pdf in invoicePDFs(application)" :key="pdf.pdfId" class="btn btn-secondary !px-2 !py-1 text-xs" @click="downloadPDF(application, pdf.pdfId)">
@@ -291,9 +316,14 @@ import { paymentAPI } from '@/api/payment'
 import { extractApiErrorCode, extractApiErrorMetadata, extractI18nErrorMessage } from '@/utils/apiError'
 import type { InvoiceApplication, InvoiceApplicationInput, InvoiceEnterpriseVerification, InvoiceFeePreview, InvoiceOptionValue, InvoiceOptions, InvoicePDF, InvoiceRedeem, PaymentOrder } from '@/types/payment'
 import { formatPaymentAmount, normalizePaymentCurrency } from '@/components/payment/currency'
+import { formatDateTime } from '@/utils/format'
+import { formatRedeemHistoryValue } from '@/utils/redeemHistory'
+import type { Column } from '@/components/common/types'
 import BaseDialog from '@/components/common/BaseDialog.vue'
+import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import Icon from '@/components/icons/Icon.vue'
+import OrderTable from '@/components/payment/OrderTable.vue'
 
 const MIN_INVOICE_AMOUNT_CENTS = 10_000
 const { t } = useI18n()
@@ -335,6 +365,17 @@ const form = reactive({
   recipient_email: '',
   invoice_remark: '',
 })
+
+const redeemColumns = computed<Column[]>(() => [
+  { key: 'select', label: t('payment.invoice.selectOrder') },
+  { key: 'id', label: t('redeem.recordId') },
+  { key: 'code_preview', label: t('redeem.redeemCodeLabel') },
+  { key: 'type', label: t('payment.invoice.redemptionType') },
+  { key: 'value', label: t('payment.invoice.redemptionValue') },
+  { key: 'paid_amount', label: t('payment.invoice.verifiedAmount') },
+  { key: 'used_at', label: t('payment.invoice.redeemedAt') },
+  { key: 'invoice_status', label: t('payment.invoice.invoiceStatus') },
+])
 
 const claimedOrderIDs = computed(() => new Set(applications.value.filter((item) => item.status !== 'rejected').flatMap((item) => item.order_ids)))
 const claimedRedeemIDs = computed(() => new Set(applications.value.filter((item) => item.status !== 'rejected').flatMap((item) => item.redeem_code_ids || [])))

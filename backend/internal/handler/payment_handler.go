@@ -400,7 +400,7 @@ func (h *PaymentHandler) GetOrder(c *gin.Context) {
 	response.Success(c, sanitizePaymentOrderForResponse(order))
 }
 
-// ListInvoiceRedeems returns only records redeemed by the authenticated user, without code text.
+// ListInvoiceRedeems returns only records redeemed by the authenticated user, with masked code previews.
 func (h *PaymentHandler) ListInvoiceRedeems(c *gin.Context) {
 	subject, ok := requireAuth(c)
 	if !ok {

@@ -347,7 +347,7 @@
                   v-if="!isAdminAdjustment(item.type)"
                   class="font-mono text-xs text-gray-400 dark:text-dark-500"
                 >
-                  {{ item.code.slice(0, 8) }}...
+                  {{ t('redeem.recordId') }} {{ formatHistoryReference(item) }}
                 </p>
                 <p v-else class="text-xs text-gray-400 dark:text-dark-500">
                   {{ t('redeem.adminAdjustment') }}
@@ -415,6 +415,7 @@ import { redeemAPI, authAPI, type RedeemHistoryItem } from '@/api'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { formatDateTime } from '@/utils/format'
+import { formatRedeemCodePreview, formatRedeemHistoryValue } from '@/utils/redeemHistory'
 import { sanitizeRedeemStoreHtml } from '@/utils/sanitizeRedeemStoreHtml'
 
 const { t } = useI18n()
@@ -489,20 +490,13 @@ const getHistoryItemTitle = (item: RedeemHistoryItem) => {
   return t('common.unknown')
 }
 
-const formatHistoryValue = (item: RedeemHistoryItem) => {
-  if (isBalanceType(item.type)) {
-    const sign = item.value >= 0 ? '+' : ''
-    return `${sign}￥${item.value.toFixed(2)}`
-  } else if (isSubscriptionType(item.type)) {
-    // 订阅类型显示有效天数和分组名称
-    const days = item.validity_days || Math.round(item.value)
-    const groupName = item.group?.name || ''
-    return groupName ? `${days}${t('redeem.days')} - ${groupName}` : `${days}${t('redeem.days')}`
-  } else {
-    const sign = item.value >= 0 ? '+' : ''
-    return `${sign}${item.value} ${t('redeem.requests')}`
-  }
+const formatHistoryReference = (item: RedeemHistoryItem) => {
+  const preview = formatRedeemCodePreview(item.code)
+  return preview ? `#${item.id} · ${preview}` : `#${item.id}`
 }
+
+const formatHistoryValue = (item: RedeemHistoryItem) =>
+  formatRedeemHistoryValue({ ...item, group_name: item.group?.name }, t)
 
 const fetchHistory = async (page = 1) => {
   const request = ++historyRequest

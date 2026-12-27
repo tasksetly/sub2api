@@ -158,6 +158,10 @@ export interface InvoiceEnterpriseVerification {
 export interface InvoiceRedeem {
   id: number
   type: 'balance' | 'subscription'
+  code_preview: string
+  value: number
+  validity_days: number
+  group_name: string
   used_at: string
   paid_amount: string | null
   invoice_reserved: boolean

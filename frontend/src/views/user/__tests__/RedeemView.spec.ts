@@ -74,7 +74,7 @@ describe('RedeemView refresh after redemption', () => {
       expect((wrapper.get('input#code').element as HTMLInputElement).value).toBe('')
       expect((wrapper.get('input#code').element as HTMLInputElement).disabled).toBe(false)
       expect(getHistory).toHaveBeenCalledTimes(2)
-      expect(wrapper.text()).toContain('REDEEM-C...')
+      expect(wrapper.text()).toContain('redeem.recordId #1 · REDEEM-C...')
       if (type === 'subscription') {
         expect(fetchActiveSubscriptions).toHaveBeenCalledWith(true)
       } else {
@@ -119,8 +119,19 @@ describe('RedeemView refresh after redemption', () => {
     wrapper.unmount()
   })
 
+  it('shows the record number without displaying short codes in full', async () => {
+    getHistory.mockResolvedValue({ items: [{ id: 42, code: 'SHORT', type: 'balance', value: 20 }], total: 1 })
+    const wrapper = mount(RedeemView, {
+      global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Icon: true } },
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('redeem.recordId #42')
+    expect(wrapper.text()).not.toContain('SHORT')
+    wrapper.unmount()
+  })
+
   it('restores the loaded size and keeps rows and navigation usable after a size request fails', async () => {
-    const item = { id: 1, code: 'OLD-ROWS', type: 'balance', value: 20, used_at: '2026-03-08T00:00:00Z' }
+    const item = { id: 1, code: 'OLD-ROWS-hidden', type: 'balance', value: 20, used_at: '2026-03-08T00:00:00Z' }
     getHistory.mockResolvedValue({ items: [item], total: 61 })
     const wrapper = mount(RedeemView, {
       global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Icon: true } },
@@ -164,7 +175,7 @@ describe('RedeemView refresh after redemption', () => {
       global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Icon: true } },
     })
     getHistory.mockResolvedValue({ items: [{
-      id: 2, code: 'NEW-ROWS', type: 'balance', value: 30, used_at: '2026-03-08T00:00:00Z',
+      id: 2, code: 'NEW-ROWS-hidden', type: 'balance', value: 30, used_at: '2026-03-08T00:00:00Z',
     }], total: 61 })
     // Force overlapping requests to exercise responses arriving out of order.
     await wrapper.get('select').setValue('50')

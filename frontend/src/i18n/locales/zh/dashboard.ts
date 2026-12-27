@@ -974,6 +974,7 @@ export default {
     concurrency: '并发数',
     requests: '请求',
     redeemCodeLabel: '兑换码',
+    recordId: '兑换记录编号',
     redeemCodePlaceholder: '请输入兑换码',
     redeemCodeHint: '兑换码区分大小写',
     redeeming: '兑换中...',

@@ -24,6 +24,10 @@ const invoiceRedeemReserved = `EXISTS (SELECT 1 FROM invoice_application_redeems
 type InvoiceRedeem struct {
 	ID              int64     `json:"id"`
 	Type            string    `json:"type"`
+	CodePreview     string    `json:"code_preview"`
+	Value           float64   `json:"value"`
+	ValidityDays    int       `json:"validity_days"`
+	GroupName       string    `json:"group_name"`
 	UsedAt          time.Time `json:"used_at"`
 	PaidAmount      *string   `json:"paid_amount"`
 	InvoiceReserved bool      `json:"invoice_reserved"`
@@ -38,8 +42,12 @@ func (s *InvoiceApplicationService) ListInvoiceRedeems(ctx context.Context, user
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*)`+where, userID).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count invoice redemption records: %w", err)
 	}
-	query := `SELECT r.id, r.type, r.used_at, p.paid_amount::text, ` + invoiceRedeemReserved + `
-		FROM redeem_codes r LEFT JOIN invoice_redeem_payments p ON p.redeem_code_id = r.id
+	// Match the redemption history preview without returning the full code, even for short codes.
+	query := `SELECT r.id, r.type, CASE WHEN char_length(r.code) > 8 THEN left(r.code, 8) || '...' ELSE '' END,
+		r.value, r.validity_days, COALESCE(g.name, ''), r.used_at, p.paid_amount::text, ` + invoiceRedeemReserved + `
+		FROM redeem_codes r
+		LEFT JOIN groups g ON g.id = r.group_id AND g.deleted_at IS NULL
+		LEFT JOIN invoice_redeem_payments p ON p.redeem_code_id = r.id
 		WHERE r.used_by = $1 AND ` + invoiceRedeemEligibility + ` ORDER BY r.used_at DESC, r.id DESC LIMIT $2 OFFSET $3`
 	rows, err := s.db.QueryContext(ctx, query, userID, limit, offset)
 	if err != nil {
@@ -49,7 +57,8 @@ func (s *InvoiceApplicationService) ListInvoiceRedeems(ctx context.Context, user
 	result := make([]InvoiceRedeem, 0)
 	for rows.Next() {
 		var item InvoiceRedeem
-		if err := rows.Scan(&item.ID, &item.Type, &item.UsedAt, &item.PaidAmount, &item.InvoiceReserved); err != nil {
+		if err := rows.Scan(&item.ID, &item.Type, &item.CodePreview, &item.Value, &item.ValidityDays, &item.GroupName,
+			&item.UsedAt, &item.PaidAmount, &item.InvoiceReserved); err != nil {
 			return nil, 0, fmt.Errorf("scan invoice redemption record: %w", err)
 		}
 		result = append(result, item)

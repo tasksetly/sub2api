@@ -970,6 +970,7 @@ export default {
     concurrency: 'Concurrency',
     requests: 'requests',
     redeemCodeLabel: 'Redeem Code',
+    recordId: 'Redemption Record ID',
     redeemCodePlaceholder: 'Enter your redeem code',
     redeemCodeHint: 'Redeem codes are case-sensitive',
     redeeming: 'Redeeming...',
