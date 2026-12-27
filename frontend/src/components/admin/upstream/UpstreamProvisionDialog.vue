@@ -124,8 +124,13 @@
               <span class="text-sm font-medium text-gray-900 dark:text-white">
                 ×{{ formatRate(group.comparable_rate) }}
               </span>
-              <span class="w-24 text-right text-xs text-gray-500 dark:text-gray-400">
-                {{ group.daily_limit_usd !== null ? `$${group.daily_limit_usd.toFixed(2)}/d` : '' }}
+              <span class="min-w-[6rem] text-right text-xs text-gray-500 dark:text-gray-400">
+                <UpstreamAmount
+                  v-if="group.daily_limit_usd != null"
+                  :amount="group.daily_limit_usd"
+                  :correction="provider?.rate_correction"
+                  suffix="/d"
+                />
               </span>
             </label>
             </div>
@@ -252,6 +257,7 @@ import type {
 } from '@/types/upstreamProvider'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
+import UpstreamAmount from './UpstreamAmount.vue'
 
 interface Props {
   show: boolean

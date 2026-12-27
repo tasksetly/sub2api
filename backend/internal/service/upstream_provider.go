@@ -168,6 +168,12 @@ func (c *UpstreamGroupComparison) CorrectedRate() float64 {
 	return c.ComparableRate() * NormalizeRateCorrection(c.ProviderRateCorrection)
 }
 
+// UpstreamBalanceSummary 保留原始余额合计，并按每个上游自己的修正系数先折算再求和。
+type UpstreamBalanceSummary struct {
+	TotalBalance          float64 `json:"total_balance"`
+	TotalCorrectedBalance float64 `json:"total_corrected_balance"`
+}
+
 // UpstreamProviderRepository 是上游供应商的持久化接口。
 // 实现负责 password/totp_secret/access token/refresh token 的加解密。
 type UpstreamProviderRepository interface {
@@ -177,7 +183,7 @@ type UpstreamProviderRepository interface {
 	Delete(ctx context.Context, id int64) error
 
 	List(ctx context.Context, params pagination.PaginationParams, status, search string) ([]UpstreamProviderWithStats, *pagination.PaginationResult, error)
-	SumBalances(ctx context.Context) (float64, error)
+	BalanceSummary(ctx context.Context) (UpstreamBalanceSummary, error)
 	ListSyncable(ctx context.Context) ([]UpstreamProvider, error)
 	ListAll(ctx context.Context) ([]UpstreamProvider, error)
 	ExistsByName(ctx context.Context, name string, excludeID int64) (bool, error)

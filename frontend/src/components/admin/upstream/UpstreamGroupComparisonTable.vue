@@ -129,24 +129,18 @@
 
             <!-- 余额：倍率再低，没余额也用不了 -->
             <td class="px-3 py-2 text-sm">
-              <span
-                v-if="row.provider_balance !== null"
-                :class="
-                  row.provider_balance <= 0
-                    ? 'text-red-600 dark:text-red-400'
-                    : 'text-gray-900 dark:text-white'
-                "
-              >
-                ${{ row.provider_balance.toFixed(2) }}
-              </span>
-              <span v-else class="text-gray-400">—</span>
+              <UpstreamAmount
+                :amount="row.provider_balance"
+                :correction="row.provider_rate_correction"
+                :class="row.provider_balance != null && row.provider_balance <= 0 ? 'text-red-600 dark:text-red-400' : ''"
+              />
             </td>
 
             <td class="px-3 py-2 text-sm text-gray-600 dark:text-gray-300">
-              {{ row.daily_limit_usd !== null ? `$${row.daily_limit_usd.toFixed(2)}` : '—' }}
+              <UpstreamAmount :amount="row.daily_limit_usd" :correction="row.provider_rate_correction" />
             </td>
             <td class="px-3 py-2 text-sm text-gray-600 dark:text-gray-300">
-              {{ row.monthly_limit_usd !== null ? `$${row.monthly_limit_usd.toFixed(2)}` : '—' }}
+              <UpstreamAmount :amount="row.monthly_limit_usd" :correction="row.provider_rate_correction" />
             </td>
 
             <td class="px-3 py-2 text-sm">
@@ -195,6 +189,7 @@ import type { UpstreamGroupComparison } from '@/types/upstreamProvider'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import Pagination from '@/components/common/Pagination.vue'
+import UpstreamAmount from './UpstreamAmount.vue'
 
 const { t } = useI18n()
 const appStore = useAppStore()

@@ -55,8 +55,8 @@ func (f *fakeUpstreamProviderRepo) List(
 	return nil, nil, nil
 }
 
-func (f *fakeUpstreamProviderRepo) SumBalances(context.Context) (float64, error) {
-	return 0, nil
+func (f *fakeUpstreamProviderRepo) BalanceSummary(context.Context) (UpstreamBalanceSummary, error) {
+	return UpstreamBalanceSummary{}, nil
 }
 
 func (f *fakeUpstreamProviderRepo) ListSyncable(context.Context) ([]UpstreamProvider, error) {

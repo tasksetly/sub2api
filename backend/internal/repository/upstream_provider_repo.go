@@ -319,20 +319,18 @@ func (r *upstreamProviderRepository) List(
 	return providers, paginationResultFromTotal(int64(total), params), nil
 }
 
-func (r *upstreamProviderRepository) SumBalances(ctx context.Context) (float64, error) {
-	var result []struct {
-		Sum *float64 `json:"sum"`
-	}
-	err := r.client.UpstreamProvider.Query().
-		Aggregate(dbent.As(dbent.Sum(upstreamprovider.FieldBalance), "sum")).
-		Scan(ctx, &result)
-	if err != nil {
-		return 0, err
-	}
-	if len(result) == 0 || result[0].Sum == nil {
-		return 0, nil
-	}
-	return *result[0].Sum, nil
+func (r *upstreamProviderRepository) BalanceSummary(ctx context.Context) (service.UpstreamBalanceSummary, error) {
+	// 按上游逐项折算，不受列表筛选、分页影响。PostgreSQL 中 NaN 大于 Infinity，
+	// 这里也将非有限和非正的系数按 1 处理，与 NormalizeRateCorrection 一致。
+	const query = `
+		SELECT COALESCE(SUM(balance), 0),
+		       COALESCE(SUM(balance * CASE WHEN rate_correction > 0 AND rate_correction < 'Infinity'
+		                                   THEN rate_correction ELSE 1 END), 0)
+		FROM upstream_providers
+		WHERE deleted_at IS NULL`
+	var summary service.UpstreamBalanceSummary
+	err := scanSingleRow(ctx, r.sql, query, nil, &summary.TotalBalance, &summary.TotalCorrectedBalance)
+	return summary, err
 }
 
 // attachStats 补齐账号数、分组倍率区间，以及本地实际用量成本。

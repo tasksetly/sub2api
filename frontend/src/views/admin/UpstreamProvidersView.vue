@@ -66,7 +66,7 @@
         </p>
         <p class="mt-3 text-sm font-medium text-gray-700 dark:text-gray-200">
           {{ t('admin.upstreamProviders.totalBalance') }}
-          <span class="ml-2 tabular-nums">{{ totalBalance === null ? '—' : `$${totalBalance.toFixed(2)}` }}</span>
+          <UpstreamAmount :amount="totalCorrectedBalance" class="ml-2 tabular-nums" />
         </p>
       </template>
 
@@ -188,7 +188,9 @@ import UpstreamProvisionDialog from '@/components/admin/upstream/UpstreamProvisi
 import UpstreamKeyIPWhitelistDialog from '@/components/admin/upstream/UpstreamKeyIPWhitelistDialog.vue'
 import UpstreamGroupComparisonTable from '@/components/admin/upstream/UpstreamGroupComparisonTable.vue'
 import UpstreamFinanceTable from '@/components/admin/upstream/UpstreamFinanceTable.vue'
+import UpstreamAmount from '@/components/admin/upstream/UpstreamAmount.vue'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
+import { formatCostFixed } from '@/utils/format'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -198,7 +200,7 @@ const loading = ref(false)
 const page = ref(1)
 const pageSize = ref(getPersistedPageSize(20))
 const total = ref(0)
-const totalBalance = ref<number | null>(null)
+const totalCorrectedBalance = ref<number | null>(null)
 const searchQuery = ref('')
 const filters = reactive<{ status?: 'active' | 'inactive' }>({})
 
@@ -276,7 +278,7 @@ async function loadProviders() {
     ])
     providers.value = response.items ?? []
     total.value = response.total ?? 0
-    totalBalance.value = balanceSummary?.total_balance ?? null
+    totalCorrectedBalance.value = balanceSummary?.total_corrected_balance ?? null
   } catch (error) {
     appStore.showError(resolveError(error))
   } finally {
@@ -366,7 +368,7 @@ async function handleTest(provider: UpstreamProviderWithStats) {
     const profile = await adminAPI.upstreamProviders.testConnection(provider.id)
     appStore.showSuccess(
       t('admin.upstreamProviders.testSuccess', {
-        balance: profile.balance.toFixed(2),
+        balance: formatCostFixed(profile.balance * provider.rate_correction),
         concurrency: profile.concurrency
       })
     )
@@ -408,7 +410,7 @@ async function handleFormSubmit(
       appStore.showSuccess(t('admin.upstreamProviders.createSuccess'))
     }
     closeFormModal()
-    await loadProviders()
+    await Promise.all([loadProviders(), comparisonTable.value?.reload()])
   } catch (error) {
     appStore.showError(resolveError(error))
   } finally {

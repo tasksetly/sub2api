@@ -50,10 +50,13 @@ export async function list(
   return data
 }
 
-export async function getBalanceSummary(): Promise<{ total_balance: number }> {
-  const { data } = await apiClient.get<{ total_balance: number }>(
-    '/admin/upstream-providers/balance-summary'
-  )
+interface UpstreamBalanceSummary {
+  total_balance: number
+  total_corrected_balance: number
+}
+
+export async function getBalanceSummary(): Promise<UpstreamBalanceSummary> {
+  const { data } = await apiClient.get<UpstreamBalanceSummary>('/admin/upstream-providers/balance-summary')
   return data
 }
 

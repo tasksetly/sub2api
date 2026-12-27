@@ -11,7 +11,7 @@
     <div v-else-if="error" class="p-6 text-sm text-red-600 dark:text-red-400">{{ error }}</div>
     <div v-else-if="!providers.length" class="p-6 text-center text-sm text-gray-500">{{ t('admin.upstreamProviders.noProviders') }}</div>
     <div v-else class="overflow-x-auto">
-      <table class="min-w-[1180px] w-full text-sm">
+      <table class="min-w-[1280px] w-full text-sm">
         <thead class="bg-gray-50 text-xs text-gray-500 dark:bg-dark-800">
           <tr>
             <th class="px-4 py-3 text-left">{{ t('admin.upstreamProviders.colName') }}</th>
@@ -20,6 +20,7 @@
             <th class="px-4 py-3 text-right">{{ t('admin.upstreamProviders.financePaid') }}</th>
             <th class="px-4 py-3 text-right">{{ t('admin.upstreamProviders.financeConsumed') }}</th>
             <th class="px-4 py-3 text-right">{{ t('admin.upstreamProviders.financeCost') }}</th>
+            <th class="px-4 py-3 text-right">{{ t('admin.upstreamProviders.colLocalCost') }}</th>
             <th class="px-4 py-3 text-right">{{ t('admin.upstreamProviders.financeBilled') }}</th>
             <th class="px-4 py-3 text-right">{{ t('admin.upstreamProviders.financeProfit') }}</th>
             <th class="px-4 py-3 text-right" :title="t('admin.upstreamProviders.financeDifferenceHint')">{{ t('admin.upstreamProviders.financeDifference') }}</th>
@@ -32,15 +33,15 @@
               <div class="text-xs text-gray-500">{{ provider.provider_type }}</div>
             </td>
             <td class="px-4 py-3 text-right">
-              <span v-if="provider.balance != null" class="font-mono">{{ money(provider.balance) }}</span>
-              <span v-else class="text-gray-400">—</span>
+              <UpstreamAmount :amount="provider.balance" :correction="provider.rate_correction" class="font-mono" />
               <div v-if="provider.frozen_balance != null && provider.frozen_balance > 0" class="text-xs text-gray-500">
-                {{ t('admin.upstreamProviders.frozenLabel') }}: {{ money(provider.frozen_balance) }}
+                {{ t('admin.upstreamProviders.frozenLabel') }}:
+                <UpstreamAmount :amount="provider.frozen_balance" :correction="provider.rate_correction" />
               </div>
             </td>
             <td class="px-4 py-3 text-right">
               <template v-if="provider.finance?.orders_synced_at">
-                <span class="font-mono">{{ money(provider.finance.recharge_usd) }}</span>
+                <UpstreamAmount :amount="provider.finance.recharge_usd" :correction="provider.rate_correction" class="font-mono" />
                 <div class="text-xs text-gray-500">{{ t('admin.upstreamProviders.financeOrders', { count: provider.finance.order_count }) }}</div>
                 <div class="text-xs text-gray-500">{{ formatDateTime(provider.finance.orders_synced_at) }}</div>
                 <div v-if="provider.finance.coverage === 'observed_history'" class="max-w-xs text-xs text-amber-600 dark:text-amber-400">{{ t('admin.upstreamProviders.financeObserved') }}</div>
@@ -58,14 +59,16 @@
               <span v-else class="text-gray-400">—</span>
             </td>
             <td class="px-4 py-3 text-right">
-              <span class="font-mono">{{ money(provider.finance?.used_usd) }}</span>
+              <UpstreamAmount :amount="provider.finance?.used_usd" class="font-mono" />
               <div v-if="provider.finance?.usage_synced_at" class="text-xs text-gray-500">{{ formatDateTime(provider.finance.usage_synced_at) }}</div>
               <p v-if="provider.finance?.usage_error" class="mt-1 max-w-xs text-xs text-red-600 dark:text-red-400">{{ provider.finance.usage_error }}</p>
             </td>
-            <td class="px-4 py-3 text-right font-mono">{{ money(provider.finance?.consumed_cost_usd) }}</td>
-            <td class="px-4 py-3 text-right font-mono">{{ money(provider.local_user_billed_usd) }}</td>
-            <td class="px-4 py-3 text-right font-mono" :class="profitClass(provider.finance?.gross_profit_usd)">{{ money(provider.finance?.gross_profit_usd) }}</td>
-            <td class="px-4 py-3 text-right font-mono">{{ money(provider.finance?.cost_difference_usd) }}</td>
+            <td class="px-4 py-3 text-right font-mono"><UpstreamAmount :amount="provider.finance?.consumed_cost_usd" /></td>
+            <!-- 折算消耗成本和本地落账金额已是核对口径，不能再乘修正系数。 -->
+            <td class="px-4 py-3 text-right font-mono"><UpstreamAmount :amount="provider.local_cost_usd" /></td>
+            <td class="px-4 py-3 text-right font-mono"><UpstreamAmount :amount="provider.local_user_billed_usd" /></td>
+            <td class="px-4 py-3 text-right font-mono" :class="profitClass(provider.finance?.gross_profit_usd)"><UpstreamAmount :amount="provider.finance?.gross_profit_usd" /></td>
+            <td class="px-4 py-3 text-right font-mono"><UpstreamAmount :amount="provider.finance?.cost_difference_usd" /></td>
           </tr>
         </tbody>
       </table>
@@ -77,10 +80,10 @@
 import { useI18n } from 'vue-i18n'
 import type { UpstreamProviderWithStats } from '@/types/upstreamProvider'
 import { formatDateTime } from '@/utils/format'
+import UpstreamAmount from './UpstreamAmount.vue'
 import UpstreamProviderName from './UpstreamProviderName.vue'
 withDefaults(defineProps<{ providers: UpstreamProviderWithStats[]; loading?: boolean; error?: string }>(), { loading: false, error: '' })
 const { t } = useI18n()
 const currencyLabel = (currency: string) => currency.startsWith('UNSPECIFIED') ? t('admin.upstreamProviders.financeUnspecifiedCurrency') + (currency.includes('/') ? ` (${currency.split('/')[1]})` : '') : currency
-const money = (value: number | null | undefined) => value == null ? '—' : `$${value.toFixed(4)}`
 const profitClass = (value: number | null | undefined) => value == null ? '' : value >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
 </script>

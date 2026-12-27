@@ -87,15 +87,13 @@
             </td>
 
             <td class="px-3 py-3 text-sm">
-              <span v-if="provider.balance !== null" class="font-medium text-gray-900 dark:text-white">
-                ${{ formatMoney(provider.balance) }}
-              </span>
-              <span v-else class="text-gray-400">—</span>
+              <UpstreamAmount :amount="provider.balance" :correction="provider.rate_correction" class="font-medium" />
               <div
                 v-if="provider.frozen_balance !== null && provider.frozen_balance > 0"
                 class="text-xs text-gray-500 dark:text-gray-400"
               >
-                {{ t('admin.upstreamProviders.frozenLabel') }}: ${{ formatMoney(provider.frozen_balance) }}
+                {{ t('admin.upstreamProviders.frozenLabel') }}:
+                <UpstreamAmount :amount="provider.frozen_balance" :correction="provider.rate_correction" />
               </div>
             </td>
 
@@ -115,7 +113,7 @@
             </td>
 
             <td class="px-3 py-3 text-sm">
-              <span class="text-gray-900 dark:text-white">${{ formatMoney(provider.local_cost_usd) }}</span>
+              <UpstreamAmount :amount="provider.local_cost_usd" class="text-gray-900 dark:text-white" />
               <div class="text-xs text-gray-500 dark:text-gray-400">
                 {{ provider.local_requests }} req
               </div>
@@ -252,10 +250,10 @@
                       </div>
                     </td>
                     <td class="py-2 pr-4 text-gray-600 dark:text-gray-300">
-                      {{ group.daily_limit_usd !== null ? `$${formatMoney(group.daily_limit_usd)}` : '—' }}
+                      <UpstreamAmount :amount="group.daily_limit_usd" :correction="provider.rate_correction" />
                     </td>
                     <td class="py-2 pr-4 text-gray-600 dark:text-gray-300">
-                      {{ group.monthly_limit_usd !== null ? `$${formatMoney(group.monthly_limit_usd)}` : '—' }}
+                      <UpstreamAmount :amount="group.monthly_limit_usd" :correction="provider.rate_correction" />
                     </td>
                   </tr>
                 </tbody>
@@ -274,6 +272,7 @@ import { useI18n } from 'vue-i18n'
 import type { UpstreamProviderWithStats, UpstreamGroup } from '@/types/upstreamProvider'
 import Icon from '@/components/icons/Icon.vue'
 import { formatDateTime } from '@/utils/format'
+import UpstreamAmount from './UpstreamAmount.vue'
 import UpstreamProviderName from './UpstreamProviderName.vue'
 
 interface Props {
@@ -302,10 +301,6 @@ const { t } = useI18n()
 const sortedGroups = computed(() =>
   [...props.groups].sort((a, b) => a.comparable_rate - b.comparable_rate)
 )
-
-function formatMoney(value: number): string {
-  return value.toFixed(2)
-}
 
 // 只有 token 的上游过期后没有自动续期手段，列表页就得能看出来。
 function isTokenExpired(provider: UpstreamProviderWithStats): boolean {
