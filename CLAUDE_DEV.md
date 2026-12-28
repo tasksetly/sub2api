@@ -237,6 +237,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | 日期 | 功能 | 说明 | 主要文件 | Commit |
 |------|------|------|----------|--------|
+| 2026-12-28 | WorkBuddy 模型显示 Tasksetly 后缀 | 新增或重选 Tasksetly 模型时为显示名补 ` (tasksetly)`，保留自定义名称主体和实际请求 ID，重复配置不重复加后缀，不覆盖其他供应商同 ID 的条目。已补命名与幂等用例，通过 Node 语法及差异检查，未运行测试或发布 | `frontend/public/docs/client-setup/client-setup.mjs`<br>`docs/client-setup.md`<br>`tools/client-setup.test.mjs` | 见本次提交 |
 | 2026-12-28 | WorkBuddy 向导保留已有模型 | 写入前备份并合并 `models.json`，追加新模型，保留现有条目、启用状态和其他字段。同 ID 的 Tasksetly 模型只更新地址和 Key；其他供应商同 ID、重复条目或无法解析的配置不写入。已补回归用例，通过 Node 语法和差异检查，未运行测试或发布 | `frontend/public/docs/client-setup/client-setup.mjs`<br>`docs/client-setup.md`<br>`tools/client-setup.test.mjs` | 见本次提交 |
 | 2026-12-28 | 配置向导直接覆盖与备份删除 | 新增 Shell 启动入口；确认后先备份，再覆盖五个客户端的主配置，Codex 直接写 `config.toml`，不创建命名 profile，保留 Pi 其他登录项和 dsh 其他环境变量。可查看、按编号恢复及二次确认删除单条备份，旧 profile 备份仍可按编号恢复。已更新覆盖与删除用例，通过 Shell、Node 和差异静态检查，未运行测试或发布 | `frontend/public/docs/client-setup/{client-setup.sh,client-setup.mjs,package.json}`<br>`docs/client-setup.md`<br>`tools/client-setup.test.mjs` | 见本次提交 |
 | 2026-12-28 | 配置向导为 API Key 增加掩码反馈 | 输入或粘贴时显示星号和位数，删除时更新；确认后仅显示长 Key 的前后各 4 位，中间用星号替代，短 Key 全部掩码。保留完整 Key 的内部处理，不将真实输入写入终端输出。已补掩码与退格用例，仅做语法、差异静态检查，未运行测试或发布 | `frontend/public/docs/client-setup/client-setup.mjs`<br>`docs/client-setup.md`<br>`tools/client-setup.test.mjs` | 见本次提交 |

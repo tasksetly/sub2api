@@ -353,9 +353,11 @@ function workbuddyModels(settings, apiBase, key, model) {
   if (!Array.isArray(availableModels) || !availableModels.every((id) => typeof id === 'string')) {
     throw new SetupError('WorkBuddy 的 availableModels 格式不正确，未修改原配置。')
   }
+  const label = typeof existing?.name === 'string' ? existing.name.trimEnd() || model : model
+  const name = label.toLowerCase().endsWith(' (tasksetly)') ? label : `${label} (tasksetly)`
   const url = `${apiBase}/chat/completions`
-  if (existing) Object.assign(existing, { apiKey: key, url })
-  else models.push({ id: model, name: model, vendor: 'Tasksetly', apiKey: key, url, supportsToolCall: true })
+  if (existing) Object.assign(existing, { name, apiKey: key, url })
+  else models.push({ id: model, name, vendor: 'Tasksetly', apiKey: key, url, supportsToolCall: true })
   if (!availableModels.includes(model)) availableModels.push(model)
   return { ...settings, models, availableModels }
 }
@@ -686,7 +688,8 @@ async function main(argv) {
       const before = new Map(paths.map((path) => [path, readConfig(path)]))
       applyChanges(directory, before, configuredFiles(client, paths, before, root, key, model), 'apply')
       if (client === 'codex') console.log('直接运行 codex 即可使用新配置。')
-      if (client === 'dsh' || client === 'workbuddy') console.log(`重启后在模型选择器中选择 Tasksetly 的 ${model}。`)
+      if (client === 'dsh') console.log(`重启后在模型选择器中选择 Tasksetly 的 ${model}。`)
+      if (client === 'workbuddy') console.log(`重启后在 WorkBuddy 中选择带 (tasksetly) 标记的模型（ID：${model}）。`)
       return
     }
 

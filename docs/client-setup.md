@@ -26,7 +26,7 @@ sh frontend/public/docs/client-setup/client-setup.sh apply codex
 | Pi / `pi` | `~/.pi/agent/{models,auth,settings}.json`（支持 `PI_CODING_AGENT_DIR`） | Chat Completions；覆盖 `models.json` 和 `settings.json` 并设置默认模型；`auth.json` 只更新 Tasksetly 凭据。 |
 | Claude Code / `claude` | `~/.claude/settings.json`（支持 `CLAUDE_CONFIG_DIR`） | Anthropic Messages；覆盖用户设置为新的网关、模型和 Bearer Token，不会注销登录。打开 `/status` 检查网关与凭据来源。 |
 | DeepSeek Harness / `dsh` | `~/.dsh/cordis.patch.yml`、`~/.dsh/.env`（支持 `DSH_HOME`） | Chat Completions；覆盖 home patch；`.env` 只更新 Tasksetly 的变量。重启 dsh，例如用 `dsh web`，然后选择 Tasksetly 模型。 |
-| WorkBuddy / `workbuddy` | `~/.workbuddy-ai/models.json`（实际路径以 WorkBuddy 模型设置为准，可用 `--workbuddy-config` 指定） | Chat Completions；追加新模型，保留已有模型和启用状态。同 ID 的 Tasksetly 模型只更新网关地址和 Key；遇到其他供应商的同 ID 模型或重复条目则不写入。可重复运行添加更多模型，重启后在 WorkBuddy 中选择。 |
+| WorkBuddy / `workbuddy` | `~/.workbuddy-ai/models.json`（实际路径以 WorkBuddy 模型设置为准，可用 `--workbuddy-config` 指定） | Chat Completions；追加新模型，保留已有模型和启用状态。显示名加 ` (tasksetly)`，例如 `gpt-6.1-sol (tasksetly)`，实际请求的模型 ID 不变。重选同 ID 的 Tasksetly 模型会更新地址、Key 并补上后缀，已有后缀不重复加；遇到其他供应商占用同一 ID 或重复条目则不写入。 |
 
 整份覆盖主配置不要求旧文件可解析。对于需要合并的文件，如果 WorkBuddy 的 `models.json` 或 Pi 的 `auth.json` 无法安全解析，或 dsh 的 `.env` 已手工设置同名变量，向导会退出，不覆盖任何文件。若启动后未切到新模型，检查项目级设置、启动参数或外部环境变量。dsh 中同名 `TASKSETLY_QUICK_SETUP_API_KEY` 的客户端凭据、进程变量或项目 `.env` 会优先于脚本写入的用户级 `.env`。
 

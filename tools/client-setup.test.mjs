@@ -208,7 +208,7 @@ test('dsh replaces the patch and keeps unrelated .env variables', () => {
 
 test('WorkBuddy appends a model without removing, modifying or enabling previous models', () => {
   const original = {
-    models: [{ id: 'old-model', vendor: 'Other', apiKey: 'existing-key' }, { id: 'disabled-model', custom: true }],
+    models: [{ id: 'old-model', name: MODEL, vendor: 'Other', apiKey: 'existing-key' }, { id: 'disabled-model', custom: true }],
     availableModels: ['built-in', 'old-model'],
     extra: { keep: true }
   }
@@ -219,6 +219,7 @@ test('WorkBuddy appends a model without removing, modifying or enabling previous
   assert.deepEqual(after.availableModels, ['built-in', 'old-model', MODEL])
   assert.deepEqual(after.extra, original.extra)
   assert.equal(after.models.at(-1).id, MODEL)
+  assert.equal(after.models.at(-1).name, `${MODEL} (tasksetly)`)
   assert.equal(after.models.at(-1).url, ROOT + '/v1/chat/completions')
   assert.deepEqual(configuredFiles('workbuddy', [path], result, ROOT, KEY, MODEL).get(path), result.get(path))
 })
@@ -232,13 +233,15 @@ test('WorkBuddy keeps old models selectable when the availability list is missin
   assert.deepEqual(parsed(created.get(path)).availableModels, [MODEL])
 })
 
-test('WorkBuddy updates credentials in place for the same Tasksetly model', () => {
+test('WorkBuddy updates the selected Tasksetly model and tags custom names just once', () => {
   const path = 'models.json'
   const old = { id: MODEL, vendor: 'Tasksetly', name: 'Custom label', supportsToolCall: false, apiKey: 'old', url: 'old' }
   const after = prepare('workbuddy', { [path]: JSON.stringify({ models: [old], availableModels: [MODEL] }) })
   assert.deepEqual(parsed(after.get(path)), {
-    models: [{ ...old, apiKey: KEY, url: ROOT + '/v1/chat/completions' }], availableModels: [MODEL]
+    models: [{ ...old, name: 'Custom label (tasksetly)', apiKey: KEY, url: ROOT + '/v1/chat/completions' }],
+    availableModels: [MODEL]
   })
+  assert.deepEqual(configuredFiles('workbuddy', [path], after, ROOT, KEY, MODEL).get(path), after.get(path))
 })
 
 test('WorkBuddy refuses to overwrite other vendors, duplicate IDs or unsupported config formats', () => {

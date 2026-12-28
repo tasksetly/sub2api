@@ -57,7 +57,7 @@
           <li>用 <kbd>↑</kbd> / <kbd>↓</kbd> 选择模型，<kbd>Enter</kbd> 确认，<kbd>Esc</kbd> 取消。核对配置路径后输入 <code>y</code>，向导才会先备份再写入。WorkBuddy 会追加模型、保留已有模型，其他客户端会覆盖各自的主配置。</li>
           <li>要恢复或删除备份，重新运行向导，选择同一客户端和对应操作。按编号删除只影响该备份，不会修改当前配置。</li>
         </ol>
-        <p>Codex 配置完成后直接运行 <code>codex</code>，不需要指定 profile。重启 dsh 或 WorkBuddy 后，在模型选择器中选用刚配置的模型。</p>
+        <p>Codex 配置完成后直接运行 <code>codex</code>，不需要指定 profile。重启 dsh 或 WorkBuddy 后，在模型选择器中选用刚配置的模型；WorkBuddy 的 Tasksetly 模型显示名带 <code>(tasksetly)</code>。</p>
         <p class="warning">向导只向所选网关请求模型列表，不会发起推理请求。请只对可信网关输入 Key；客户端配置和备份可能包含明文密钥，请勿分享。</p>
         <p>如果不想运行脚本，仍可在 API Key 列表点“使用”，按平台和客户端复制手动配置。</p>
       </section>
