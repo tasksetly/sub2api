@@ -76,7 +76,11 @@ function fakeTerminal() {
   const input = new PassThrough()
   input.isTTY = true
   input.isRaw = false
-  input.setRawMode = (enabled) => { input.isRaw = enabled }
+  const rawModes = []
+  input.setRawMode = (enabled) => {
+    rawModes.push(enabled)
+    input.isRaw = enabled
+  }
   const screen = []
   const output = {
     isTTY: true, rows: 6, columns: 80,
@@ -87,7 +91,14 @@ function fakeTerminal() {
     },
     moveCursor() {}, cursorTo() {}, clearScreenDown() {}, clearLine() {}
   }
-  return { input, output, screen }
+  return { input, output, screen, rawModes }
+}
+
+function startModelAndReasoning(prompts, input) {
+  const modelChosen = Promise.withResolvers()
+  const selection = prompts.selectModelAndReasoning(['first', MODEL], modelChosen.resolve)
+  input.write('\x1b[B\r\n')
+  return { selection, modelChosen: modelChosen.promise }
 }
 
 test('API Key shows only stars while editing and a masked preview after Enter', async (t) => {
@@ -139,38 +150,49 @@ test('escaping the model picker cancels without selecting a model', async () => 
   assert.equal(input.isRaw, false)
 })
 
-test('after choosing the model, Enter accepts the preselected medium reasoning level', async (t) => {
-  const { input, output, screen } = fakeTerminal()
+test('model and reasoning pickers share raw input, and Enter keeps the default effort', async (t) => {
+  const { input, output, screen, rawModes } = fakeTerminal()
   const prompts = createPrompts({ input, output })
   t.after(prompts.close)
-  const model = prompts.models(['first', MODEL])
-  input.write('\x1b[B\r')
-  assert.equal(await model, MODEL)
-
-  const effort = prompts.reasoning()
+  const { selection, modelChosen } = startModelAndReasoning(prompts, input)
+  assert.equal(await modelChosen, MODEL)
+  assert.deepEqual(rawModes, [true])
+  assert.equal(input.isPaused(), false)
   assert.ok(screen.some((frame) => frame.includes('> medium（默认）')))
+
   input.write('\r')
-  assert.equal(await effort, 'medium')
-  assert.equal(input.isRaw, false)
+  assert.deepEqual(await selection, { model: MODEL, effort: 'medium' })
+  assert.deepEqual(rawModes, [true, false])
   assert.equal(input.listenerCount('keypress'), 0)
 })
 
-test('reasoning picker supports changing the level, omitting it, and cancelling', async (t) => {
-  const { input, output } = fakeTerminal()
+test('reasoning picker decodes both arrow keys after model selection', async (t) => {
+  const { input, output, screen } = fakeTerminal()
   const prompts = createPrompts({ input, output })
   t.after(prompts.close)
-  const changed = prompts.reasoning()
-  input.write('\x1b[B\x1b[B\r')
-  assert.equal(await changed, 'xhigh')
+  const { selection, modelChosen } = startModelAndReasoning(prompts, input)
+  await modelChosen
+  input.write('\x1b')
+  input.write('[B\x1b[B\x1b[A\r')
+  assert.deepEqual(await selection, { model: MODEL, effort: 'high' })
+  assert.ok(screen.some((frame) => frame.includes('> xhigh')))
+})
 
-  const omitted = prompts.reasoning()
+test('reasoning picker supports omitting the effort and restores raw mode on cancellation', async (t) => {
+  const { input, output, rawModes } = fakeTerminal()
+  const prompts = createPrompts({ input, output })
+  t.after(prompts.close)
+  const omitted = startModelAndReasoning(prompts, input)
+  await omitted.modelChosen
   input.write('\x1b[F\r')
-  assert.equal(await omitted, '')
+  assert.deepEqual(await omitted.selection, { model: MODEL, effort: '' })
 
-  const cancelled = prompts.reasoning()
+  const cancelled = startModelAndReasoning(prompts, input)
+  await cancelled.modelChosen
   input.emit('keypress', undefined, { name: 'escape' })
-  assert.equal(await cancelled, null)
-  assert.equal(input.isRaw, false)
+  assert.equal(await cancelled.selection, null)
+  assert.deepEqual(rawModes, [true, false, true, false])
+  assert.equal(input.listenerCount('keypress'), 0)
 })
 
 test('Codex backs up and overwrites config.toml without creating a profile or touching its login', (t) => {

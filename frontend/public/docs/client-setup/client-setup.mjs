@@ -221,7 +221,22 @@ function fitTerminalLine(text, columns) {
 }
 
 export function pickModel(models, terminal) {
-  return pickOption(models, '模型', terminal)
+  return withPickerInput(terminal, (session) => pickOption(models, '模型', session))
+}
+
+async function withPickerInput({ input = stdin, output = stdout, signal } = {}, choose) {
+  signal?.throwIfAborted()
+  const wasRaw = input.isRaw
+  emitKeypressEvents(input)
+  input.setRawMode(true)
+  try {
+    const pending = choose({ input, output, signal })
+    input.resume()
+    return await pending
+  } finally {
+    input.pause()
+    input.setRawMode(Boolean(wasRaw))
+  }
 }
 
 function pickReasoning(terminal) {
@@ -232,7 +247,7 @@ function pickReasoning(terminal) {
   })
 }
 
-async function pickOption(options, title, { input = stdin, output = stdout, signal, initial = 0, label = (value) => value } = {}) {
+async function pickOption(options, title, { input, output, signal, initial = 0, label = (value) => value }) {
   signal?.throwIfAborted()
   if (!options.length) throw new SetupError(`没有可选${title}。`)
   let selected = initial
@@ -256,15 +271,23 @@ async function pickOption(options, title, { input = stdin, output = stdout, sign
     renderedRows = rows.length
   }
 
-  const wasRaw = input.isRaw
   let onKey, onAbort
-  emitKeypressEvents(input)
   try {
     return await new Promise((accept, reject) => {
-      onAbort = () => reject(signal.reason)
+      let finished = false
+      const finish = (value) => {
+        finished = true
+        accept(value)
+      }
+      onAbort = () => {
+        finished = true
+        reject(signal.reason)
+      }
       onKey = (_text, key) => {
-        if (key?.name === 'escape' || (key?.ctrl && ['c', 'd'].includes(key.name))) return accept(null)
-        if (key?.name === 'return' || key?.name === 'enter') return accept(options[selected])
+        // Ignore any trailing bytes in this input chunk after a selection (e.g. CRLF).
+        if (finished) return
+        if (key?.name === 'escape' || (key?.ctrl && ['c', 'd'].includes(key.name))) return finish(null)
+        if (key?.name === 'return' || key?.name === 'enter') return finish(options[selected])
         switch (key?.name) {
           case 'up': selected = (selected + options.length - 1) % options.length; break
           case 'down': selected = (selected + 1) % options.length; break
@@ -278,15 +301,11 @@ async function pickOption(options, title, { input = stdin, output = stdout, sign
       }
       signal?.addEventListener('abort', onAbort, { once: true })
       input.on('keypress', onKey)
-      input.setRawMode(true)
-      input.resume()
       render()
     })
   } finally {
     if (onKey) input.off('keypress', onKey)
     if (onAbort) signal?.removeEventListener('abort', onAbort)
-    input.pause()
-    input.setRawMode(Boolean(wasRaw))
     clear()
   }
 }
@@ -623,14 +642,16 @@ export function createPrompts({ input = stdin, output: terminal = stdout } = {})
   return {
     question,
     signal: abort.signal,
-    models(list) {
-      // Release readline's input handlers before listening for raw arrow keys.
+    selectModelAndReasoning(list, onModelChosen) {
       close()
-      return pickModel(list, pickerTerminal)
-    },
-    reasoning() {
-      close()
-      return pickReasoning(pickerTerminal)
+      // Keep the same raw input session across both lists; do not briefly re-enable terminal echo.
+      return withPickerInput(pickerTerminal, async (session) => {
+        const model = await pickOption(list, '模型', session)
+        if (model === null) return null
+        onModelChosen?.(model)
+        const effort = await pickReasoning(session)
+        return effort === null ? null : { model, effort }
+      })
     },
     async secret() {
       let current
@@ -733,7 +754,7 @@ async function main(argv) {
     const directory = join(homedir(), '.tasksetly', 'client-setup-backups', client)
     if (action === 'apply') {
       const paths = configPaths(client, values['workbuddy-config'])
-      const { question, secret, signal, models: chooseModel, reasoning: chooseReasoning } = ask()
+      const { question, secret, signal, selectModelAndReasoning } = ask()
       const root = gatewayRoot(values['base-url'] ?? ((await question(`Base URL [${DEFAULT_URL}]：`)).trim() || DEFAULT_URL))
       const cancel = () => console.log('已取消，未修改配置。')
       const merge = client === 'workbuddy'
@@ -747,18 +768,19 @@ async function main(argv) {
         (await question('HTTP 不加密。确认信任此网关并继续？[y/N]：')).trim().toLowerCase() !== 'y') return cancel()
       const key = await secret()
       console.log('正在读取模型列表…')
-      const model = await chooseModel(await listGatewayModels(root, key, { signal }))
-      if (model === null) return cancel()
-      console.log(`将为 ${CLIENTS[client][0]} 配置模型：${model}`)
-      const sharedCredentials = ['pi', 'dsh'].includes(client) ? paths[1] : undefined
-      for (const path of paths) {
-        const operation = merge ? '合并模型' : path === sharedCredentials ? '仅更新凭据条目' : '整份覆盖'
-        console.log(`  ${operation}：${path}`)
-      }
-      console.log('请选择模型支持的推理等级；不确定时可选「不指定推理等级」。')
-      const effort = await chooseReasoning()
-      if (effort === null) return cancel()
+      const models = await listGatewayModels(root, key, { signal })
+      const selection = await selectModelAndReasoning(models, (model) => {
+        console.log(`将为 ${CLIENTS[client][0]} 配置模型：${model}`)
+        const sharedCredentials = ['pi', 'dsh'].includes(client) ? paths[1] : undefined
+        for (const path of paths) {
+          const operation = merge ? '合并模型' : path === sharedCredentials ? '仅更新凭据条目' : '整份覆盖'
+          console.log(`  ${operation}：${path}`)
+        }
+        console.log('请选择模型支持的推理等级；不确定时可选「不指定推理等级」。')
+      })
+      if (selection === null) return cancel()
       signal.throwIfAborted()
+      const { model, effort } = selection
       console.log(`推理等级：${effort || '不指定'}`)
       const before = new Map(paths.map((path) => [path, readConfig(path)]))
       const desired = configuredFiles(client, paths, before, root, key, model, effort, { workbuddyProtocol })

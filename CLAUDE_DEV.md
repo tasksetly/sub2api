@@ -237,6 +237,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | 日期 | 功能 | 说明 | 主要文件 | Commit |
 |------|------|------|----------|--------|
+| 2026-12-29 | 修复配置向导推理等级选择的终端输入切换 | 模型和推理等级共用一次原始输入会话，避免两步之间恢复终端回显；确认或取消后才恢复终端。不改默认档位和配置写入规则。已补方向键和输入模式回归用例，通过 Node 语法和差异检查，未运行测试或终端联调 | `frontend/public/docs/client-setup/client-setup.mjs`<br>`tools/client-setup.test.mjs` | 见本次提交 |
 | 2026-12-28 | 修复 WorkBuddy 向导只设档位未启用思考 | 写入 `onlyReasoning: true`，使两种协议下选中该模型时进入「仅思考模式」，即使不指定档位也生效。不改其他模型、全局或会话配置。已补回归用例，通过 Node 语法和差异检查，未运行测试、联调或发布 | `frontend/public/docs/client-setup/client-setup.mjs`<br>`docs/client-setup.md`<br>`frontend/public/docs/quickstart.html`<br>`tools/client-setup.test.mjs` | 见本次提交 |
 | 2026-12-28 | WorkBuddy 向导选择接口协议并默认开启思考 | 默认 `/v1/responses`，可输入 `/v1/chat/completions` 或通过 `--workbuddy-protocol` 指定。按客户端格式写入实际协议和完整 URL，即使不指定推理等级也启用思考能力，不覆盖全局或会话设置。已补默认值、协议切换和保留配置用例，通过 Node 语法及差异检查，未运行测试、联调或发布 | `frontend/public/docs/client-setup/client-setup.mjs`<br>`docs/client-setup.md`<br>`frontend/public/docs/quickstart.html`<br>`tools/client-setup.test.mjs` | 见本次提交 |
 | 2026-12-28 | 配置向导选择推理等级并自动备份 | 五个客户端选完模型后可选推理等级，默认 `medium`，可不指定；确认等级后先自动备份再写入，不再询问，恢复和删除仍需确认。WorkBuddy 兼容模型数组和对象格式，保留已有模型。已补回归用例，通过 Node 语法及差异检查，未运行测试、构建或发布 | `frontend/public/docs/client-setup/client-setup.mjs`<br>`frontend/public/docs/quickstart.html`<br>`docs/client-setup.md`<br>`tools/client-setup.test.mjs` | 见本次提交 |
