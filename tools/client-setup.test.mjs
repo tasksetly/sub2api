@@ -3,11 +3,12 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
   applyChanges, backupsFor, codexProfile, configuredFiles, dshEnv, dshPatch, gatewayRoot,
-  readConfig, restoreFiles, workbuddyModels, writeConfig
+  listGatewayModels, pickModel, readConfig, restoreFiles, workbuddyModels, writeConfig
 } from '../frontend/public/docs/client-setup/client-setup.mjs'
 
 const SOURCE = fileURLToPath(new URL('../frontend/public/docs/client-setup/client-setup.mjs', import.meta.url))
@@ -31,12 +32,75 @@ function prepare(client, initial) {
 }
 
 test('gateway variants keep the prefix and normalize a versioned endpoint only once', () => {
-  for (const suffix of ['', '/', '/v1', '/v1/chat/completions/', '/v1/messages', '/v1/responses']) {
+  for (const suffix of ['', '/', '/v1', '/v1/chat/completions/', '/v1/messages', '/v1/responses', '/v1/models']) {
     assert.equal(gatewayRoot(ROOT + suffix), ROOT)
   }
   for (const bad of ['gateway.example', 'https:///path', 'file:///tmp/x', 'https://@example.com', 'https://user:pass@example.com', ROOT + '?token=x']) {
     assert.throws(() => gatewayRoot(bad), /网关地址|查询参数/)
   }
+})
+
+test('gateway fetches the key-scoped catalog, keeps server order, and drops unsafe or duplicate IDs', async () => {
+  const result = await listGatewayModels(ROOT, KEY, { request: async (url, init) => {
+    assert.equal(url, ROOT + '/v1/models')
+    assert.equal(init.method, 'GET')
+    assert.equal(init.headers.Authorization, `Bearer ${KEY}`)
+    assert.equal(init.redirect, 'manual')
+    assert.ok(init.signal instanceof AbortSignal)
+    return Response.json({ data: [
+      { id: 'model/z' }, { id: 'model/a' }, { id: 'model/z' }, {}, null,
+      { id: 'bad\u001bId' }, { id: 'bad\u202eId' }, { id: 'with space' }, { id: `echo-${KEY}` }
+    ] })
+  } })
+  assert.deepEqual(result, ['model/z', 'model/a'])
+})
+
+test('catalog failures do not leak the response body, follow redirects, or fall back to guessed models', async () => {
+  let redirects = 0
+  await assert.rejects(listGatewayModels(ROOT, KEY, { request: async () => {
+    redirects++
+    return new Response(null, { status: 302, headers: { Location: 'https://different.example/models' } })
+  } }), /重定向/)
+  assert.equal(redirects, 1)
+  await assert.rejects(listGatewayModels(ROOT, KEY, { request: async () => new Response(KEY, { status: 401 }) }),
+    (error) => /401/.test(error.message) && !error.message.includes(KEY))
+  await assert.rejects(listGatewayModels(ROOT, KEY, { request: async () => new Response(KEY) }),
+    (error) => /不是有效的 JSON/.test(error.message) && !error.message.includes(KEY))
+  await assert.rejects(listGatewayModels(ROOT, KEY, { request: async () => Response.json({ data: [] }) }), /没有可选模型/)
+  await assert.rejects(listGatewayModels(ROOT, KEY, {
+    request: async () => new Response(Buffer.alloc(2 * 1024 * 1024 + 1))
+  }), /响应过大/)
+})
+
+function fakeTerminal() {
+  const input = new PassThrough()
+  input.isRaw = false
+  input.setRawMode = (enabled) => { input.isRaw = enabled }
+  const screen = []
+  const output = {
+    rows: 6, columns: 80, write: (text) => screen.push(text),
+    moveCursor() {}, cursorTo() {}, clearScreenDown() {}
+  }
+  return { input, output, screen }
+}
+
+test('model picker decodes arrow keys and Enter and releases raw input afterward', async () => {
+  const { input, output, screen } = fakeTerminal()
+  const chosen = pickModel(['one', 'two', 'three', 'four'], { input, output })
+  assert.equal(input.isRaw, true)
+  input.write('\x1b[B\x1b[B\x1b[A\r')
+  assert.equal(await chosen, 'two')
+  assert.ok(screen.some((frame) => frame.includes('> two')))
+  assert.equal(input.isRaw, false)
+  assert.equal(input.listenerCount('keypress'), 0)
+})
+
+test('escaping the model picker cancels without selecting a model', async () => {
+  const { input, output } = fakeTerminal()
+  const chosen = pickModel(['one'], { input, output })
+  input.emit('keypress', undefined, { name: 'escape' })
+  assert.equal(await chosen, null)
+  assert.equal(input.isRaw, false)
 })
 
 test('Codex only writes a managed profile and never replaces an unowned profile', (t) => {
@@ -161,6 +225,7 @@ test('CLI help works without TTY and command errors never echo an accidental key
   const help = spawnSync(process.execPath, [SOURCE, '--help'], { encoding: 'utf8' })
   assert.equal(help.status, 0)
   assert.match(help.stdout, /https:\/\/z\.tasksetly\.com/)
+  assert.doesNotMatch(help.stdout, /--model/)
   const error = spawnSync(process.execPath, [SOURCE, 'apply', 'codex', '--key', KEY], { encoding: 'utf8' })
   assert.equal(error.status, 1)
   assert.ok(!`${error.stdout}${error.stderr}`.includes(KEY))

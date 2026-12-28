@@ -6,6 +6,7 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
+import { emitKeypressEvents } from 'node:readline'
 import { createInterface } from 'node:readline/promises'
 import { stdin, stdout } from 'node:process'
 import { Writable } from 'node:stream'
@@ -13,7 +14,8 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 export const DEFAULT_URL = 'https://z.tasksetly.com'
-const DEFAULT_MODEL = 'gpt-6.1-sol'
+const MODEL_LIST_TIMEOUT_MS = 15000
+const MODEL_LIST_MAX_BYTES = 2 * 1024 * 1024
 const PROVIDER = 'tasksetly-quick-setup'
 const CODEX_PROFILE = 'tasksetly'
 const CODEX_PROVIDER = 'tasksetly-profile'
@@ -151,7 +153,130 @@ export function gatewayRoot(raw) {
   } catch {
     throw new SetupError('请输入有效的 HTTP(S) 网关地址，不要在地址里附带用户名或密码。')
   }
-  return url.origin + url.pathname.replace(/\/+$/, '').replace(/\/v1(?:\/(?:chat\/completions|responses|messages))?$/, '')
+  return url.origin + url.pathname.replace(/\/+$/, '').replace(/\/v1(?:\/(?:chat\/completions|responses|messages|models))?$/, '')
+}
+
+export async function listGatewayModels(root, key, { signal, request = fetch } = {}) {
+  const timeout = AbortSignal.timeout(MODEL_LIST_TIMEOUT_MS)
+  try {
+    // The same authenticated data[].id catalog used by frontend/src/api/playground.ts.
+    const response = await request(`${root}/v1/models`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
+      redirect: 'manual',
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout
+    })
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {})
+      const { status } = response
+      if (status === 401 || status === 403) throw new SetupError(`无法读取模型列表（HTTP ${status}），请检查 API Key 和分组权限。`)
+      if (status >= 300 && status < 400) throw new SetupError('模型列表接口返回重定向。为保护 API Key，请从可信来源获取最终网关地址后重试。')
+      if (status === 404) throw new SetupError('网关没有提供 /v1/models（HTTP 404），请检查 Base URL。')
+      if (status === 429) throw new SetupError('读取模型列表被限流（HTTP 429），请稍后重试。')
+      throw new SetupError(`无法读取模型列表（HTTP ${status}），请检查网关状态。`)
+    }
+
+    const chunks = []
+    let size = 0
+    for await (const chunk of response.body ?? []) {
+      size += chunk.byteLength
+      if (size > MODEL_LIST_MAX_BYTES) throw new SetupError('模型列表响应过大，未修改配置。')
+      chunks.push(chunk)
+    }
+    let payload
+    try {
+      payload = JSON.parse(UTF8.decode(Buffer.concat(chunks)))
+    } catch {
+      throw new SetupError('模型列表不是有效的 JSON，请检查 Base URL 是否指向 API 网关。')
+    }
+    if (!Array.isArray(payload?.data)) throw new SetupError('网关返回的模型列表没有 data 数组。')
+    const models = new Set()
+    for (const item of payload.data) {
+      const id = item?.id
+      if (typeof id === 'string' && id.length > 0 && id.length <= 512 &&
+        !/[\s\p{Cc}\p{Cf}\p{Cs}]/u.test(id) && !id.includes(key)) models.add(id)
+    }
+    if (!models.size) throw new SetupError('这个 Key 没有可选模型，请检查它所属的分组。')
+    return [...models]
+  } catch (error) {
+    signal?.throwIfAborted()
+    if (timeout.aborted) throw new SetupError('读取模型列表超时，请检查网络后重试。')
+    if (error instanceof SetupError) throw error
+    throw new SetupError('无法连接网关或读取模型列表，请检查地址、网络和 HTTPS 证书。')
+  }
+}
+
+function fitTerminalLine(text, columns) {
+  // Keep each row within one terminal line; non-ASCII may take two cells.
+  const limit = Math.max(1, (columns || 80) - 1)
+  const prefix = []
+  let width = 0
+  for (const char of text) {
+    const cells = char.codePointAt(0) < 128 ? 1 : 2
+    if (width + cells > limit) return `${prefix.slice(0, -1).join('')}.`
+    prefix.push(char)
+    width += cells
+  }
+  return prefix.join('')
+}
+
+export async function pickModel(models, { input = stdin, output = stdout, signal } = {}) {
+  signal?.throwIfAborted()
+  if (!models.length) throw new SetupError('没有可选模型。')
+  let selected = 0
+  let renderedRows = 0
+  const pageSize = () => Math.min(8, Math.max(1, (output.rows || 24) - 3))
+  function clear() {
+    if (!renderedRows) return
+    output.moveCursor(0, -renderedRows)
+    output.cursorTo(0)
+    output.clearScreenDown()
+    renderedRows = 0
+  }
+  function render() {
+    clear()
+    const count = pageSize()
+    const start = Math.min(Math.max(selected - Math.floor(count / 2), 0), Math.max(models.length - count, 0))
+    const rows = [`模型 ${selected + 1}/${models.length}：↑/↓ 移动，Enter 确认，Esc 取消`]
+    models.slice(start, start + count).forEach((model, offset) => rows.push(`${start + offset === selected ? '> ' : '  '}${model}`))
+    output.cursorTo(0)
+    output.write(`${rows.map((row) => fitTerminalLine(row, output.columns)).join('\r\n')}\r\n`)
+    renderedRows = rows.length
+  }
+
+  const wasRaw = input.isRaw
+  let onKey, onAbort
+  emitKeypressEvents(input)
+  try {
+    return await new Promise((accept, reject) => {
+      onAbort = () => reject(signal.reason)
+      onKey = (_text, key) => {
+        if (key?.name === 'escape' || (key?.ctrl && ['c', 'd'].includes(key.name))) return accept(null)
+        if (key?.name === 'return' || key?.name === 'enter') return accept(models[selected])
+        switch (key?.name) {
+          case 'up': selected = (selected + models.length - 1) % models.length; break
+          case 'down': selected = (selected + 1) % models.length; break
+          case 'pageup': selected = Math.max(0, selected - pageSize()); break
+          case 'pagedown': selected = Math.min(models.length - 1, selected + pageSize()); break
+          case 'home': selected = 0; break
+          case 'end': selected = models.length - 1; break
+          default: return
+        }
+        render()
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
+      input.on('keypress', onKey)
+      input.setRawMode(true)
+      input.resume()
+      render()
+    })
+  } finally {
+    if (onKey) input.off('keypress', onKey)
+    if (onAbort) signal?.removeEventListener('abort', onAbort)
+    input.pause()
+    input.setRawMode(Boolean(wasRaw))
+    clear()
+  }
 }
 
 function managedText(text, label, body) {
@@ -388,13 +513,32 @@ function createPrompts() {
     return true
   }
   Object.defineProperty(output, 'columns', { get: () => stdout.columns })
-  const reader = createInterface({ input: stdin, output, terminal: true, historySize: 0 })
   const abort = new AbortController()
-  reader.once('SIGINT', () => abort.abort())
-  reader.once('close', () => abort.abort())
-  const question = (text) => reader.question(text, { signal: abort.signal })
+  let reader
+  const close = () => {
+    const current = reader
+    reader = undefined
+    current?.close()
+  }
+  const question = (text) => {
+    if (!reader) {
+      const current = createInterface({ input: stdin, output, terminal: true, historySize: 0 })
+      reader = current
+      current.once('SIGINT', () => abort.abort())
+      current.once('close', () => {
+        if (reader === current) abort.abort()
+      })
+    }
+    return reader.question(text, { signal: abort.signal })
+  }
   return {
     question,
+    signal: abort.signal,
+    models(list) {
+      // Release readline's input handlers before listening for raw arrow keys.
+      close()
+      return pickModel(list, { signal: abort.signal })
+    },
     async secret() {
       muted = true
       stdout.write('API Key（输入不回显）：')
@@ -409,7 +553,7 @@ function createPrompts() {
         stdout.write('\n')
       }
     },
-    close: () => reader.close()
+    close
   }
 }
 
@@ -427,17 +571,18 @@ async function menu(question) {
 
 const HELP = `Tasksetly 客户端配置向导
   tasksetly-client-setup                                      打开交互菜单
-  tasksetly-client-setup apply <客户端> [--base-url URL] [--model ID]
+  tasksetly-client-setup apply <客户端> [--base-url URL]
   tasksetly-client-setup backups <客户端>
   tasksetly-client-setup restore <客户端> [--backup ID]
 客户端：codex | pi | claude | dsh | workbuddy
+配置时先输入 API Key，再从网关模型列表用 ↑/↓ 选择。
 WorkBuddy 可额外指定 --workbuddy-config PATH。默认网关：${DEFAULT_URL}`
 
 function parseCommand(argv) {
   let command
   try {
     command = parseArgs({ args: argv, allowPositionals: true, options: {
-      'base-url': { type: 'string' }, model: { type: 'string' }, backup: { type: 'string' },
+      'base-url': { type: 'string' }, backup: { type: 'string' },
       'workbuddy-config': { type: 'string' }, help: { type: 'boolean', short: 'h' }
     } })
   } catch {
@@ -448,7 +593,7 @@ function parseCommand(argv) {
   if (values.help) return null
   if (rest.length || !['apply', 'restore', 'backups'].includes(action) || !Object.hasOwn(CLIENTS, client) ||
       (client !== 'workbuddy' && values['workbuddy-config'] !== undefined) ||
-      (action !== 'apply' && (values['base-url'] !== undefined || values.model !== undefined)) ||
+      (action !== 'apply' && values['base-url'] !== undefined) ||
       (action !== 'restore' && values.backup !== undefined)) {
     throw new SetupError('参数有误，请使用 --help 查看用法。')
   }
@@ -469,20 +614,22 @@ async function main(argv) {
     const paths = configPaths(client, values['workbuddy-config'])
     const directory = join(homedir(), '.tasksetly', 'client-setup-backups', client)
     if (action === 'apply') {
-      const defaultModel = client === 'claude' ? 'claude-sonnet-4-6' : DEFAULT_MODEL
-      const { question, secret } = ask()
+      const { question, secret, signal, models: choose } = ask()
       const root = gatewayRoot(values['base-url'] ?? ((await question(`Base URL [${DEFAULT_URL}]：`)).trim() || DEFAULT_URL))
-      const model = values.model ?? ((await question(`模型 ID [${defaultModel}]：`)).trim() || defaultModel)
-      if (!model || /[\s\x00-\x1f\x7f-\x9f]/u.test(model) || Buffer.from(model).toString() !== model) {
-        throw new SetupError('模型 ID 不能为空，也不能包含空白或控制字符。')
-      }
-      console.log(`将为 ${CLIENTS[client][0]} 配置 ${model}，网关：${root}`)
-      if (root.startsWith('http://')) console.log('警告：HTTP 不加密，请确认是你信任的本地或私有网关。')
+      const cancel = () => console.log('已取消，未修改配置。')
+      console.log(`将使用 API Key 从网关 ${root} 读取模型列表。`)
+      if (root.startsWith('http://') &&
+        (await question('HTTP 不加密。确认信任此网关并继续？[y/N]：')).trim().toLowerCase() !== 'y') return cancel()
+      const key = await secret()
+      console.log('正在读取模型列表…')
+      const model = await choose(await listGatewayModels(root, key, { signal }))
+      if (model === null) return cancel()
+      console.log(`将为 ${CLIENTS[client][0]} 配置模型：${model}`)
       console.log('请完全退出客户端。将检查并更新以下用户配置：')
       for (const path of paths) console.log(`  ${path}`)
-      if ((await question('确认备份并配置？[y/N]：')).trim().toLowerCase() !== 'y') return
+      if ((await question('确认备份并配置？[y/N]：')).trim().toLowerCase() !== 'y') return cancel()
       const before = new Map(paths.map((path) => [path, readConfig(path)]))
-      applyChanges(directory, before, configuredFiles(client, paths, before, root, await secret(), model), 'apply')
+      applyChanges(directory, before, configuredFiles(client, paths, before, root, key, model), 'apply')
       if (client === 'codex') console.log(`使用 Tasksetly 启动：codex --profile ${CODEX_PROFILE}`)
       if (client === 'dsh' || client === 'workbuddy') console.log(`重启后在模型选择器中选择 Tasksetly 的 ${model}。`)
       return

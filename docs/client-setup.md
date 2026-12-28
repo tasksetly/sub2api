@@ -8,7 +8,11 @@
 node client-setup.mjs
 ```
 
-选择 Codex、Pi、Claude Code、DeepSeek Harness（dsh）或 WorkBuddy，再选择「配置」。Base URL 默认 `https://z.tasksetly.com`，可以改成自己的网关；如果输入的地址已带 `/v1`，不会重复追加。模型 ID 请从控制台复制，并确认 API Key 所在分组支持客户端所用的协议。确认后在终端输入 API Key；它不会回显，也不作为命令行参数。配置向导本身不发送网络请求，不修改系统环境变量、项目配置或客户端的登录会话。
+选择 Codex、Pi、Claude Code、DeepSeek Harness（dsh）或 WorkBuddy，再选择「配置」。Base URL 默认 `https://z.tasksetly.com`，可以改成自己的网关；如果输入的地址已带 `/v1`，不会重复追加。
+
+1. 在终端输入 API Key。输入不会回显，也不能通过命令行传入。向导只会把 Key 用于向你选择的网关请求 `GET /v1/models`，不会跟随重定向，也不会调用生成接口。仅对可信网关输入 Key；使用明文 HTTP 时，发送前需要额外确认。
+2. 用 **↑ / ↓** 选择模型，按 **Enter** 确认，按 **Esc** 取消。可用 **Page Up / Page Down** 翻页。不需要输入模型 ID；列出的模型取自当前 Key 的目录，请选择支持对应客户端协议的模型。
+3. 核对显示的模型与配置路径，输入 **`y`** 才会备份并写入。拉取失败、模型为空或取消时不会修改配置；向导也不修改系统环境变量、项目配置或客户端的登录会话。
 
 ## 配置文件与协议
 
@@ -29,8 +33,8 @@ node client-setup.mjs
 每次实际写入前，脚本都会在 `~/.tasksetly/client-setup-backups/<客户端>/` 保存即将变更文件的原始内容和存在状态。重新运行向导选择「恢复」，可选择最近一次备份或输入历史编号。原本不存在的文件会被删除；**恢复前也会备份当下配置**，因此可以撤销恢复。配置和备份可能含明文 Key，请勿分享或提交到 Git；macOS/Linux 上新写入的配置和备份文件为 `0600`，Windows 上依赖当前用户目录的访问权限。
 
 ```sh
-# 自定义网关与模型，Key 仍在终端输入
-node client-setup.mjs apply codex --base-url https://gateway.example.com --model gpt-6.1-sol
+# 指定网关，Key 和模型都走交互流程
+node client-setup.mjs apply codex --base-url https://gateway.example.com
 
 # 查看历史备份、恢复最近一次或使用指定编号（无需输入 Key）
 node client-setup.mjs backups codex
@@ -46,11 +50,11 @@ node client-setup.mjs restore workbuddy --workbuddy-config "/path/to/models.json
 
 ## npm 分发
 
-[CLI 源码与包配置](../frontend/public/docs/client-setup/) 位于同一目录，没有第三方依赖。npm 包计划以 `@tasksetly/client-setup` 公布；**在发布前请使用上面的下载版**。包发布后可不下载文件，直接运行：
+[CLI 源码与包配置](../frontend/public/docs/client-setup/) 位于同一目录，没有第三方依赖。已发布的 `1.0.0` 仍是手填模型的旧流程；自动拉取模型的 `2.0.0` 去掉了 `--model` 参数，**发布前请使用上面的脚本运行方式**。新版发布后可直接运行：
 
 ```sh
-npx @tasksetly/client-setup@1.0.0
-npx @tasksetly/client-setup@1.0.0 restore codex
+npx @tasksetly/client-setup@2.0.0
+npx @tasksetly/client-setup@2.0.0 apply workbuddy
 ```
 
 维护者可从仓库根目录执行 `npm publish ./frontend/public/docs/client-setup`（需要相应 npm scope 的发布权限）。离线回归用例位于 `tools/client-setup.test.mjs`，可用 `node --test tools/client-setup.test.mjs` 运行。

@@ -53,11 +53,12 @@
         <p><a class="button" href="/docs/client-setup/client-setup.mjs" download="client-setup.mjs">下载客户端配置向导</a></p>
         <ol class="steps">
           <li>先完全退出要配置的客户端。在下载目录打开终端，运行 <code>node client-setup.mjs</code>。</li>
-          <li>选择客户端和“配置”。默认网关是 <code>https://z.tasksetly.com</code>，可改为自己的地址。模型 ID 请从控制台复制，确认后在本地终端输入 API Key（不回显）。</li>
-          <li>配置前会备份即将修改的文件。要还原，重新运行向导，选择同一客户端和“恢复”，然后选择最近备份或输入历史编号。</li>
+          <li>选择客户端和“配置”。默认网关是 <code>https://z.tasksetly.com</code>，可改为自己的地址。先输入 API Key（不回显），向导会从所选网关读取模型列表。</li>
+          <li>用 <kbd>↑</kbd> / <kbd>↓</kbd> 选择模型，<kbd>Enter</kbd> 确认，<kbd>Esc</kbd> 取消。核对配置路径后输入 <code>y</code>，向导才会备份并写入。</li>
+          <li>要还原，重新运行向导，选择同一客户端和“恢复”，然后选择最近备份或输入历史编号。</li>
         </ol>
         <p>Codex CLI 0.134.0 或更新版本请用 <code>codex --profile tasksetly</code> 启动，不影响原有配置。重启 dsh 或 WorkBuddy 后，在模型选择器中选用刚添加的模型。</p>
-        <p class="warning">向导不会联网验证 Key。客户端配置和备份可能包含明文密钥，请勿分享。</p>
+        <p class="warning">向导只向所选网关请求模型列表，不会发起推理请求。请只对可信网关输入 Key；客户端配置和备份可能包含明文密钥，请勿分享。</p>
         <p>如果不想运行脚本，仍可在 API Key 列表点“使用”，按平台和客户端复制手动配置。</p>
       </section>
 

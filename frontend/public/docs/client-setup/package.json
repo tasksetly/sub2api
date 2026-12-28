@@ -1,6 +1,6 @@
 {
   "name": "@tasksetly/client-setup",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Tasksetly client setup and backup/restore wizard for Codex, Pi, Claude Code, DeepSeek Harness and WorkBuddy",
   "license": "LGPL-3.0-only",
   "bin": {
