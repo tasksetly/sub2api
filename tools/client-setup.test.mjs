@@ -2,13 +2,13 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
-  applyChanges, backupsFor, codexProfile, configuredFiles, createPrompts, dshEnv, dshPatch, gatewayRoot,
-  listGatewayModels, pickModel, readConfig, restoreFiles, workbuddyModels, writeConfig
+  applyChanges, backupsFor, configPaths, configuredFiles, createPrompts, deleteBackup, dshEnv, gatewayRoot,
+  listGatewayModels, pickModel, readConfig, restoreFiles, writeConfig
 } from '../frontend/public/docs/client-setup/client-setup.mjs'
 
 const SOURCE = fileURLToPath(new URL('../frontend/public/docs/client-setup/client-setup.mjs', import.meta.url))
@@ -139,80 +139,89 @@ test('escaping the model picker cancels without selecting a model', async () => 
   assert.equal(input.isRaw, false)
 })
 
-test('Codex only writes a managed profile and never replaces an unowned profile', (t) => {
+test('Codex backs up and overwrites config.toml without creating a profile or touching its login', (t) => {
   const folder = temp(t)
-  const original = join(folder, 'config.toml')
-  const profile = join(folder, 'tasksetly.config.toml')
   const backupDir = join(folder, 'backups')
-  const old = config('# original\r\n[model_providers.other]\r\nname = "Other"\r\n')
-  writeConfig(original, old)
-  const before = new Map([[profile, null]])
-  const desired = configuredFiles('codex', [profile], before, ROOT, KEY, MODEL)
-  const text = desired.get(profile).data.toString()
-  assert.match(text, /\[model_providers\.tasksetly-profile\]/)
-  assert.ok(text.includes(`base_url = "${ROOT}/v1"`))
-  assert.equal(codexProfile(text, ROOT + '/v1', KEY, MODEL), text)
-  assert.throws(() => codexProfile('model = "unowned"\n', ROOT + '/v1', KEY, MODEL), /已有同名/)
-  applyChanges(backupDir, before, desired, 'apply')
-  assert.deepEqual(readConfig(original), old)
-  const [backup] = backupsFor(backupDir)
-  assert.deepEqual([...restoreFiles(backup, [profile])], [[profile, null]])
-})
-
-test('Claude keeps permissions and writes an Anthropic Messages gateway without /v1', () => {
-  const result = prepare('claude', {
-    'settings.json': '{"permissions":{"deny":["Read(.env)"]},"env":{"ANTHROPIC_API_KEY":"previous","UNRELATED":"keep"}}'
+  const previous = process.env.CODEX_HOME
+  process.env.CODEX_HOME = folder
+  t.after(() => {
+    if (previous === undefined) delete process.env.CODEX_HOME
+    else process.env.CODEX_HOME = previous
   })
-  const after = parsed(result.get('settings.json'))
-  assert.deepEqual(after.permissions, { deny: ['Read(.env)'] })
-  assert.equal(after.env.ANTHROPIC_BASE_URL, ROOT)
-  assert.equal(after.env.ANTHROPIC_AUTH_TOKEN, KEY)
-  assert.equal(after.env.UNRELATED, 'keep')
-  assert.equal(Object.hasOwn(after.env, 'ANTHROPIC_API_KEY'), false)
+  const paths = configPaths('codex')
+  assert.deepEqual(paths.map((path) => basename(path)), ['config.toml'])
+  const [original] = paths
+  const login = join(folder, 'auth.json')
+  const old = config('# original\r\n[model_providers.other]\r\nname = "Other"\r\n')
+  const loginData = config('{"login":"keep"}')
+  writeConfig(original, old)
+  writeConfig(login, loginData)
+  const before = new Map([[original, old]])
+  const desired = configuredFiles('codex', paths, before, ROOT, KEY, MODEL)
+  const text = desired.get(original).data.toString()
+  assert.match(text, /^model_provider = "tasksetly"/)
+  assert.match(text, /\[model_providers\.tasksetly\]/)
+  assert.ok(text.includes(`base_url = "${ROOT}/v1"`))
+  assert.ok(!text.includes('original'))
+  applyChanges(backupDir, before, desired, 'apply')
+  assert.deepEqual(readConfig(original), desired.get(original))
+  assert.equal(readConfig(join(folder, 'tasksetly.config.toml')), null)
+  assert.deepEqual(readConfig(login), loginData)
+  const [backup] = backupsFor(backupDir)
+  assert.deepEqual([...restoreFiles(backup, paths)], [[original, old]])
 })
 
-test('Pi keeps unrelated providers and credentials', () => {
+test('Claude replaces settings.json and writes an Anthropic Messages gateway without /v1', () => {
+  const result = prepare('claude', {
+    'settings.json': '{"permissions":{"deny":["Read(.env)"]},"env":{"ANTHROPIC_API_KEY":"previous","UNRELATED":"old"}}'
+  })
+  assert.deepEqual(parsed(result.get('settings.json')), { env: {
+    ANTHROPIC_BASE_URL: ROOT, ANTHROPIC_AUTH_TOKEN: KEY, ANTHROPIC_MODEL: MODEL,
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
+  } })
+})
+
+test('Pi replaces its configs but updates only the Tasksetly credential', () => {
   const result = prepare('pi', {
     'models.json': '{"providers":{"other":{"baseUrl":"https://example.com/v1"}}}',
     'auth.json': '{"other":{"type":"api_key","key":"placeholder"}}',
     'settings.json': '{"theme":"dark"}'
   })
-  assert.ok(parsed(result.get('models.json')).providers.other)
+  assert.deepEqual(Object.keys(parsed(result.get('models.json')).providers), [PROVIDER])
   assert.ok(parsed(result.get('auth.json')).other)
   assert.equal(parsed(result.get('auth.json'))[PROVIDER].key, KEY)
-  assert.deepEqual(parsed(result.get('settings.json')), { theme: 'dark', defaultProvider: PROVIDER, defaultModel: MODEL })
+  assert.deepEqual(parsed(result.get('settings.json')), { defaultProvider: PROVIDER, defaultModel: MODEL })
 })
 
-test('dsh preserves the existing YAML and adds a single managed provider with a credential reference', () => {
-  const original = '# original\n- id: existing\n  config:\n    value: keep\n'
-  const text = dshPatch(original, ROOT + '/v1', MODEL)
-  assert.ok(text.startsWith(original))
-  assert.equal(text, dshPatch(text, ROOT + '/v1', MODEL))
+test('dsh replaces the patch and keeps unrelated .env variables', () => {
+  const result = prepare('dsh', { 'cordis.patch.yml': '- id: old-plugin\n', '.env': 'UNRELATED=keep\n' })
+  const text = result.get('cordis.patch.yml').data.toString()
+  const env = result.get('.env').data.toString()
   assert.match(text, /'@deepseek-ai\/dsh-llm-pi-ai\/provider'/)
   assert.ok(text.includes(keyRef))
+  assert.ok(!text.includes('old-plugin'))
   assert.ok(!text.includes(KEY))
-  assert.ok(dshEnv('UNRELATED=keep\n', KEY).includes(`${keyRef}=${KEY}`))
+  assert.ok(env.startsWith('UNRELATED=keep\n'))
+  assert.ok(env.includes(`${keyRef}=${KEY}`))
   assert.throws(() => dshEnv(`${keyRef}=existing\n`, KEY), /同名/)
-  assert.throws(() => dshPatch('providers: {}\n', ROOT + '/v1', MODEL), /YAML/)
 })
 
-test('WorkBuddy keeps unrelated models and deduplicates the selected model', () => {
-  const original = { id: 'unrelated', vendor: 'Other' }
-  const settings = { models: [original], availableModels: ['unrelated'], custom: true }
-  workbuddyModels(settings, ROOT + '/v1', KEY, MODEL)
-  workbuddyModels(settings, ROOT + '/v1', KEY, MODEL)
-  assert.deepEqual(settings.models[0], original)
-  assert.equal(settings.custom, true)
-  assert.deepEqual(settings.availableModels, ['unrelated', MODEL])
-  assert.equal(settings.models[1].url, ROOT + '/v1/chat/completions')
+test('WorkBuddy replaces models.json and does not need to parse the old file', () => {
+  const result = prepare('workbuddy', { 'models.json': 'malformed legacy configuration' })
+  const { models, availableModels } = parsed(result.get('models.json'))
+  assert.deepEqual(availableModels, [MODEL])
+  assert.equal(models.length, 1)
+  assert.equal(models[0].id, MODEL)
+  assert.equal(models[0].url, ROOT + '/v1/chat/completions')
 })
 
-test('bad configuration is rejected without disclosing its contents', () => {
+test('malformed shared credentials are not overwritten or disclosed', () => {
+  const pi = (text) => prepare('pi', { 'models.json': '{}', 'auth.json': text, 'settings.json': '{}' })
   const examples = [`{ invalid ${KEY}`, '{"env":{},"env":{}}', '{"env":{},"\\u0065nv":{}}', '{"n":9007199254740997}']
   for (const text of examples) {
-    assert.throws(() => prepare('claude', { 'settings.json': text }), (error) => !error.message.includes(KEY))
+    assert.throws(() => pi(text), (error) => !error.message.includes(KEY))
   }
-  assert.doesNotThrow(() => prepare('claude', { 'settings.json': '{"env":{"X":"escaped \\\"{prop}\\\": ok"}}' }))
+  assert.doesNotThrow(() => pi('{"env":{"X":"escaped \\\"{prop}\\\": ok"}}'))
 })
 
 test('restore recovers original bytes and mode, deletes created files, and saves undo history', (t) => {
@@ -243,6 +252,24 @@ test('legacy Python manifest and backup ID can be listed and restored', (t) => {
   assert.deepEqual([...restoreFiles(legacy, [target])], [[target, config('legacy config')]])
 })
 
+test('deleting a backup removes only the selected snapshot, not client files or other backups', (t) => {
+  const root = temp(t)
+  const target = join(root, 'config.toml')
+  const directory = join(root, 'backups', 'codex')
+  const afterFirst = config('first')
+  const afterSecond = config('second')
+  applyChanges(directory, new Map([[target, null]]), new Map([[target, afterFirst]]), 'apply')
+  const [first] = backupsFor(directory)
+  applyChanges(directory, new Map([[target, afterFirst]]), new Map([[target, afterSecond]]), 'apply')
+  const remaining = backupsFor(directory).filter((path) => path !== first)
+  assert.equal(remaining.length, 1)
+  assert.throws(() => deleteBackup(directory, '../../config.toml'), /编号无效/)
+  deleteBackup(directory, basename(first))
+  assert.deepEqual(backupsFor(directory), remaining)
+  assert.deepEqual(readConfig(target), afterSecond)
+  assert.throws(() => deleteBackup(directory, basename(first)), /找不到/)
+})
+
 test('partial write is rolled back and retains the backup', (t) => {
   const root = temp(t)
   const first = join(root, 'first')
@@ -261,6 +288,7 @@ test('CLI help works without TTY and command errors never echo an accidental key
   const help = spawnSync(process.execPath, [SOURCE, '--help'], { encoding: 'utf8' })
   assert.equal(help.status, 0)
   assert.match(help.stdout, /https:\/\/z\.tasksetly\.com/)
+  assert.match(help.stdout, /delete-backup/)
   assert.doesNotMatch(help.stdout, /--model/)
   const error = spawnSync(process.execPath, [SOURCE, 'apply', 'codex', '--key', KEY], { encoding: 'utf8' })
   assert.equal(error.status, 1)

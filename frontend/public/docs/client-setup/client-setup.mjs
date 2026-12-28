@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   closeSync, fchmodSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync,
-  readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync
+  readdirSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -17,17 +17,18 @@ export const DEFAULT_URL = 'https://z.tasksetly.com'
 const MODEL_LIST_TIMEOUT_MS = 15000
 const MODEL_LIST_MAX_BYTES = 2 * 1024 * 1024
 const PROVIDER = 'tasksetly-quick-setup'
-const CODEX_PROFILE = 'tasksetly'
-const CODEX_PROVIDER = 'tasksetly-profile'
+const CODEX_PROVIDER = 'tasksetly'
+const LEGACY_CODEX_PROFILE = 'tasksetly.config.toml'
 const DSH_REF = 'TASKSETLY_QUICK_SETUP_API_KEY'
 const DSH_ROW = `llm-pi-ai-${PROVIDER}`
 const CLIENTS = {
-  codex: ['Codex', 'CODEX_HOME', '.codex', [`${CODEX_PROFILE}.config.toml`]],
+  codex: ['Codex', 'CODEX_HOME', '.codex', ['config.toml']],
   pi: ['Pi', 'PI_CODING_AGENT_DIR', '.pi/agent', ['models.json', 'auth.json', 'settings.json']],
   claude: ['Claude Code', 'CLAUDE_CONFIG_DIR', '.claude', ['settings.json']],
   dsh: ['DeepSeek Harness', 'DSH_HOME', '.dsh', ['cordis.patch.yml', '.env']],
   workbuddy: ['WorkBuddy', null, '.workbuddy-ai', ['models.json']]
 }
+const ACTIONS = ['apply', 'restore', 'backups', 'delete-backup']
 const BACKUP_ID = /^[0-9]{8}T[0-9]{12}Z-[a-zA-Z0-9_]+$/
 const UTF8 = new TextDecoder('utf-8', { fatal: true })
 const WINDOWS = process.platform === 'win32'
@@ -111,11 +112,6 @@ function asObject(value) {
     throw new SetupError('预期为 JSON 对象，未覆盖现有配置。')
   }
   return value
-}
-
-function objectField(object, name) {
-  if (!Object.hasOwn(object, name)) object[name] = {}
-  return asObject(object[name])
 }
 
 function readJsonObject(text) {
@@ -298,9 +294,8 @@ function appendBlock(text, block) {
   return text + (text && !text.endsWith('\n') ? '\n' : '') + block
 }
 
-export function codexProfile(text, apiBase, key, model) {
-  // Profile v2 is a separate user layer: never parse, replace or edit config.toml.
-  const { original, block } = managedText(text, 'Codex profile', `model_provider = ${JSON.stringify(CODEX_PROVIDER)}
+function codexConfig(apiBase, key, model) {
+  return `model_provider = ${JSON.stringify(CODEX_PROVIDER)}
 model = ${JSON.stringify(model)}
 
 [model_providers.${CODEX_PROVIDER}]
@@ -309,13 +304,12 @@ base_url = ${JSON.stringify(apiBase)}
 wire_api = "responses"
 supports_websockets = false
 requires_openai_auth = false
-experimental_bearer_token = ${JSON.stringify(key)}`)
-  if (original.trim()) throw new SetupError('已有同名 Codex profile 且不归向导管理，未覆盖。请先另存该文件。')
-  return block
+experimental_bearer_token = ${JSON.stringify(key)}
+`
 }
 
-export function dshPatch(text, apiBase, model) {
-  let { original, block } = managedText(text, 'dsh', `- insert:
+export function dshPatch(apiBase, model) {
+  return `- insert:
     - id: ${DSH_ROW}
       name: '@deepseek-ai/dsh-llm-pi-ai/provider'
       config:
@@ -325,17 +319,8 @@ export function dshPatch(text, apiBase, model) {
         api: openai-completions
         baseURL: ${JSON.stringify(apiBase)}
         models:
-          - id: ${JSON.stringify(model)}`)
-  if (original.includes(DSH_ROW)) throw new SetupError('dsh 的提供商 ID 与向导冲突，未覆盖现有配置。')
-  // The home patch is a single YAML sequence. Refuse formats we cannot append to
-  // without interpreting YAML; otherwise keep each existing row byte-for-byte.
-  const content = original.split('\n').filter((line) => line.trim() && !line.trimStart().startsWith('#'))
-  if (content.length === 1 && /^[ \t]*\[\][ \t]*(?:#.*)?$/.test(content[0])) {
-    original = original.replace(/^[ \t]*\[\][ \t]*(#.*)?$/m, '$1')
-  } else if (content.length && (!/^-(?:[ \t]|$)/.test(content[0]) || content.some((line) => !/^(?: |-(?:[ \t]|$))/.test(line)))) {
-    throw new SetupError('dsh 的现有 home patch 不是可直接追加的 YAML 列表，未覆盖配置。')
-  }
-  return appendBlock(original, block)
+          - id: ${JSON.stringify(model)}
+`
 }
 
 export function dshEnv(text, key) {
@@ -346,29 +331,21 @@ export function dshEnv(text, key) {
   return appendBlock(original, block)
 }
 
-export function workbuddyModels(settings, apiBase, key, model) {
+function workbuddyModels(apiBase, key, model) {
   // Same schema as frontend/src/utils/workbuddyImport.ts.
-  if (!Object.hasOwn(settings, 'models')) settings.models = []
-  if (!Object.hasOwn(settings, 'availableModels')) settings.availableModels = []
-  const { models, availableModels } = settings
-  if (!Array.isArray(models) || !Array.isArray(availableModels) || !availableModels.every((id) => typeof id === 'string')) {
-    throw new SetupError('WorkBuddy 的 models 或 availableModels 格式不正确，未覆盖配置。')
+  return {
+    models: [{
+      id: model, name: model, vendor: 'Tasksetly', apiKey: key, url: `${apiBase}/chat/completions`, supportsToolCall: true
+    }],
+    availableModels: [model]
   }
-  const matches = models.map(asObject).filter((entry) => entry.id === model)
-  if (matches.length > 1) throw new SetupError('WorkBuddy 中该模型 ID 重复，未覆盖配置。')
-  const entry = {
-    id: model, name: model, vendor: 'Tasksetly', apiKey: key, url: `${apiBase}/chat/completions`, supportsToolCall: true
-  }
-  if (matches.length) Object.assign(matches[0], entry)
-  else models.push(entry)
-  if (!availableModels.includes(model)) availableModels.push(model)
-  return settings
 }
 
 export function configuredFiles(client, paths, before, root, key, model) {
   const apiBase = `${root}/v1`
   const [path, second, third] = paths
-  function update(target, transform, useJson = true) {
+  // Credential files can contain other accounts' secrets and aren't reset.
+  function updateCredential(target, transform, useJson = true) {
     try {
       const previous = before.get(target)
       const raw = previous ? UTF8.decode(previous.data) : ''
@@ -383,35 +360,29 @@ export function configuredFiles(client, paths, before, root, key, model) {
 
   switch (client) {
     case 'codex':
-      return new Map([update(path, (text) => codexProfile(text, apiBase, key, model), false)])
+      return new Map([[path, file(codexConfig(apiBase, key, model))]])
     case 'claude':
-      return new Map([update(path, (settings) => {
-        const env = objectField(settings, 'env')
-        delete env.ANTHROPIC_API_KEY
-        Object.assign(env, {
+      return new Map([[path, jsonFile({
+        env: {
           ANTHROPIC_BASE_URL: root, ANTHROPIC_AUTH_TOKEN: key, ANTHROPIC_MODEL: model,
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
-        })
-        return settings
-      })])
+        }
+      })]])
     case 'pi':
       return new Map([
-        update(path, (settings) => {
-          objectField(settings, 'providers')[PROVIDER] = {
-            baseUrl: apiBase, api: 'openai-completions', authHeader: true, models: [{ id: model, name: model }]
-          }
-          return settings
-        }),
-        update(second, (auth) => ({ ...auth, [PROVIDER]: { type: 'api_key', key } })),
-        update(third, (settings) => ({ ...settings, defaultProvider: PROVIDER, defaultModel: model }))
+        [path, jsonFile({ providers: {
+          [PROVIDER]: { baseUrl: apiBase, api: 'openai-completions', authHeader: true, models: [{ id: model, name: model }] }
+        } })],
+        updateCredential(second, (auth) => ({ ...auth, [PROVIDER]: { type: 'api_key', key } })),
+        [third, jsonFile({ defaultProvider: PROVIDER, defaultModel: model })]
       ])
     case 'dsh':
       return new Map([
-        update(second, (text) => dshEnv(text, key), false),
-        update(path, (text) => dshPatch(text, apiBase, model), false)
+        updateCredential(second, (text) => dshEnv(text, key), false),
+        [path, file(dshPatch(apiBase, model))]
       ])
     case 'workbuddy':
-      return new Map([update(path, (settings) => workbuddyModels(settings, apiBase, key, model))])
+      return new Map([[path, jsonFile(workbuddyModels(apiBase, key, model))]])
     default:
       throw new SetupError('不支持的客户端。')
   }
@@ -444,6 +415,15 @@ export function backupsFor(directory) {
     .filter((path) => readConfig(join(path, 'manifest.json')) !== null).sort().reverse()
 }
 
+export function deleteBackup(directory, id) {
+  if (typeof id !== 'string' || !BACKUP_ID.test(id) || /[\r\n]/.test(id)) throw new SetupError('备份编号无效。')
+  const backup = join(directory, id)
+  if (!lstatSync(backup, { throwIfNoEntry: false })?.isDirectory() ||
+      readConfig(join(backup, 'manifest.json')) === null) throw new SetupError('找不到对应的备份。')
+  // Remove only the actual snapshot directory, never any path from its manifest.
+  rmSync(backup, { recursive: true })
+}
+
 function readManifest(backup) {
   const item = readConfig(join(backup, 'manifest.json'))
   try {
@@ -455,6 +435,22 @@ function readManifest(backup) {
     return data
   } catch {
     throw new SetupError(`备份清单无效：${backup}`)
+  }
+}
+
+function showBackups(backups) {
+  if (!backups.length) return console.log('没有备份。')
+  for (const backup of backups) {
+    let manifest
+    try {
+      manifest = readManifest(backup)
+    } catch (error) {
+      if (!(error instanceof SetupError)) throw error
+      console.log(`${basename(backup)} · 清单无效`)
+      continue
+    }
+    console.log(`${basename(backup)} · ${manifest.action === 'apply' ? '配置前' : '恢复前'}`)
+    for (const { path, mode } of manifest.files) console.log(`  ${path}${mode === null ? '（当时不存在）' : ''}`)
   }
 }
 
@@ -597,9 +593,9 @@ async function menu(question) {
   const choice = (await question('客户端编号：')).trim()
   if (choice === '0') return []
   if (!/^[1-5]$/.test(choice)) throw new SetupError('无效的客户端编号。')
-  const action = (await question('1. 配置（默认）  2. 恢复  3. 查看备份：')).trim() || '1'
-  if (!/^[1-3]$/.test(action)) throw new SetupError('无效的操作编号。')
-  return [['apply', 'restore', 'backups'][Number(action) - 1], clients[Number(choice) - 1]]
+  const action = (await question('1. 配置（默认）  2. 恢复  3. 查看备份  4. 删除备份：')).trim() || '1'
+  if (!/^[1-4]$/.test(action)) throw new SetupError('无效的操作编号。')
+  return [ACTIONS[Number(action) - 1], clients[Number(choice) - 1]]
 }
 
 const HELP = `Tasksetly 客户端配置向导
@@ -607,6 +603,7 @@ const HELP = `Tasksetly 客户端配置向导
   tasksetly-client-setup apply <客户端> [--base-url URL]
   tasksetly-client-setup backups <客户端>
   tasksetly-client-setup restore <客户端> [--backup ID]
+  tasksetly-client-setup delete-backup <客户端> [--backup ID]
 客户端：codex | pi | claude | dsh | workbuddy
 配置时先输入 API Key，再从网关模型列表用 ↑/↓ 选择。
 WorkBuddy 可额外指定 --workbuddy-config PATH。默认网关：${DEFAULT_URL}`
@@ -624,10 +621,10 @@ function parseCommand(argv) {
   }
   const { positionals: [action, client, ...rest], values } = command
   if (values.help) return null
-  if (rest.length || !['apply', 'restore', 'backups'].includes(action) || !Object.hasOwn(CLIENTS, client) ||
+  if (rest.length || !ACTIONS.includes(action) || !Object.hasOwn(CLIENTS, client) ||
       (client !== 'workbuddy' && values['workbuddy-config'] !== undefined) ||
       (action !== 'apply' && values['base-url'] !== undefined) ||
-      (action !== 'restore' && values.backup !== undefined)) {
+      (!['restore', 'delete-backup'].includes(action) && values.backup !== undefined)) {
     throw new SetupError('参数有误，请使用 --help 查看用法。')
   }
   return { action, client, values }
@@ -644,9 +641,9 @@ async function main(argv) {
     const command = parseCommand(argv)
     if (!command) return console.log(HELP)
     const { client, action, values } = command
-    const paths = configPaths(client, values['workbuddy-config'])
     const directory = join(homedir(), '.tasksetly', 'client-setup-backups', client)
     if (action === 'apply') {
+      const paths = configPaths(client, values['workbuddy-config'])
       const { question, secret, signal, models: choose } = ask()
       const root = gatewayRoot(values['base-url'] ?? ((await question(`Base URL [${DEFAULT_URL}]：`)).trim() || DEFAULT_URL))
       const cancel = () => console.log('已取消，未修改配置。')
@@ -658,35 +655,42 @@ async function main(argv) {
       const model = await choose(await listGatewayModels(root, key, { signal }))
       if (model === null) return cancel()
       console.log(`将为 ${CLIENTS[client][0]} 配置模型：${model}`)
-      console.log('请完全退出客户端。将检查并更新以下用户配置：')
-      for (const path of paths) console.log(`  ${path}`)
-      if ((await question('确认备份并配置？[y/N]：')).trim().toLowerCase() !== 'y') return cancel()
+      console.log('请完全退出客户端。备份后将覆盖原配置文件；原有设置可用备份恢复。')
+      const sharedCredentials = ['pi', 'dsh'].includes(client) ? paths[1] : undefined
+      for (const path of paths) console.log(`  ${path === sharedCredentials ? '仅更新凭据条目' : '整份覆盖'}：${path}`)
+      if ((await question('确认备份并覆盖？[y/N]：')).trim().toLowerCase() !== 'y') return cancel()
       const before = new Map(paths.map((path) => [path, readConfig(path)]))
       applyChanges(directory, before, configuredFiles(client, paths, before, root, key, model), 'apply')
-      if (client === 'codex') console.log(`使用 Tasksetly 启动：codex --profile ${CODEX_PROFILE}`)
+      if (client === 'codex') console.log('直接运行 codex 即可使用新配置。')
       if (client === 'dsh' || client === 'workbuddy') console.log(`重启后在模型选择器中选择 Tasksetly 的 ${model}。`)
       return
     }
 
     const backups = backupsFor(directory)
-    const labels = { apply: '配置前', restore: '恢复前' }
-    if (action === 'backups') {
-      for (const backup of backups) {
-        const manifest = readManifest(backup)
-        console.log(`${basename(backup)} · ${labels[manifest.action]}`)
-        for (const { path, mode } of manifest.files) console.log(`  ${path}${mode === null ? '（当时不存在）' : ''}`)
+    if (action === 'backups') return showBackups(backups)
+    if (action === 'delete-backup') {
+      let id = values.backup
+      if (id === undefined) {
+        showBackups(backups)
+        if (!backups.length) return
+        id = (await ask().question('输入要删除的备份编号，或回车取消：')).trim()
+        if (!id) return
       }
-      if (!backups.length) console.log('没有备份。')
+      if (!backups.some((path) => basename(path) === id)) throw new SetupError('找不到对应的备份，请使用 backups 查看可用编号。')
+      console.log(`将永久删除 ${CLIENTS[client][0]} 的备份 ${id}，不会修改客户端当前配置。`)
+      if ((await ask().question('确认删除此备份？[y/N]：')).trim().toLowerCase() !== 'y') return
+      deleteBackup(directory, id)
+      console.log(`已删除备份：${id}`)
       return
     }
-    // Allow explicit recovery of old Python Codex snapshots without ever editing
-    // config.toml during setup or selecting it implicitly for a profile restore.
-    const legacyPaths = client === 'codex' ? [...paths, join(dirname(paths[0]), 'config.toml')] : paths
+
+    const paths = configPaths(client, values['workbuddy-config'])
+    // Restoring a removed named profile remains possible by explicit snapshot ID.
+    const legacyPaths = client === 'codex' ? [...paths, join(dirname(paths[0]), LEGACY_CODEX_PROFILE)] : paths
     const currentPaths = new Set(paths.map(pathKey))
     let id = values.backup
     if (interactive && backups.length) {
-      console.log('备份编号（新→旧）：')
-      for (const path of backups) console.log(`  ${basename(path)}`)
+      showBackups(backups)
       id = (await ask().question('输入编号，或回车选择当前路径的最近一次：')).trim() || undefined
     }
     const backup = id === undefined

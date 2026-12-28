@@ -9,7 +9,7 @@
   "engines": {
     "node": ">=22"
   },
-  "files": ["client-setup.mjs"],
+  "files": ["client-setup.mjs", "client-setup.sh"],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/tasksetly/sub2api.git",
