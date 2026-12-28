@@ -53,9 +53,9 @@
         <p><a class="button" href="/docs/client-setup/client-setup.mjs" download="client-setup.mjs">下载客户端配置向导</a> · <a href="/docs/client-setup/client-setup.sh" download="client-setup.sh">Shell 启动脚本</a></p>
         <ol class="steps">
           <li>先完全退出要配置的客户端。在下载目录打开终端，运行 <code>node client-setup.mjs</code>，或把两个文件放在同一目录后运行 <code>sh client-setup.sh</code>。</li>
-          <li>选择客户端和“配置”。默认网关是 <code>https://z.tasksetly.com</code>，可改为自己的地址。先输入 API Key（输入时显示星号和位数；回车后只显示掩码），向导会从所选网关读取模型列表。</li>
+          <li>选择客户端和“配置”。默认网关是 <code>https://z.tasksetly.com</code>，可改为自己的地址。WorkBuddy 默认用 <code>/v1/responses</code>，也可输入 <code>/v1/chat/completions</code>。然后输入 API Key（仅显示掩码），向导会从所选网关读取模型列表。</li>
           <li>用 <kbd>↑</kbd> / <kbd>↓</kbd> 选择模型，再选择推理等级（默认 <code>medium</code>；不确定模型是否支持时可选“不指定”）。<kbd>Enter</kbd> 确认，<kbd>Esc</kbd> 取消。</li>
-          <li>确认推理等级后，向导自动备份再写入，无需额外确认。WorkBuddy 会追加模型、保留已有模型，其他客户端会覆盖各自的主配置。</li>
+          <li>确认推理等级后，向导自动备份再写入，无需额外确认。WorkBuddy 会追加模型、保留已有模型，并默认开启所配置模型的思考能力；其他客户端会覆盖各自的主配置。</li>
           <li>要恢复或删除备份，重新运行向导，选择同一客户端和对应操作。按编号删除只影响该备份，不会修改当前配置。</li>
         </ol>
         <p>Codex 配置完成后直接运行 <code>codex</code>，不需要指定 profile。重启 dsh 或 WorkBuddy 后，在模型选择器中选用刚配置的模型；WorkBuddy 的 Tasksetly 模型显示名带 <code>(tasksetly)</code>。</p>

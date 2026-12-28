@@ -290,8 +290,33 @@ test('WorkBuddy appends a model without removing, modifying or enabling previous
   assert.deepEqual(after.extra, original.extra)
   assert.equal(after.models.at(-1).id, MODEL)
   assert.equal(after.models.at(-1).name, `${MODEL} (tasksetly)`)
-  assert.equal(after.models.at(-1).url, ROOT + '/v1/chat/completions')
+  assert.equal(after.models.at(-1).url, ROOT + '/v1/responses')
+  assert.equal(after.models.at(-1).api, 'openai-responses')
+  assert.equal(after.models.at(-1).useCustomProtocol, true)
+  assert.equal(after.models.at(-1).supportsReasoning, true)
+  assert.equal(after.models.at(-1).reasoning, undefined)
   assert.deepEqual(configuredFiles('workbuddy', [path], result, ROOT, KEY, MODEL).get(path), result.get(path))
+})
+
+test('WorkBuddy can switch wire protocol without keeping a stale Responses flag', () => {
+  const path = 'models.json'
+  const before = prepare('workbuddy', { [path]: '{}' }, 'high')
+  const [original] = parsed(before.get(path)).models
+  for (const workbuddyProtocol of ['chat-completions', '/v1/chat/completions']) {
+    const [chat] = parsed(configuredFiles('workbuddy', [path], before, ROOT, KEY, MODEL, '', { workbuddyProtocol }).get(path)).models
+    assert.equal(chat.url, ROOT + '/v1/chat/completions')
+    assert.equal(chat.api, undefined)
+    assert.equal(chat.useCustomProtocol, false)
+    assert.equal(chat.supportsReasoning, true)
+    assert.deepEqual(chat.reasoning, original.reasoning)
+  }
+  for (const workbuddyProtocol of ['responses', '/v1/responses']) {
+    const [responses] = parsed(configuredFiles('workbuddy', [path], before, ROOT, KEY, MODEL, '', { workbuddyProtocol }).get(path)).models
+    assert.deepEqual(responses, original)
+  }
+  assert.throws(() => configuredFiles('workbuddy', [path], before, ROOT, KEY, MODEL, '', {
+    workbuddyProtocol: 'https://other.example/v1/responses'
+  }), /接口协议无效/)
 })
 
 test('WorkBuddy keeps old models selectable when the availability list is missing', () => {
@@ -308,7 +333,10 @@ test('WorkBuddy updates the selected Tasksetly model and tags custom names just 
   const old = { id: MODEL, vendor: 'Tasksetly', name: 'Custom label', supportsToolCall: false, apiKey: 'old', url: 'old' }
   const after = prepare('workbuddy', { [path]: JSON.stringify({ models: [old], availableModels: [MODEL] }) })
   assert.deepEqual(parsed(after.get(path)), {
-    models: [{ ...old, name: 'Custom label (tasksetly)', apiKey: KEY, url: ROOT + '/v1/chat/completions' }],
+    models: [{
+      ...old, name: 'Custom label (tasksetly)', apiKey: KEY, url: ROOT + '/v1/responses',
+      api: 'openai-responses', useCustomProtocol: true, supportsReasoning: true
+    }],
     availableModels: [MODEL]
   })
   assert.deepEqual(configuredFiles('workbuddy', [path], after, ROOT, KEY, MODEL).get(path), after.get(path))
@@ -324,7 +352,8 @@ test('WorkBuddy updates the reasoning default in an existing model array without
   assert.deepEqual(omitted[1].reasoning, reasoning)
   const after = prepare('workbuddy', initial, 'high')
   assert.deepEqual(parsed(after.get(path)), [other, {
-    ...old, name: `${MODEL} (tasksetly)`, apiKey: KEY, url: ROOT + '/v1/chat/completions',
+    ...old, name: `${MODEL} (tasksetly)`, apiKey: KEY, url: ROOT + '/v1/responses',
+    api: 'openai-responses', useCustomProtocol: true,
     reasoning: { ...reasoning, defaultEffort: 'high', supportedEfforts: ['low', 'medium', 'high'] }
   }])
   assert.deepEqual(configuredFiles('workbuddy', [path], after, ROOT, KEY, MODEL, 'high').get(path), after.get(path))
@@ -425,7 +454,11 @@ test('CLI help works without TTY and command errors never echo an accidental key
   assert.equal(help.status, 0)
   assert.match(help.stdout, /https:\/\/z\.tasksetly\.com/)
   assert.match(help.stdout, /delete-backup/)
+  assert.match(help.stdout, /--workbuddy-protocol/)
   assert.doesNotMatch(help.stdout, /--model/)
+  const wrongClient = spawnSync(process.execPath, [SOURCE, 'apply', 'codex', '--workbuddy-protocol', 'responses'], { encoding: 'utf8' })
+  assert.equal(wrongClient.status, 1)
+  assert.match(wrongClient.stderr, /参数有误/)
   const error = spawnSync(process.execPath, [SOURCE, 'apply', 'codex', '--key', KEY], { encoding: 'utf8' })
   assert.equal(error.status, 1)
   assert.ok(!`${error.stdout}${error.stderr}`.includes(KEY))
