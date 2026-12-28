@@ -237,7 +237,7 @@ Nginx 默认会丢弃名称中含下划线的请求头（如 `session_id`），�
 
 ## 客户端快捷配置
 
-[下载 Node.js 配置向导并查看使用说明](docs/client-setup.md)：在 Windows、macOS 或 Linux 上运行 `node client-setup.mjs`或 `sh client-setup.sh`（均需 Node.js 22+），可配置 Codex、Pi、Claude Code、DeepSeek Harness（dsh）和 WorkBuddy。默认网关为 `https://z.tasksetly.com`，可自定义。输入 API Key 后用方向键选择网关模型，再备份并覆盖主配置。备份可以查看、恢复和删除。
+[下载 Node.js 配置向导并查看使用说明](docs/client-setup.md)：在 Windows、macOS 或 Linux 上运行 `node client-setup.mjs` 或 `sh client-setup.sh`（均需 Node.js 22+），可配置 Codex、Pi、Claude Code、DeepSeek Harness（dsh）和 WorkBuddy。默认网关为 `https://z.tasksetly.com`，可自定义。输入 API Key 后用方向键选择网关模型，写入前自动备份。WorkBuddy 会保留此前的模型并在原配置中追加；备份可以查看、恢复和删除。
 
 ## Codex Fast/Flex 策略说明
 

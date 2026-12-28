@@ -14,7 +14,7 @@ sh frontend/public/docs/client-setup/client-setup.sh apply codex
 
 1. 在终端输入或粘贴 API Key。输入时显示星号和已输入位数；按回车后，较长的 Key 只显示首尾，中间用 `*` 隐藏，短 Key 则完全掩码。不能通过命令行传入 Key。向导只会把 Key 用于向你选择的网关请求 `GET /v1/models`，不会跟随重定向，也不会调用生成接口。仅对可信网关输入 Key；使用明文 HTTP 时，发送前需要额外确认。
 2. 用 **↑ / ↓** 选择模型，按 **Enter** 确认，按 **Esc** 取消。可用 **Page Up / Page Down** 翻页。不需要输入模型 ID；列出的模型取自当前 Key 的目录，请选择支持对应客户端协议的模型。
-3. 核对模型和配置路径，输入 **`y`** 后，向导才会备份并整份覆盖下面列出的主配置文件。旧设置不会自动合并，可用备份恢复。拉取失败、模型为空或取消时不会修改配置；向导不会修改系统环境变量或项目配置。
+3. 核对模型和配置路径，输入 **`y`** 后，向导才会备份并写入。WorkBuddy 会合并模型，其他客户端会覆盖各自的主配置。拉取失败、模型为空或取消时不会修改配置；向导不会修改系统环境变量或项目配置。
 
 ## 配置文件与协议
 
@@ -26,9 +26,9 @@ sh frontend/public/docs/client-setup/client-setup.sh apply codex
 | Pi / `pi` | `~/.pi/agent/{models,auth,settings}.json`（支持 `PI_CODING_AGENT_DIR`） | Chat Completions；覆盖 `models.json` 和 `settings.json` 并设置默认模型；`auth.json` 只更新 Tasksetly 凭据。 |
 | Claude Code / `claude` | `~/.claude/settings.json`（支持 `CLAUDE_CONFIG_DIR`） | Anthropic Messages；覆盖用户设置为新的网关、模型和 Bearer Token，不会注销登录。打开 `/status` 检查网关与凭据来源。 |
 | DeepSeek Harness / `dsh` | `~/.dsh/cordis.patch.yml`、`~/.dsh/.env`（支持 `DSH_HOME`） | Chat Completions；覆盖 home patch；`.env` 只更新 Tasksetly 的变量。重启 dsh，例如用 `dsh web`，然后选择 Tasksetly 模型。 |
-| WorkBuddy / `workbuddy` | `~/.workbuddy-ai/models.json`（实际路径以 WorkBuddy 模型设置为准，可用 `--workbuddy-config` 指定） | Chat Completions；`models.json` 会被所选模型的配置替换。完全退出并重启后选择该模型。 |
+| WorkBuddy / `workbuddy` | `~/.workbuddy-ai/models.json`（实际路径以 WorkBuddy 模型设置为准，可用 `--workbuddy-config` 指定） | Chat Completions；追加新模型，保留已有模型和启用状态。同 ID 的 Tasksetly 模型只更新网关地址和 Key；遇到其他供应商的同 ID 模型或重复条目则不写入。可重复运行添加更多模型，重启后在 WorkBuddy 中选择。 |
 
-覆盖主配置不要求旧文件可解析。共享凭据文件例外：如果 Pi 的 `auth.json` 无法安全合并，或 dsh 的 `.env` 中有手工设置的同名变量，向导会退出，不覆盖任何文件。若启动后未切到新模型，检查项目级设置、启动参数或外部环境变量。dsh 中同名 `TASKSETLY_QUICK_SETUP_API_KEY` 的客户端凭据、进程变量或项目 `.env` 会优先于脚本写入的用户级 `.env`。
+整份覆盖主配置不要求旧文件可解析。对于需要合并的文件，如果 WorkBuddy 的 `models.json` 或 Pi 的 `auth.json` 无法安全解析，或 dsh 的 `.env` 已手工设置同名变量，向导会退出，不覆盖任何文件。若启动后未切到新模型，检查项目级设置、启动参数或外部环境变量。dsh 中同名 `TASKSETLY_QUICK_SETUP_API_KEY` 的客户端凭据、进程变量或项目 `.env` 会优先于脚本写入的用户级 `.env`。
 
 ## 查看、恢复与删除备份
 

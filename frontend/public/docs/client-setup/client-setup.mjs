@@ -331,21 +331,40 @@ export function dshEnv(text, key) {
   return appendBlock(original, block)
 }
 
-function workbuddyModels(apiBase, key, model) {
-  // Same schema as frontend/src/utils/workbuddyImport.ts.
-  return {
-    models: [{
-      id: model, name: model, vendor: 'Tasksetly', apiKey: key, url: `${apiBase}/chat/completions`, supportsToolCall: true
-    }],
-    availableModels: [model]
+function workbuddyModels(settings, apiBase, key, model) {
+  // WorkBuddy uses a single model ID in availableModels, regardless of vendor.
+  // Keep the shape shared with frontend/src/utils/workbuddyImport.ts.
+  const models = Object.hasOwn(settings, 'models') ? settings.models : []
+  if (!Array.isArray(models)) throw new SetupError('WorkBuddy 的 models 不是数组，未修改原配置。')
+  const existingIds = new Set()
+  let existing
+  for (const entry of models) {
+    const { id, vendor } = asObject(entry)
+    if (typeof id === 'string' && id) existingIds.add(id)
+    if (id !== model) continue
+    if (existing || typeof vendor !== 'string' || vendor.trim().toLowerCase() !== 'tasksetly') {
+      throw new SetupError('WorkBuddy 已有同 ID 的其他模型或重复条目，为避免覆盖，请选择其他模型。')
+    }
+    existing = entry
   }
+
+  // If an older config has no availability list, keep its existing model IDs selectable.
+  const availableModels = Object.hasOwn(settings, 'availableModels') ? settings.availableModels : [...existingIds]
+  if (!Array.isArray(availableModels) || !availableModels.every((id) => typeof id === 'string')) {
+    throw new SetupError('WorkBuddy 的 availableModels 格式不正确，未修改原配置。')
+  }
+  const url = `${apiBase}/chat/completions`
+  if (existing) Object.assign(existing, { apiKey: key, url })
+  else models.push({ id: model, name: model, vendor: 'Tasksetly', apiKey: key, url, supportsToolCall: true })
+  if (!availableModels.includes(model)) availableModels.push(model)
+  return { ...settings, models, availableModels }
 }
 
 export function configuredFiles(client, paths, before, root, key, model) {
   const apiBase = `${root}/v1`
   const [path, second, third] = paths
-  // Credential files can contain other accounts' secrets and aren't reset.
-  function updateCredential(target, transform, useJson = true) {
+  // WorkBuddy models and shared credential files are merged, not reset.
+  function updateExisting(target, transform, useJson = true) {
     try {
       const previous = before.get(target)
       const raw = previous ? UTF8.decode(previous.data) : ''
@@ -373,16 +392,16 @@ export function configuredFiles(client, paths, before, root, key, model) {
         [path, jsonFile({ providers: {
           [PROVIDER]: { baseUrl: apiBase, api: 'openai-completions', authHeader: true, models: [{ id: model, name: model }] }
         } })],
-        updateCredential(second, (auth) => ({ ...auth, [PROVIDER]: { type: 'api_key', key } })),
+        updateExisting(second, (auth) => ({ ...auth, [PROVIDER]: { type: 'api_key', key } })),
         [third, jsonFile({ defaultProvider: PROVIDER, defaultModel: model })]
       ])
     case 'dsh':
       return new Map([
-        updateCredential(second, (text) => dshEnv(text, key), false),
+        updateExisting(second, (text) => dshEnv(text, key), false),
         [path, file(dshPatch(apiBase, model))]
       ])
     case 'workbuddy':
-      return new Map([[path, jsonFile(workbuddyModels(apiBase, key, model))]])
+      return new Map([updateExisting(path, (settings) => workbuddyModels(settings, apiBase, key, model))])
     default:
       throw new SetupError('不支持的客户端。')
   }
@@ -655,10 +674,15 @@ async function main(argv) {
       const model = await choose(await listGatewayModels(root, key, { signal }))
       if (model === null) return cancel()
       console.log(`将为 ${CLIENTS[client][0]} 配置模型：${model}`)
-      console.log('请完全退出客户端。备份后将覆盖原配置文件；原有设置可用备份恢复。')
+      const merge = client === 'workbuddy'
+      console.log(merge ? '请完全退出 WorkBuddy。备份后将合并模型配置，保留已有模型。'
+        : '请完全退出客户端。备份后将覆盖原配置文件；原有设置可用备份恢复。')
       const sharedCredentials = ['pi', 'dsh'].includes(client) ? paths[1] : undefined
-      for (const path of paths) console.log(`  ${path === sharedCredentials ? '仅更新凭据条目' : '整份覆盖'}：${path}`)
-      if ((await question('确认备份并覆盖？[y/N]：')).trim().toLowerCase() !== 'y') return cancel()
+      for (const path of paths) {
+        const operation = merge ? '合并模型' : path === sharedCredentials ? '仅更新凭据条目' : '整份覆盖'
+        console.log(`  ${operation}：${path}`)
+      }
+      if ((await question(`确认备份并${merge ? '合并' : '覆盖'}？[y/N]：`)).trim().toLowerCase() !== 'y') return cancel()
       const before = new Map(paths.map((path) => [path, readConfig(path)]))
       applyChanges(directory, before, configuredFiles(client, paths, before, root, key, model), 'apply')
       if (client === 'codex') console.log('直接运行 codex 即可使用新配置。')

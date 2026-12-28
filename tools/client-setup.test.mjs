@@ -206,13 +206,49 @@ test('dsh replaces the patch and keeps unrelated .env variables', () => {
   assert.throws(() => dshEnv(`${keyRef}=existing\n`, KEY), /同名/)
 })
 
-test('WorkBuddy replaces models.json and does not need to parse the old file', () => {
-  const result = prepare('workbuddy', { 'models.json': 'malformed legacy configuration' })
-  const { models, availableModels } = parsed(result.get('models.json'))
-  assert.deepEqual(availableModels, [MODEL])
-  assert.equal(models.length, 1)
-  assert.equal(models[0].id, MODEL)
-  assert.equal(models[0].url, ROOT + '/v1/chat/completions')
+test('WorkBuddy appends a model without removing, modifying or enabling previous models', () => {
+  const original = {
+    models: [{ id: 'old-model', vendor: 'Other', apiKey: 'existing-key' }, { id: 'disabled-model', custom: true }],
+    availableModels: ['built-in', 'old-model'],
+    extra: { keep: true }
+  }
+  const path = 'models.json'
+  const result = prepare('workbuddy', { [path]: JSON.stringify(original) })
+  const after = parsed(result.get(path))
+  assert.deepEqual(after.models.slice(0, -1), original.models)
+  assert.deepEqual(after.availableModels, ['built-in', 'old-model', MODEL])
+  assert.deepEqual(after.extra, original.extra)
+  assert.equal(after.models.at(-1).id, MODEL)
+  assert.equal(after.models.at(-1).url, ROOT + '/v1/chat/completions')
+  assert.deepEqual(configuredFiles('workbuddy', [path], result, ROOT, KEY, MODEL).get(path), result.get(path))
+})
+
+test('WorkBuddy keeps old models selectable when the availability list is missing', () => {
+  const path = 'models.json'
+  const before = { models: [{ id: 'existing-a' }, { id: 'existing-b' }] }
+  const after = prepare('workbuddy', { [path]: JSON.stringify(before) })
+  assert.deepEqual(parsed(after.get(path)).availableModels, ['existing-a', 'existing-b', MODEL])
+  const created = configuredFiles('workbuddy', [path], new Map([[path, null]]), ROOT, KEY, MODEL)
+  assert.deepEqual(parsed(created.get(path)).availableModels, [MODEL])
+})
+
+test('WorkBuddy updates credentials in place for the same Tasksetly model', () => {
+  const path = 'models.json'
+  const old = { id: MODEL, vendor: 'Tasksetly', name: 'Custom label', supportsToolCall: false, apiKey: 'old', url: 'old' }
+  const after = prepare('workbuddy', { [path]: JSON.stringify({ models: [old], availableModels: [MODEL] }) })
+  assert.deepEqual(parsed(after.get(path)), {
+    models: [{ ...old, apiKey: KEY, url: ROOT + '/v1/chat/completions' }], availableModels: [MODEL]
+  })
+})
+
+test('WorkBuddy refuses to overwrite other vendors, duplicate IDs or unsupported config formats', () => {
+  const path = 'models.json'
+  const settings = (models) => JSON.stringify({ models, availableModels: [] })
+  for (const models of [[{ id: MODEL, vendor: 'Other' }], [{ id: MODEL, vendor: 'Tasksetly' }, { id: MODEL, vendor: 'Tasksetly' }]]) {
+    assert.throws(() => prepare('workbuddy', { [path]: settings(models) }), /同 ID|重复/)
+  }
+  assert.throws(() => prepare('workbuddy', { [path]: JSON.stringify({ models: [], availableModels: {} }) }), /availableModels/)
+  assert.throws(() => prepare('workbuddy', { [path]: `malformed ${KEY}` }), (error) => !error.message.includes(KEY))
 })
 
 test('malformed shared credentials are not overwritten or disclosed', () => {
