@@ -235,6 +235,10 @@ underscores_in_headers on;
 
 Nginx 默认会丢弃名称中含下划线的请求头（如 `session_id`），这会导致多账号环境下的粘性会话功能失效。
 
+## 客户端快捷配置
+
+[下载本地配置向导并查看使用说明](docs/client-setup.md)：在 Windows、macOS 或 Linux 上配置 Codex、Pi、Claude Code、DeepSeek Harness（dsh）和 WorkBuddy。默认网关为 `https://z.tasksetly.com`，支持自定义地址，API Key 在终端隐藏输入，配置前自动备份，可随时恢复。
+
 ## Codex Fast/Flex 策略说明
 
 管理员后台的 `系统设置 -> 网关服务 -> OpenAI Fast/Flex 策略` 只负责处理请求体中的 `service_tier`，不会修改 Codex 客户端的模型目录，也不会让 Codex UI 自动出现 Speed 或 `/fast` 选项。
