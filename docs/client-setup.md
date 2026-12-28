@@ -15,7 +15,7 @@ sh frontend/public/docs/client-setup/client-setup.sh apply codex
 1. 在终端输入或粘贴 API Key。输入时显示星号和已输入位数；按回车后，较长的 Key 只显示首尾，中间用 `*` 隐藏，短 Key 则完全掩码。不能通过命令行传入 Key。向导只会把 Key 用于向你选择的网关请求 `GET /v1/models`，不会跟随重定向，也不会调用生成接口。仅对可信网关输入 Key；使用明文 HTTP 时，发送前需要额外确认。
 2. 用 **↑ / ↓** 选择模型，按 **Enter** 确认，按 **Esc** 取消。可用 **Page Up / Page Down** 翻页。不需要输入模型 ID；列出的模型取自当前 Key 的目录，请选择支持对应客户端协议的模型。
 3. 选完模型后核对配置路径，再用方向键选择推理等级。默认选中 **`medium`**，回车即可接受；也可以选 `low`、`high`、`xhigh`、`max`，或选择「不指定推理等级」。不同模型支持的等级可能不同；如果不确定，请选「不指定推理等级」。
-4. 按 **Enter** 确定推理等级后，向导自动备份并写入，不再询问。WorkBuddy 会合并模型并保留已有模型；默认开启所配置模型的思考能力；选择「不指定推理等级」只是不更改该模型的默认档位，不关闭思考能力。其他客户端会覆盖各自的主配置。拉取失败、模型为空或按 **Esc** 取消时不会修改配置；向导不会修改系统环境变量或项目配置。
+4. 按 **Enter** 确定推理等级后，向导自动备份并写入，不再询问。WorkBuddy 会合并模型并保留其他模型，将所选模型设为「仅思考模式」，因此请选支持思考的模型。选择「不指定推理等级」会保留该模型原有的默认档位，不会关闭思考。其他客户端会覆盖各自的主配置。拉取失败、模型为空或按 **Esc** 取消时不会修改配置；向导不会修改系统环境变量或项目配置。
 
 ## 配置文件与协议
 
@@ -29,7 +29,7 @@ sh frontend/public/docs/client-setup/client-setup.sh apply codex
 | DeepSeek Harness / `dsh` | `~/.dsh/cordis.patch.yml`、`~/.dsh/.env`（支持 `DSH_HOME`） | Chat Completions；覆盖 home patch；`.env` 只更新 Tasksetly 的变量。重启 dsh，例如用 `dsh web`，然后选择 Tasksetly 模型。 |
 | WorkBuddy / `workbuddy` | `~/.workbuddy-ai/models.json`（实际路径以 WorkBuddy 模型设置为准，可用 `--workbuddy-config` 指定） | 默认 Responses，可改选 Chat Completions。兼容模型数组和对象格式；追加模型时保留原格式、已有模型和启用状态。显示名加 ` (tasksetly)`，实际请求的模型 ID 不变。重选同 ID 的 Tasksetly 模型会更新接口协议、地址、Key 和选定的默认推理等级；遇到其他供应商占用同一 ID 或重复条目则不写入。 |
 
-WorkBuddy 的「自定义协议」只控制 URL 是否原样使用，不等于切换请求格式，参见[官方模型配置文档](https://www.workbuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Model.html)。Responses 还需客户端支持「使用 OpenAI Responses API」（向导会写入 `api: "openai-responses"`，已核对 5.13.4 的配置格式）。若客户端没有此选项，或网关、模型不支持 Responses，请选 Chat Completions。向导不修改 WorkBuddy 的全局或会话设置；如果之前手动关闭过思考，可新建任务重选该模型，或在模型选择器中开启思考。
+WorkBuddy 的「自定义协议」只控制 URL 是否原样使用，不等于切换请求格式，参见[官方模型配置文档](https://www.workbuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Model.html)。Responses 还需客户端支持「使用 OpenAI Responses API」（向导会写入 `api: "openai-responses"`，已核对 5.13.4 的配置格式）。若客户端没有此选项，或网关、模型不支持 Responses，请选 Chat Completions。向导通过 `supportsReasoning: true` 和 `onlyReasoning: true` 开启所选模型的思考模式；此时模型选择器不显示关闭思考的开关，推理档位仍可调整（取决于模型支持的档位）。向导不修改 WorkBuddy 的全局或会话设置；更新后请完全退出并重启 WorkBuddy，再新建任务重选该模型。若想在会话中手动开关思考，可在模型设置中取消「仅思考模式」。
 
 整份覆盖主配置不要求旧文件可解析。对于需要合并的文件，如果 WorkBuddy 的 `models.json` 或 Pi 的 `auth.json` 无法安全解析，或 dsh 的 `.env` 已手工设置同名变量，向导会退出，不覆盖任何文件。若启动后未切到新模型，检查项目级设置、启动参数或外部环境变量。dsh 中同名 `TASKSETLY_QUICK_SETUP_API_KEY` 的客户端凭据、进程变量或项目 `.env` 会优先于脚本写入的用户级 `.env`。
 

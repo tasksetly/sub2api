@@ -383,7 +383,10 @@ function workbuddyModels(settings, root, key, model, effort, endpoint) {
   const name = label.toLowerCase().endsWith(' (tasksetly)') ? label : `${label} (tasksetly)`
   const entry = existing ?? { id: model, vendor: 'Tasksetly', supportsToolCall: true }
   const responses = endpoint === WORKBUDDY_RESPONSES_PATH
-  Object.assign(entry, { name, apiKey: key, url: `${root}${endpoint}`, useCustomProtocol: responses, supportsReasoning: true })
+  // supportsReasoning exposes the capability; onlyReasoning selects thinking mode even without an effort override.
+  Object.assign(entry, {
+    name, apiKey: key, url: `${root}${endpoint}`, useCustomProtocol: responses, supportsReasoning: true, onlyReasoning: true
+  })
   // `api` selects the request format; `useCustomProtocol` only preserves the URL.
   if (responses) entry.api = 'openai-responses'
   else delete entry.api
@@ -737,7 +740,7 @@ async function main(argv) {
       const workbuddyProtocol = merge ? workbuddyEndpointPath(values['workbuddy-protocol'] ??
         await question(`WorkBuddy 接口协议 [${WORKBUDDY_RESPONSES_PATH}]（可输入 ${WORKBUDDY_CHAT_PATH}）：`)) : undefined
       if (workbuddyProtocol) console.log(`WorkBuddy 接口地址：${root}${workbuddyProtocol}`)
-      console.log(merge ? '请先完全退出 WorkBuddy。选定推理等级后将自动备份并合并模型配置。'
+      console.log(merge ? '请先完全退出 WorkBuddy，并选择支持思考的模型。确认推理等级后将自动备份，并将该模型设为「仅思考模式」。'
         : '请先完全退出客户端。选定推理等级后将自动备份并覆盖原配置。')
       console.log(`将使用 API Key 从网关 ${root} 读取模型列表。`)
       if (root.startsWith('http://') &&
@@ -762,7 +765,7 @@ async function main(argv) {
       applyChanges(directory, before, desired, 'apply')
       if (client === 'codex') console.log('直接运行 codex 即可使用新配置。')
       if (client === 'dsh') console.log(`重启后在模型选择器中选择 Tasksetly 的 ${model}。`)
-      if (client === 'workbuddy') console.log(`重启后在 WorkBuddy 中选择带 (tasksetly) 标记的模型（ID：${model}）。`)
+      if (client === 'workbuddy') console.log(`重启 WorkBuddy 后，新建任务并选择带 (tasksetly) 标记的模型（ID：${model}）。`)
       return
     }
 

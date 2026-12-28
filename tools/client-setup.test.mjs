@@ -264,6 +264,7 @@ test('reasoning selections are persisted in the client-specific settings', () =>
   const workbuddy = prepare('workbuddy', { 'models.json': '{}' }, 'medium')
   const [entry] = parsed(workbuddy.get('models.json')).models
   assert.equal(entry.supportsReasoning, true)
+  assert.equal(entry.onlyReasoning, true)
   assert.equal(entry.reasoning.defaultEffort, 'medium')
   assert.ok(entry.reasoning.supportedEfforts.includes('medium'))
 })
@@ -294,6 +295,7 @@ test('WorkBuddy appends a model without removing, modifying or enabling previous
   assert.equal(after.models.at(-1).api, 'openai-responses')
   assert.equal(after.models.at(-1).useCustomProtocol, true)
   assert.equal(after.models.at(-1).supportsReasoning, true)
+  assert.equal(after.models.at(-1).onlyReasoning, true)
   assert.equal(after.models.at(-1).reasoning, undefined)
   assert.deepEqual(configuredFiles('workbuddy', [path], result, ROOT, KEY, MODEL).get(path), result.get(path))
 })
@@ -308,6 +310,7 @@ test('WorkBuddy can switch wire protocol without keeping a stale Responses flag'
     assert.equal(chat.api, undefined)
     assert.equal(chat.useCustomProtocol, false)
     assert.equal(chat.supportsReasoning, true)
+    assert.equal(chat.onlyReasoning, true)
     assert.deepEqual(chat.reasoning, original.reasoning)
   }
   for (const workbuddyProtocol of ['responses', '/v1/responses']) {
@@ -335,25 +338,26 @@ test('WorkBuddy updates the selected Tasksetly model and tags custom names just 
   assert.deepEqual(parsed(after.get(path)), {
     models: [{
       ...old, name: 'Custom label (tasksetly)', apiKey: KEY, url: ROOT + '/v1/responses',
-      api: 'openai-responses', useCustomProtocol: true, supportsReasoning: true
+      api: 'openai-responses', useCustomProtocol: true, supportsReasoning: true, onlyReasoning: true
     }],
     availableModels: [MODEL]
   })
   assert.deepEqual(configuredFiles('workbuddy', [path], after, ROOT, KEY, MODEL).get(path), after.get(path))
 })
 
-test('WorkBuddy updates the reasoning default in an existing model array without changing its format or other models', () => {
+test('WorkBuddy enables thinking and updates the chosen effort in an existing model array without changing other models', () => {
   const path = 'models.json'
-  const other = { id: 'other-model', vendor: 'Other', disabled: true }
-  const reasoning = { defaultEffort: 'low', supportedEfforts: ['low', 'medium'], canDisableThinking: false }
-  const old = { id: MODEL, vendor: 'Tasksetly', name: MODEL, supportsReasoning: true, reasoning }
+  const other = { id: 'other-model', vendor: 'Other', disabled: true, supportsReasoning: true, onlyReasoning: false }
+  const reasoning = { defaultEffort: 'low', supportedEfforts: ['low', 'medium'], summary: 'auto' }
+  const old = { id: MODEL, vendor: 'Tasksetly', name: MODEL, supportsReasoning: true, onlyReasoning: false, reasoning }
   const initial = { [path]: JSON.stringify([other, old]) }
   const omitted = parsed(prepare('workbuddy', initial, '').get(path))
+  assert.equal(omitted[1].onlyReasoning, true)
   assert.deepEqual(omitted[1].reasoning, reasoning)
   const after = prepare('workbuddy', initial, 'high')
   assert.deepEqual(parsed(after.get(path)), [other, {
     ...old, name: `${MODEL} (tasksetly)`, apiKey: KEY, url: ROOT + '/v1/responses',
-    api: 'openai-responses', useCustomProtocol: true,
+    api: 'openai-responses', useCustomProtocol: true, onlyReasoning: true,
     reasoning: { ...reasoning, defaultEffort: 'high', supportedEfforts: ['low', 'medium', 'high'] }
   }])
   assert.deepEqual(configuredFiles('workbuddy', [path], after, ROOT, KEY, MODEL, 'high').get(path), after.get(path))
