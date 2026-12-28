@@ -1,0 +1,536 @@
+#!/usr/bin/env node
+import { randomUUID } from 'node:crypto'
+import {
+  closeSync, fchmodSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync,
+  readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync
+} from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
+import { createInterface } from 'node:readline/promises'
+import { stdin, stdout } from 'node:process'
+import { Writable } from 'node:stream'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+
+export const DEFAULT_URL = 'https://z.tasksetly.com'
+const DEFAULT_MODEL = 'gpt-6.1-sol'
+const PROVIDER = 'tasksetly-quick-setup'
+const CODEX_PROFILE = 'tasksetly'
+const CODEX_PROVIDER = 'tasksetly-profile'
+const DSH_REF = 'TASKSETLY_QUICK_SETUP_API_KEY'
+const DSH_ROW = `llm-pi-ai-${PROVIDER}`
+const CLIENTS = {
+  codex: ['Codex', 'CODEX_HOME', '.codex', [`${CODEX_PROFILE}.config.toml`]],
+  pi: ['Pi', 'PI_CODING_AGENT_DIR', '.pi/agent', ['models.json', 'auth.json', 'settings.json']],
+  claude: ['Claude Code', 'CLAUDE_CONFIG_DIR', '.claude', ['settings.json']],
+  dsh: ['DeepSeek Harness', 'DSH_HOME', '.dsh', ['cordis.patch.yml', '.env']],
+  workbuddy: ['WorkBuddy', null, '.workbuddy-ai', ['models.json']]
+}
+const BACKUP_ID = /^[0-9]{8}T[0-9]{12}Z-[a-zA-Z0-9_]+$/
+const UTF8 = new TextDecoder('utf-8', { fatal: true })
+const WINDOWS = process.platform === 'win32'
+
+class SetupError extends Error {}
+const file = (data, mode = 0o600) => ({ data: Buffer.from(data), mode: WINDOWS ? 0o600 : mode })
+const jsonFile = (value) => file(`${JSON.stringify(value, null, 2)}\n`)
+const sameFile = (a, b) => a === b || (a != null && b != null && a.mode === b.mode && a.data.equals(b.data))
+
+function homePath(path) {
+  if (path === '~') return homedir()
+  return (path.startsWith('~/') || (WINDOWS && path.startsWith('~\\'))) ? join(homedir(), path.slice(2)) : path
+}
+
+function realDirectory(path) {
+  try {
+    return realpathSync.native(path)
+  } catch (error) {
+    const parent = dirname(path)
+    if (error.code !== 'ENOENT' || parent === path) throw error
+    return join(realDirectory(parent), basename(path))
+  }
+}
+
+export function configPaths(client, workbuddyConfig) {
+  const [, env, fallback, names] = CLIENTS[client]
+  const override = env && process.env[env]
+  const directory = override?.trim() ? homePath(override) : join(homedir(), fallback)
+  if (workbuddyConfig !== undefined) {
+    const path = resolve(homePath(workbuddyConfig))
+    if (basename(path).toLowerCase() !== 'models.json') {
+      throw new SetupError('--workbuddy-config 必须指向 WorkBuddy 模型设置中的 models.json。')
+    }
+    return [join(realDirectory(dirname(path)), basename(path))]
+  }
+  const parent = realDirectory(resolve(directory))
+  return names.map((name) => join(parent, name))
+}
+
+export function readConfig(path) {
+  let info
+  try {
+    info = lstatSync(path)
+  } catch (error) {
+    if (error.code === 'ENOENT') return null
+    throw error
+  }
+  if (!info.isFile()) throw new SetupError(`不是普通文件，不会修改：${path}`)
+  return file(readFileSync(path), info.mode & 0o7777)
+}
+
+function removeFile(path) {
+  try {
+    unlinkSync(path)
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
+}
+
+export function writeConfig(path, value) {
+  if (value === null) return removeFile(path)
+  mkdirSync(dirname(path), { mode: 0o700, recursive: true })
+  const temp = join(dirname(path), `.tasksetly-${randomUUID()}`)
+  const fd = openSync(temp, 'wx', 0o600)
+  try {
+    try {
+      writeFileSync(fd, value.data)
+      if (!WINDOWS) fchmodSync(fd, value.mode)
+      fsyncSync(fd)
+    } finally {
+      closeSync(fd)
+    }
+    renameSync(temp, path)
+  } finally {
+    removeFile(temp)
+  }
+}
+
+function asObject(value) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new SetupError('预期为 JSON 对象，未覆盖现有配置。')
+  }
+  return value
+}
+
+function objectField(object, name) {
+  if (!Object.hasOwn(object, name)) object[name] = {}
+  return asObject(object[name])
+}
+
+function readJsonObject(text) {
+  const result = JSON.parse(text, (_name, value) => {
+    if (typeof value === 'number' && (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) {
+      throw new SetupError('现有 JSON 含无法无损保存的数字，未覆盖配置。')
+    }
+    return value
+  })
+  // JSON.parse has already checked the grammar; scan string and structural tokens
+  // solely to detect duplicate keys that JSON.parse would otherwise silently drop.
+  const tokens = text.match(/"(?:[^"\\]|\\.)*"|[{}:]/g) ?? []
+  const objects = []
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index]
+    if (token === '{') objects.push(new Set())
+    else if (token === '}') objects.pop()
+    else if (token.startsWith('"') && tokens[index + 1] === ':') {
+      const key = JSON.parse(token)
+      const keys = objects.at(-1)
+      if (keys.has(key)) throw new SetupError('现有 JSON 含重复字段，未覆盖配置。')
+      keys.add(key)
+    }
+  }
+  return asObject(result)
+}
+
+export function gatewayRoot(raw) {
+  if (/[\s\x00-\x1f\x7f\\?#]/u.test(raw)) throw new SetupError('地址不能包含空白、反斜杠、查询参数或片段。')
+  let url
+  try {
+    if (!/^https?:\/\/[^/]/i.test(raw)) throw new Error()
+    url = new URL(raw)
+    if (raw.split('/')[2].includes('@') || !url.hostname || url.port === '0') throw new Error()
+  } catch {
+    throw new SetupError('请输入有效的 HTTP(S) 网关地址，不要在地址里附带用户名或密码。')
+  }
+  return url.origin + url.pathname.replace(/\/+$/, '').replace(/\/v1(?:\/(?:chat\/completions|responses|messages))?$/, '')
+}
+
+function managedText(text, label, body) {
+  const start = `# BEGIN TASKSETLY QUICK SETUP (${label})`
+  const end = `# END TASKSETLY QUICK SETUP (${label})`
+  const lines = text.split('\n')
+  const indices = lines.flatMap((line, index) => line === start || line === end ? [index] : [])
+  if (indices.length) {
+    const [first, last] = indices
+    if (indices.length !== 2 || lines[first] !== start || lines[last] !== end) {
+      throw new SetupError('托管配置标记不完整或重复，未覆盖现有配置。')
+    }
+    lines.splice(first, last - first + 1)
+  }
+  return { original: lines.join('\n'), block: `${start}\n${body}\n${end}\n` }
+}
+
+function appendBlock(text, block) {
+  return text + (text && !text.endsWith('\n') ? '\n' : '') + block
+}
+
+export function codexProfile(text, apiBase, key, model) {
+  // Profile v2 is a separate user layer: never parse, replace or edit config.toml.
+  const { original, block } = managedText(text, 'Codex profile', `model_provider = ${JSON.stringify(CODEX_PROVIDER)}
+model = ${JSON.stringify(model)}
+
+[model_providers.${CODEX_PROVIDER}]
+name = "Tasksetly"
+base_url = ${JSON.stringify(apiBase)}
+wire_api = "responses"
+supports_websockets = false
+requires_openai_auth = false
+experimental_bearer_token = ${JSON.stringify(key)}`)
+  if (original.trim()) throw new SetupError('已有同名 Codex profile 且不归向导管理，未覆盖。请先另存该文件。')
+  return block
+}
+
+export function dshPatch(text, apiBase, model) {
+  let { original, block } = managedText(text, 'dsh', `- insert:
+    - id: ${DSH_ROW}
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: ${PROVIDER}
+        displayName: Tasksetly
+        apiKeyEnv: ${DSH_REF}
+        api: openai-completions
+        baseURL: ${JSON.stringify(apiBase)}
+        models:
+          - id: ${JSON.stringify(model)}`)
+  if (original.includes(DSH_ROW)) throw new SetupError('dsh 的提供商 ID 与向导冲突，未覆盖现有配置。')
+  // The home patch is a single YAML sequence. Refuse formats we cannot append to
+  // without interpreting YAML; otherwise keep each existing row byte-for-byte.
+  const content = original.split('\n').filter((line) => line.trim() && !line.trimStart().startsWith('#'))
+  if (content.length === 1 && /^[ \t]*\[\][ \t]*(?:#.*)?$/.test(content[0])) {
+    original = original.replace(/^[ \t]*\[\][ \t]*(#.*)?$/m, '$1')
+  } else if (content.length && (!/^-(?:[ \t]|$)/.test(content[0]) || content.some((line) => !/^(?: |-(?:[ \t]|$))/.test(line)))) {
+    throw new SetupError('dsh 的现有 home patch 不是可直接追加的 YAML 列表，未覆盖配置。')
+  }
+  return appendBlock(original, block)
+}
+
+export function dshEnv(text, key) {
+  const { original, block } = managedText(text, 'dsh key', `${DSH_REF}=${key}`)
+  if (new RegExp(`^[ \\t]*(?:export[ \\t]+)?${DSH_REF}[ \\t]*=`, 'm').test(original)) {
+    throw new SetupError('dsh 的 .env 中已有同名的自定义凭据，未覆盖配置。')
+  }
+  return appendBlock(original, block)
+}
+
+export function workbuddyModels(settings, apiBase, key, model) {
+  // Same schema as frontend/src/utils/workbuddyImport.ts.
+  if (!Object.hasOwn(settings, 'models')) settings.models = []
+  if (!Object.hasOwn(settings, 'availableModels')) settings.availableModels = []
+  const { models, availableModels } = settings
+  if (!Array.isArray(models) || !Array.isArray(availableModels) || !availableModels.every((id) => typeof id === 'string')) {
+    throw new SetupError('WorkBuddy 的 models 或 availableModels 格式不正确，未覆盖配置。')
+  }
+  const matches = models.map(asObject).filter((entry) => entry.id === model)
+  if (matches.length > 1) throw new SetupError('WorkBuddy 中该模型 ID 重复，未覆盖配置。')
+  const entry = {
+    id: model, name: model, vendor: 'Tasksetly', apiKey: key, url: `${apiBase}/chat/completions`, supportsToolCall: true
+  }
+  if (matches.length) Object.assign(matches[0], entry)
+  else models.push(entry)
+  if (!availableModels.includes(model)) availableModels.push(model)
+  return settings
+}
+
+export function configuredFiles(client, paths, before, root, key, model) {
+  const apiBase = `${root}/v1`
+  const [path, second, third] = paths
+  function update(target, transform, useJson = true) {
+    try {
+      const previous = before.get(target)
+      const raw = previous ? UTF8.decode(previous.data) : ''
+      if (useJson) return [target, jsonFile(transform(previous ? readJsonObject(raw) : {}))]
+      const text = transform(raw.replaceAll('\r\n', '\n'))
+      return [target, file(raw.includes('\r\n') ? text.replaceAll('\n', '\r\n') : text)]
+    } catch (error) {
+      const message = error instanceof SetupError ? error.message : '无法安全读取或合并配置格式。'
+      throw new SetupError(`${target}：${message}`)
+    }
+  }
+
+  switch (client) {
+    case 'codex':
+      return new Map([update(path, (text) => codexProfile(text, apiBase, key, model), false)])
+    case 'claude':
+      return new Map([update(path, (settings) => {
+        const env = objectField(settings, 'env')
+        delete env.ANTHROPIC_API_KEY
+        Object.assign(env, {
+          ANTHROPIC_BASE_URL: root, ANTHROPIC_AUTH_TOKEN: key, ANTHROPIC_MODEL: model,
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
+        })
+        return settings
+      })])
+    case 'pi':
+      return new Map([
+        update(path, (settings) => {
+          objectField(settings, 'providers')[PROVIDER] = {
+            baseUrl: apiBase, api: 'openai-completions', authHeader: true, models: [{ id: model, name: model }]
+          }
+          return settings
+        }),
+        update(second, (auth) => ({ ...auth, [PROVIDER]: { type: 'api_key', key } })),
+        update(third, (settings) => ({ ...settings, defaultProvider: PROVIDER, defaultModel: model }))
+      ])
+    case 'dsh':
+      return new Map([
+        update(second, (text) => dshEnv(text, key), false),
+        update(path, (text) => dshPatch(text, apiBase, model), false)
+      ])
+    case 'workbuddy':
+      return new Map([update(path, (settings) => workbuddyModels(settings, apiBase, key, model))])
+    default:
+      throw new SetupError('不支持的客户端。')
+  }
+}
+
+function saveBackup(directory, files, action) {
+  mkdirSync(directory, { mode: 0o700, recursive: true })
+  const stamp = new Date().toISOString().replace(/[-:.]/g, '').replace('Z', '000Z')
+  const backup = mkdtempSync(join(directory, `${stamp}-`))
+  const entries = []
+  for (const [path, value] of files) {
+    if (value !== null) writeConfig(join(backup, `${entries.length}.bak`), file(value.data))
+    entries.push({ path, mode: value?.mode ?? null })
+  }
+  // Same on-disk format as the previous Python wizard; manifest completes a backup.
+  writeConfig(join(backup, 'manifest.json'), jsonFile({ action, files: entries }))
+  return backup
+}
+
+export function backupsFor(directory) {
+  let entries
+  try {
+    entries = readdirSync(directory, { withFileTypes: true })
+  } catch (error) {
+    if (error.code === 'ENOENT') return []
+    throw error
+  }
+  return entries.filter((entry) => entry.isDirectory() && BACKUP_ID.test(entry.name))
+    .map((entry) => join(directory, entry.name))
+    .filter((path) => readConfig(join(path, 'manifest.json')) !== null).sort().reverse()
+}
+
+function readManifest(backup) {
+  const item = readConfig(join(backup, 'manifest.json'))
+  try {
+    const data = readJsonObject(UTF8.decode(item.data))
+    if (!['apply', 'restore'].includes(data.action) || !Array.isArray(data.files) || !data.files.length ||
+        !data.files.every((entry) => typeof entry?.path === 'string' && (entry.mode === null ||
+          (Number.isInteger(entry.mode) && entry.mode >= 0 && entry.mode <= 0o7777))) ||
+        new Set(data.files.map(({ path }) => pathKey(path))).size !== data.files.length) throw new Error()
+    return data
+  } catch {
+    throw new SetupError(`备份清单无效：${backup}`)
+  }
+}
+
+const pathKey = (path) => WINDOWS ? path.toLowerCase() : path
+
+export function restoreFiles(backup, paths) {
+  const allowed = new Map(paths.map((path) => [pathKey(path), path]))
+  return new Map(readManifest(backup).files.map((entry, index) => {
+    const path = allowed.get(pathKey(entry.path))
+    if (!path) throw new SetupError('备份路径与当前路径不一致。请使用备份时的工具目录或 --workbuddy-config。')
+    if (entry.mode === null) return [path, null]
+    const source = readConfig(join(backup, `${index}.bak`))
+    if (source === null) throw new SetupError(`备份缺少文件：${join(backup, `${index}.bak`)}`)
+    return [path, file(source.data, entry.mode)]
+  }))
+}
+
+export function applyChanges(directory, before, desired, action, write = writeConfig) {
+  const changed = [...desired].filter(([path, value]) => !sameFile(before.get(path), value))
+  if (!changed.length) return console.log('配置没有变化。')
+  const backup = saveBackup(directory, changed.map(([path]) => [path, before.get(path)]), action)
+  console.log(`已创建备份：${backup}`)
+  const written = []
+  try {
+    for (const [path, value] of changed) {
+      if (!sameFile(readConfig(path), before.get(path))) {
+        throw new SetupError(`配置在操作期间被修改，请关闭客户端后重试：${path}`)
+      }
+      write(path, value)
+      written.push([path, value])
+    }
+  } catch (error) {
+    for (const [path, value] of written.reverse()) {
+      try {
+        if (!sameFile(readConfig(path), value)) throw new SetupError('配置已被其他程序修改。')
+        write(path, before.get(path))
+      } catch {
+        console.error(`未能自动撤销 ${path}，请使用上述备份恢复。`)
+      }
+    }
+    throw error
+  }
+  console.log(action === 'apply' ? '已配置，请重新启动客户端。' : '已恢复，请重新启动客户端。')
+}
+
+function createPrompts() {
+  if (!stdin.isTTY || !stdout.isTTY) throw new SetupError('请在交互式终端中运行，不要重定向输入或输出。')
+  let muted = false
+  const output = new Writable({ write: (chunk, _encoding, done) => stdout.write(chunk, done) })
+  const write = output.write.bind(output)
+  // Drop secret output before it can enter the stream's write queue.
+  output.write = (chunk, encoding, callback) => {
+    if (!muted) return write(chunk, encoding, callback)
+    const done = typeof encoding === 'function' ? encoding : callback
+    if (done) queueMicrotask(done)
+    return true
+  }
+  Object.defineProperty(output, 'columns', { get: () => stdout.columns })
+  const reader = createInterface({ input: stdin, output, terminal: true, historySize: 0 })
+  const abort = new AbortController()
+  reader.once('SIGINT', () => abort.abort())
+  reader.once('close', () => abort.abort())
+  const question = (text) => reader.question(text, { signal: abort.signal })
+  return {
+    question,
+    async secret() {
+      muted = true
+      stdout.write('API Key（输入不回显）：')
+      try {
+        const key = (await question('')).trim()
+        if (!/^[a-zA-Z0-9._~+/\-]+=*$/.test(key)) {
+          throw new SetupError('请输入有效的 API Key（Bearer token），不要附带引号或 Bearer 前缀。')
+        }
+        return key
+      } finally {
+        muted = false
+        stdout.write('\n')
+      }
+    },
+    close: () => reader.close()
+  }
+}
+
+async function menu(question) {
+  const clients = Object.keys(CLIENTS)
+  console.log('选择客户端（输入 0 退出）：')
+  clients.forEach((client, index) => console.log(`  ${index + 1}. ${CLIENTS[client][0]}`))
+  const choice = (await question('客户端编号：')).trim()
+  if (choice === '0') return []
+  if (!/^[1-5]$/.test(choice)) throw new SetupError('无效的客户端编号。')
+  const action = (await question('1. 配置（默认）  2. 恢复  3. 查看备份：')).trim() || '1'
+  if (!/^[1-3]$/.test(action)) throw new SetupError('无效的操作编号。')
+  return [['apply', 'restore', 'backups'][Number(action) - 1], clients[Number(choice) - 1]]
+}
+
+const HELP = `Tasksetly 客户端配置向导
+  tasksetly-client-setup                                      打开交互菜单
+  tasksetly-client-setup apply <客户端> [--base-url URL] [--model ID]
+  tasksetly-client-setup backups <客户端>
+  tasksetly-client-setup restore <客户端> [--backup ID]
+客户端：codex | pi | claude | dsh | workbuddy
+WorkBuddy 可额外指定 --workbuddy-config PATH。默认网关：${DEFAULT_URL}`
+
+function parseCommand(argv) {
+  let command
+  try {
+    command = parseArgs({ args: argv, allowPositionals: true, options: {
+      'base-url': { type: 'string' }, model: { type: 'string' }, backup: { type: 'string' },
+      'workbuddy-config': { type: 'string' }, help: { type: 'boolean', short: 'h' }
+    } })
+  } catch {
+    // Don't echo unrecognized arguments: a user may have inadvertently passed a key.
+    throw new SetupError('参数有误，请使用 --help 查看用法。API Key 只能在终端提示时输入。')
+  }
+  const { positionals: [action, client, ...rest], values } = command
+  if (values.help) return null
+  if (rest.length || !['apply', 'restore', 'backups'].includes(action) || !Object.hasOwn(CLIENTS, client) ||
+      (client !== 'workbuddy' && values['workbuddy-config'] !== undefined) ||
+      (action !== 'apply' && (values['base-url'] !== undefined || values.model !== undefined)) ||
+      (action !== 'restore' && values.backup !== undefined)) {
+    throw new SetupError('参数有误，请使用 --help 查看用法。')
+  }
+  return { action, client, values }
+}
+
+async function main(argv) {
+  if (Number(process.versions.node.split('.')[0]) < 22) throw new SetupError('请使用 Node.js 22 或更新版本。')
+  let prompts
+  const ask = () => prompts ??= createPrompts()
+  try {
+    const interactive = !argv.length
+    if (interactive) argv = await menu(ask().question)
+    if (!argv.length) return
+    const command = parseCommand(argv)
+    if (!command) return console.log(HELP)
+    const { client, action, values } = command
+    const paths = configPaths(client, values['workbuddy-config'])
+    const directory = join(homedir(), '.tasksetly', 'client-setup-backups', client)
+    if (action === 'apply') {
+      const defaultModel = client === 'claude' ? 'claude-sonnet-4-6' : DEFAULT_MODEL
+      const { question, secret } = ask()
+      const root = gatewayRoot(values['base-url'] ?? ((await question(`Base URL [${DEFAULT_URL}]：`)).trim() || DEFAULT_URL))
+      const model = values.model ?? ((await question(`模型 ID [${defaultModel}]：`)).trim() || defaultModel)
+      if (!model || /[\s\x00-\x1f\x7f-\x9f]/u.test(model) || Buffer.from(model).toString() !== model) {
+        throw new SetupError('模型 ID 不能为空，也不能包含空白或控制字符。')
+      }
+      console.log(`将为 ${CLIENTS[client][0]} 配置 ${model}，网关：${root}`)
+      if (root.startsWith('http://')) console.log('警告：HTTP 不加密，请确认是你信任的本地或私有网关。')
+      console.log('请完全退出客户端。将检查并更新以下用户配置：')
+      for (const path of paths) console.log(`  ${path}`)
+      if ((await question('确认备份并配置？[y/N]：')).trim().toLowerCase() !== 'y') return
+      const before = new Map(paths.map((path) => [path, readConfig(path)]))
+      applyChanges(directory, before, configuredFiles(client, paths, before, root, await secret(), model), 'apply')
+      if (client === 'codex') console.log(`使用 Tasksetly 启动：codex --profile ${CODEX_PROFILE}`)
+      if (client === 'dsh' || client === 'workbuddy') console.log(`重启后在模型选择器中选择 Tasksetly 的 ${model}。`)
+      return
+    }
+
+    const backups = backupsFor(directory)
+    const labels = { apply: '配置前', restore: '恢复前' }
+    if (action === 'backups') {
+      for (const backup of backups) {
+        const manifest = readManifest(backup)
+        console.log(`${basename(backup)} · ${labels[manifest.action]}`)
+        for (const { path, mode } of manifest.files) console.log(`  ${path}${mode === null ? '（当时不存在）' : ''}`)
+      }
+      if (!backups.length) console.log('没有备份。')
+      return
+    }
+    // Allow explicit recovery of old Python Codex snapshots without ever editing
+    // config.toml during setup or selecting it implicitly for a profile restore.
+    const legacyPaths = client === 'codex' ? [...paths, join(dirname(paths[0]), 'config.toml')] : paths
+    const currentPaths = new Set(paths.map(pathKey))
+    let id = values.backup
+    if (interactive && backups.length) {
+      console.log('备份编号（新→旧）：')
+      for (const path of backups) console.log(`  ${basename(path)}`)
+      id = (await ask().question('输入编号，或回车选择当前路径的最近一次：')).trim() || undefined
+    }
+    const backup = id === undefined
+      ? backups.find((p) => readManifest(p).files.every(({ path }) => currentPaths.has(pathKey(path))))
+      : backups.find((p) => basename(p) === id)
+    if (!backup) throw new SetupError('找不到对应的备份，请使用 backups 查看可用编号和配置路径。')
+    const desired = restoreFiles(backup, legacyPaths)
+    console.log(`备份编号：${basename(backup)}。请先完全退出客户端，恢复前也会保存当前配置。`)
+    for (const [path, value] of desired) console.log(`  ${value === null ? '删除（备份时不存在）' : '恢复'}：${path}`)
+    if ((await ask().question('确认恢复？[y/N]：')).trim().toLowerCase() === 'y') {
+      applyChanges(directory, new Map([...desired.keys()].map((path) => [path, readConfig(path)])), desired, 'restore')
+    }
+  } finally {
+    prompts?.close()
+  }
+}
+
+// npm links the bin on Unix; compare resolved paths so the same entry works via
+// that link, a Windows npm shim, or a downloaded file run with `node`.
+if (process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url))) {
+  main(process.argv.slice(2)).catch((error) => {
+    if (error.name === 'AbortError' || error.code === 'ERR_USE_AFTER_CLOSE') console.error('\n操作已取消。')
+    else if (error instanceof SetupError || error.syscall) console.error(`操作未完成：${error.message}`)
+    else console.error('操作未完成：发生意外错误。')
+    process.exitCode = 1
+  })
+}
