@@ -7,7 +7,7 @@ import { PassThrough } from 'node:stream'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
-  applyChanges, backupsFor, codexProfile, configuredFiles, dshEnv, dshPatch, gatewayRoot,
+  applyChanges, backupsFor, codexProfile, configuredFiles, createPrompts, dshEnv, dshPatch, gatewayRoot,
   listGatewayModels, pickModel, readConfig, restoreFiles, workbuddyModels, writeConfig
 } from '../frontend/public/docs/client-setup/client-setup.mjs'
 
@@ -74,15 +74,51 @@ test('catalog failures do not leak the response body, follow redirects, or fall 
 
 function fakeTerminal() {
   const input = new PassThrough()
+  input.isTTY = true
   input.isRaw = false
   input.setRawMode = (enabled) => { input.isRaw = enabled }
   const screen = []
   const output = {
-    rows: 6, columns: 80, write: (text) => screen.push(text),
-    moveCursor() {}, cursorTo() {}, clearScreenDown() {}
+    isTTY: true, rows: 6, columns: 80,
+    write(text, callback) {
+      screen.push(String(text))
+      callback?.()
+      return true
+    },
+    moveCursor() {}, cursorTo() {}, clearScreenDown() {}, clearLine() {}
   }
   return { input, output, screen }
 }
+
+test('API Key shows only stars while editing and a masked preview after Enter', async (t) => {
+  const { input, output, screen } = fakeTerminal()
+  const prompts = createPrompts({ input, output })
+  t.after(prompts.close)
+  const result = prompts.secret()
+  input.write(KEY + 'x')
+  await Promise.resolve()
+  const editing = screen.join('')
+  assert.ok(editing.includes(`已输入 ${KEY.length + 1} 位`))
+  assert.ok(editing.includes('*'.repeat(KEY.length + 1)))
+  assert.ok(!editing.includes(KEY.slice(0, 4)))
+  assert.ok(!editing.includes(KEY.slice(-4)))
+  input.write('\x7f\r')
+  assert.equal(await result, KEY)
+  const transcript = screen.join('')
+  assert.ok(transcript.includes(`${KEY.slice(0, 4)}********${KEY.slice(-4)}`))
+  assert.ok(!transcript.includes(KEY))
+})
+
+test('short API Keys remain fully masked after Enter', async (t) => {
+  const { input, output, screen } = fakeTerminal()
+  const prompts = createPrompts({ input, output })
+  t.after(prompts.close)
+  const result = prompts.secret()
+  input.write('short-key\r')
+  assert.equal(await result, 'short-key')
+  assert.ok(screen.join('').includes('API Key：*********'))
+  assert.ok(!screen.join('').includes('short-key'))
+})
 
 test('model picker decodes arrow keys and Enter and releases raw input afterward', async () => {
   const { input, output, screen } = fakeTerminal()

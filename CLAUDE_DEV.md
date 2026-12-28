@@ -237,6 +237,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | 日期 | 功能 | 说明 | 主要文件 | Commit |
 |------|------|------|----------|--------|
+| 2026-12-28 | 配置向导为 API Key 增加掩码反馈 | 输入或粘贴时显示星号和位数，删除时更新；确认后仅显示长 Key 的前后各 4 位，中间用星号替代，短 Key 全部掩码。保留完整 Key 的内部处理，不将真实输入写入终端输出。已补掩码与退格用例，仅做语法、差异静态检查，未运行测试或发布 | `frontend/public/docs/client-setup/client-setup.mjs`<br>`docs/client-setup.md`<br>`tools/client-setup.test.mjs` | 见本次提交 |
 | 2026-12-28 | 配置向导联网选模型 | 五个客户端先隐藏输入 Key，再向所选网关请求 `GET /v1/models`，以方向键选择，不再手填或猜测模型 ID；确认后才备份和写入，取消及读取失败不改配置。请求限时限大小，不跟随重定向或打印错误正文，恢复仍离线。准备 npm `2.0.0`（未发布）；已补目录、方向键和取消用例，仅通过语法、包清单、下载链接及差异静态检查，未运行测试或联调 | `frontend/public/docs/client-setup/{client-setup.mjs,package.json}`<br>`frontend/public/docs/quickstart.html`<br>`docs/client-setup.md`<br>`tools/client-setup.test.mjs` | 见本次提交 |
 | 2026-12-28 | 修正配置向导的 npm 发布清单 | 使用 npm 规范化后的 `bin` 路径，发布包仅含 CLI、清单和许可证。确认打包内容与发布清单无警告；官方 npm registry 因账号缺少发布级双重验证拒绝发布，版本尚未上线 | `frontend/public/docs/client-setup/package.json` | 见本次提交 |
 | 2026-12-28 | 快捷配置向导改用 Node.js | 以零第三方依赖的 Node.js 22+ CLI 替代 Python 下载版，三种系统共用启动命令，准备 `@tasksetly/client-setup` npm 包和 `npx` 入口（未发布）。保留五个客户端、隐藏输入与备份恢复，兼容旧备份；Codex 改用独立 profile，不改写原 `config.toml`。已补离线用例，通过 Node 语法、包清单、下载链接与差异静态检查，未运行测试、打包或构建 | `frontend/public/docs/client-setup/{client-setup.mjs,package.json}`<br>`frontend/public/docs/quickstart.html`<br>`docs/client-setup.md`<br>`tools/client-setup.test.mjs` | 见本次提交 |

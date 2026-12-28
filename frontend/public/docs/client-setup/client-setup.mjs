@@ -500,10 +500,14 @@ export function applyChanges(directory, before, desired, action, write = writeCo
   console.log(action === 'apply' ? '已配置，请重新启动客户端。' : '已恢复，请重新启动客户端。')
 }
 
-function createPrompts() {
-  if (!stdin.isTTY || !stdout.isTTY) throw new SetupError('请在交互式终端中运行，不要重定向输入或输出。')
+function maskApiKey(key) {
+  return key.length < 16 ? '*'.repeat(key.length) : `${key.slice(0, 4)}********${key.slice(-4)}`
+}
+
+export function createPrompts({ input = stdin, output: terminal = stdout } = {}) {
+  if (!input.isTTY || !terminal.isTTY) throw new SetupError('请在交互式终端中运行，不要重定向输入或输出。')
   let muted = false
-  const output = new Writable({ write: (chunk, _encoding, done) => stdout.write(chunk, done) })
+  const output = new Writable({ write: (chunk, _encoding, done) => terminal.write(chunk, done) })
   const write = output.write.bind(output)
   // Drop secret output before it can enter the stream's write queue.
   output.write = (chunk, encoding, callback) => {
@@ -512,7 +516,7 @@ function createPrompts() {
     if (done) queueMicrotask(done)
     return true
   }
-  Object.defineProperty(output, 'columns', { get: () => stdout.columns })
+  Object.defineProperty(output, 'columns', { get: () => terminal.columns })
   const abort = new AbortController()
   let reader
   const close = () => {
@@ -520,16 +524,22 @@ function createPrompts() {
     reader = undefined
     current?.close()
   }
-  const question = (text) => {
+  const getReader = () => {
     if (!reader) {
-      const current = createInterface({ input: stdin, output, terminal: true, historySize: 0 })
+      const current = createInterface({ input, output, terminal: true, historySize: 0 })
       reader = current
       current.once('SIGINT', () => abort.abort())
       current.once('close', () => {
         if (reader === current) abort.abort()
       })
     }
-    return reader.question(text, { signal: abort.signal })
+    return reader
+  }
+  const question = (text) => getReader().question(text, { signal: abort.signal })
+  function drawSecretLine(text) {
+    terminal.cursorTo(0)
+    terminal.clearLine(0)
+    terminal.write(fitTerminalLine(text, terminal.columns))
   }
   return {
     question,
@@ -537,20 +547,43 @@ function createPrompts() {
     models(list) {
       // Release readline's input handlers before listening for raw arrow keys.
       close()
-      return pickModel(list, { signal: abort.signal })
+      return pickModel(list, { input, output: terminal, signal: abort.signal })
     },
     async secret() {
+      let current
+      let preview = ''
+      let active = true
+      let queued = false
+      const redraw = () => {
+        if (queued) return
+        queued = true
+        queueMicrotask(() => {
+          queued = false
+          if (!active) return
+          const length = current.line.length
+          const stars = '*'.repeat(Math.min(length, terminal.columns || 80))
+          drawSecretLine(`API Key（已输入 ${length} 位）：${stars}`)
+        })
+      }
       muted = true
-      stdout.write('API Key（输入不回显）：')
       try {
-        const key = (await question('')).trim()
+        current = getReader()
+        const pending = current.question('', { signal: abort.signal })
+        drawSecretLine('API Key（输入以 * 显示）：')
+        input.on('keypress', redraw)
+        const key = (await pending).trim()
         if (!/^[a-zA-Z0-9._~+/\-]+=*$/.test(key)) {
           throw new SetupError('请输入有效的 API Key（Bearer token），不要附带引号或 Bearer 前缀。')
         }
+        // Show the suffix only after Enter; a moving suffix would leak typed characters.
+        preview = maskApiKey(key)
         return key
       } finally {
+        active = false
+        input.off('keypress', redraw)
         muted = false
-        stdout.write('\n')
+        drawSecretLine(preview ? `API Key：${preview}` : '')
+        terminal.write('\r\n')
       }
     },
     close
