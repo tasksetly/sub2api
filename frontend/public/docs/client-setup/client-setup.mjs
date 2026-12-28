@@ -16,6 +16,8 @@ import { parseArgs } from 'node:util'
 export const DEFAULT_URL = 'https://z.tasksetly.com'
 const MODEL_LIST_TIMEOUT_MS = 15000
 const MODEL_LIST_MAX_BYTES = 2 * 1024 * 1024
+const REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+const DEFAULT_REASONING_EFFORT = 'medium'
 const PROVIDER = 'tasksetly-quick-setup'
 const CODEX_PROVIDER = 'tasksetly'
 const LEGACY_CODEX_PROFILE = 'tasksetly.config.toml'
@@ -114,7 +116,7 @@ function asObject(value) {
   return value
 }
 
-function readJsonObject(text) {
+function readJsonObject(text, allowArray = false) {
   const result = JSON.parse(text, (_name, value) => {
     if (typeof value === 'number' && (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) {
       throw new SetupError('现有 JSON 含无法无损保存的数字，未覆盖配置。')
@@ -136,7 +138,7 @@ function readJsonObject(text) {
       keys.add(key)
     }
   }
-  return asObject(result)
+  return allowArray && Array.isArray(result) ? result : asObject(result)
 }
 
 export function gatewayRoot(raw) {
@@ -216,10 +218,22 @@ function fitTerminalLine(text, columns) {
   return prefix.join('')
 }
 
-export async function pickModel(models, { input = stdin, output = stdout, signal } = {}) {
+export function pickModel(models, terminal) {
+  return pickOption(models, '模型', terminal)
+}
+
+function pickReasoning(terminal) {
+  return pickOption([...REASONING_EFFORTS, ''], '推理等级', {
+    ...terminal,
+    initial: REASONING_EFFORTS.indexOf(DEFAULT_REASONING_EFFORT),
+    label: (effort) => effort === DEFAULT_REASONING_EFFORT ? `${effort}（默认）` : effort || '不指定推理等级'
+  })
+}
+
+async function pickOption(options, title, { input = stdin, output = stdout, signal, initial = 0, label = (value) => value } = {}) {
   signal?.throwIfAborted()
-  if (!models.length) throw new SetupError('没有可选模型。')
-  let selected = 0
+  if (!options.length) throw new SetupError(`没有可选${title}。`)
+  let selected = initial
   let renderedRows = 0
   const pageSize = () => Math.min(8, Math.max(1, (output.rows || 24) - 3))
   function clear() {
@@ -232,9 +246,9 @@ export async function pickModel(models, { input = stdin, output = stdout, signal
   function render() {
     clear()
     const count = pageSize()
-    const start = Math.min(Math.max(selected - Math.floor(count / 2), 0), Math.max(models.length - count, 0))
-    const rows = [`模型 ${selected + 1}/${models.length}：↑/↓ 移动，Enter 确认，Esc 取消`]
-    models.slice(start, start + count).forEach((model, offset) => rows.push(`${start + offset === selected ? '> ' : '  '}${model}`))
+    const start = Math.min(Math.max(selected - Math.floor(count / 2), 0), Math.max(options.length - count, 0))
+    const rows = [`${title} ${selected + 1}/${options.length}：↑/↓ 移动，Enter 确认，Esc 取消`]
+    options.slice(start, start + count).forEach((value, offset) => rows.push(`${start + offset === selected ? '> ' : '  '}${label(value)}`))
     output.cursorTo(0)
     output.write(`${rows.map((row) => fitTerminalLine(row, output.columns)).join('\r\n')}\r\n`)
     renderedRows = rows.length
@@ -248,14 +262,14 @@ export async function pickModel(models, { input = stdin, output = stdout, signal
       onAbort = () => reject(signal.reason)
       onKey = (_text, key) => {
         if (key?.name === 'escape' || (key?.ctrl && ['c', 'd'].includes(key.name))) return accept(null)
-        if (key?.name === 'return' || key?.name === 'enter') return accept(models[selected])
+        if (key?.name === 'return' || key?.name === 'enter') return accept(options[selected])
         switch (key?.name) {
-          case 'up': selected = (selected + models.length - 1) % models.length; break
-          case 'down': selected = (selected + 1) % models.length; break
+          case 'up': selected = (selected + options.length - 1) % options.length; break
+          case 'down': selected = (selected + 1) % options.length; break
           case 'pageup': selected = Math.max(0, selected - pageSize()); break
-          case 'pagedown': selected = Math.min(models.length - 1, selected + pageSize()); break
+          case 'pagedown': selected = Math.min(options.length - 1, selected + pageSize()); break
           case 'home': selected = 0; break
-          case 'end': selected = models.length - 1; break
+          case 'end': selected = options.length - 1; break
           default: return
         }
         render()
@@ -294,10 +308,11 @@ function appendBlock(text, block) {
   return text + (text && !text.endsWith('\n') ? '\n' : '') + block
 }
 
-function codexConfig(apiBase, key, model) {
+function codexConfig(apiBase, key, model, effort) {
+  const reasoning = effort ? `model_reasoning_effort = ${JSON.stringify(effort)}\n` : ''
   return `model_provider = ${JSON.stringify(CODEX_PROVIDER)}
 model = ${JSON.stringify(model)}
-
+${reasoning}
 [model_providers.${CODEX_PROVIDER}]
 name = "Tasksetly"
 base_url = ${JSON.stringify(apiBase)}
@@ -308,7 +323,13 @@ experimental_bearer_token = ${JSON.stringify(key)}
 `
 }
 
-export function dshPatch(apiBase, model) {
+export function dshPatch(apiBase, model, effort) {
+  const reasoning = effort ? `        reasoning: ${JSON.stringify(effort)}
+        compat:
+          supportsReasoningEffort: true
+          thinkingFormat: openai
+` : ''
+  const efforts = effort ? `            reasoningEfforts:\n${REASONING_EFFORTS.map((level) => `              ${level}: ${level}\n`).join('')}` : ''
   return `- insert:
     - id: ${DSH_ROW}
       name: '@deepseek-ai/dsh-llm-pi-ai/provider'
@@ -318,9 +339,9 @@ export function dshPatch(apiBase, model) {
         apiKeyEnv: ${DSH_REF}
         api: openai-completions
         baseURL: ${JSON.stringify(apiBase)}
-        models:
+${reasoning}        models:
           - id: ${JSON.stringify(model)}
-`
+${efforts}`
 }
 
 export function dshEnv(text, key) {
@@ -331,10 +352,11 @@ export function dshEnv(text, key) {
   return appendBlock(original, block)
 }
 
-function workbuddyModels(settings, apiBase, key, model) {
-  // WorkBuddy uses a single model ID in availableModels, regardless of vendor.
-  // Keep the shape shared with frontend/src/utils/workbuddyImport.ts.
-  const models = Object.hasOwn(settings, 'models') ? settings.models : []
+function workbuddyModels(settings, apiBase, key, model, effort) {
+  // WorkBuddy accepts a plain model array as well as the object produced by workbuddyImport.ts.
+  // Both formats use a single model ID regardless of vendor.
+  const isArray = Array.isArray(settings)
+  const models = isArray ? settings : Object.hasOwn(settings, 'models') ? settings.models : []
   if (!Array.isArray(models)) throw new SetupError('WorkBuddy 的 models 不是数组，未修改原配置。')
   const existingIds = new Set()
   let existing
@@ -348,21 +370,35 @@ function workbuddyModels(settings, apiBase, key, model) {
     existing = entry
   }
 
-  // If an older config has no availability list, keep its existing model IDs selectable.
+  const label = typeof existing?.name === 'string' ? existing.name.trimEnd() || model : model
+  const name = label.toLowerCase().endsWith(' (tasksetly)') ? label : `${label} (tasksetly)`
+  const entry = existing ?? { id: model, vendor: 'Tasksetly', supportsToolCall: true }
+  Object.assign(entry, { name, apiKey: key, url: `${apiBase}/chat/completions` })
+  if (effort) {
+    const reasoning = entry.reasoning == null ? {} : asObject(entry.reasoning)
+    const supported = Object.hasOwn(reasoning, 'supportedEfforts') ? reasoning.supportedEfforts : REASONING_EFFORTS
+    if (!Array.isArray(supported) || !supported.every((level) => typeof level === 'string')) {
+      throw new SetupError('WorkBuddy 的 supportedEfforts 格式不正确，未修改原配置。')
+    }
+    entry.supportsReasoning = true
+    entry.reasoning = {
+      ...reasoning, defaultEffort: effort, supportedEfforts: supported.includes(effort) ? supported : [...supported, effort]
+    }
+  }
+  if (!existing) models.push(entry)
+  if (isArray) return models
+
+  // If the config has no availability list, keep its existing model IDs selectable.
   const availableModels = Object.hasOwn(settings, 'availableModels') ? settings.availableModels : [...existingIds]
   if (!Array.isArray(availableModels) || !availableModels.every((id) => typeof id === 'string')) {
     throw new SetupError('WorkBuddy 的 availableModels 格式不正确，未修改原配置。')
   }
-  const label = typeof existing?.name === 'string' ? existing.name.trimEnd() || model : model
-  const name = label.toLowerCase().endsWith(' (tasksetly)') ? label : `${label} (tasksetly)`
-  const url = `${apiBase}/chat/completions`
-  if (existing) Object.assign(existing, { name, apiKey: key, url })
-  else models.push({ id: model, name, vendor: 'Tasksetly', apiKey: key, url, supportsToolCall: true })
   if (!availableModels.includes(model)) availableModels.push(model)
   return { ...settings, models, availableModels }
 }
 
-export function configuredFiles(client, paths, before, root, key, model) {
+export function configuredFiles(client, paths, before, root, key, model, effort = '') {
+  if (effort !== '' && !REASONING_EFFORTS.includes(effort)) throw new SetupError('无效的推理等级。')
   const apiBase = `${root}/v1`
   const [path, second, third] = paths
   // WorkBuddy models and shared credential files are merged, not reset.
@@ -370,7 +406,7 @@ export function configuredFiles(client, paths, before, root, key, model) {
     try {
       const previous = before.get(target)
       const raw = previous ? UTF8.decode(previous.data) : ''
-      if (useJson) return [target, jsonFile(transform(previous ? readJsonObject(raw) : {}))]
+      if (useJson) return [target, jsonFile(transform(previous ? readJsonObject(raw, client === 'workbuddy') : {}))]
       const text = transform(raw.replaceAll('\r\n', '\n'))
       return [target, file(raw.includes('\r\n') ? text.replaceAll('\n', '\r\n') : text)]
     } catch (error) {
@@ -381,29 +417,37 @@ export function configuredFiles(client, paths, before, root, key, model) {
 
   switch (client) {
     case 'codex':
-      return new Map([[path, file(codexConfig(apiBase, key, model))]])
+      return new Map([[path, file(codexConfig(apiBase, key, model, effort))]])
     case 'claude':
       return new Map([[path, jsonFile({
         env: {
           ANTHROPIC_BASE_URL: root, ANTHROPIC_AUTH_TOKEN: key, ANTHROPIC_MODEL: model,
-          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+          ...(effort && { CLAUDE_CODE_EFFORT_LEVEL: effort })
         }
       })]])
-    case 'pi':
+    case 'pi': {
+      const modelConfig = { id: model, name: model }
+      if (effort) Object.assign(modelConfig, {
+        reasoning: true,
+        thinkingLevelMap: { xhigh: 'xhigh', max: 'max' },
+        compat: { supportsReasoningEffort: true, thinkingFormat: 'openai' }
+      })
       return new Map([
         [path, jsonFile({ providers: {
-          [PROVIDER]: { baseUrl: apiBase, api: 'openai-completions', authHeader: true, models: [{ id: model, name: model }] }
+          [PROVIDER]: { baseUrl: apiBase, api: 'openai-completions', authHeader: true, models: [modelConfig] }
         } })],
         updateExisting(second, (auth) => ({ ...auth, [PROVIDER]: { type: 'api_key', key } })),
-        [third, jsonFile({ defaultProvider: PROVIDER, defaultModel: model })]
+        [third, jsonFile({ defaultProvider: PROVIDER, defaultModel: model, ...(effort && { defaultThinkingLevel: effort }) })]
       ])
+    }
     case 'dsh':
       return new Map([
         updateExisting(second, (text) => dshEnv(text, key), false),
-        [path, file(dshPatch(apiBase, model))]
+        [path, file(dshPatch(apiBase, model, effort))]
       ])
     case 'workbuddy':
-      return new Map([updateExisting(path, (settings) => workbuddyModels(settings, apiBase, key, model))])
+      return new Map([updateExisting(path, (settings) => workbuddyModels(settings, apiBase, key, model, effort))])
     default:
       throw new SetupError('不支持的客户端。')
   }
@@ -558,13 +602,18 @@ export function createPrompts({ input = stdin, output: terminal = stdout } = {})
     terminal.clearLine(0)
     terminal.write(fitTerminalLine(text, terminal.columns))
   }
+  const pickerTerminal = { input, output: terminal, signal: abort.signal }
   return {
     question,
     signal: abort.signal,
     models(list) {
       // Release readline's input handlers before listening for raw arrow keys.
       close()
-      return pickModel(list, { input, output: terminal, signal: abort.signal })
+      return pickModel(list, pickerTerminal)
+    },
+    reasoning() {
+      close()
+      return pickReasoning(pickerTerminal)
     },
     async secret() {
       let current
@@ -626,7 +675,7 @@ const HELP = `Tasksetly 客户端配置向导
   tasksetly-client-setup restore <客户端> [--backup ID]
   tasksetly-client-setup delete-backup <客户端> [--backup ID]
 客户端：codex | pi | claude | dsh | workbuddy
-配置时先输入 API Key，再从网关模型列表用 ↑/↓ 选择。
+配置时先输入 API Key，再用 ↑/↓ 选择模型和推理等级（默认 ${DEFAULT_REASONING_EFFORT}）。确认等级后自动备份并写入配置。
 WorkBuddy 可额外指定 --workbuddy-config PATH。默认网关：${DEFAULT_URL}`
 
 function parseCommand(argv) {
@@ -665,28 +714,32 @@ async function main(argv) {
     const directory = join(homedir(), '.tasksetly', 'client-setup-backups', client)
     if (action === 'apply') {
       const paths = configPaths(client, values['workbuddy-config'])
-      const { question, secret, signal, models: choose } = ask()
+      const { question, secret, signal, models: chooseModel, reasoning: chooseReasoning } = ask()
       const root = gatewayRoot(values['base-url'] ?? ((await question(`Base URL [${DEFAULT_URL}]：`)).trim() || DEFAULT_URL))
       const cancel = () => console.log('已取消，未修改配置。')
+      const merge = client === 'workbuddy'
+      console.log(merge ? '请先完全退出 WorkBuddy。选定推理等级后将自动备份并合并模型配置。'
+        : '请先完全退出客户端。选定推理等级后将自动备份并覆盖原配置。')
       console.log(`将使用 API Key 从网关 ${root} 读取模型列表。`)
       if (root.startsWith('http://') &&
         (await question('HTTP 不加密。确认信任此网关并继续？[y/N]：')).trim().toLowerCase() !== 'y') return cancel()
       const key = await secret()
       console.log('正在读取模型列表…')
-      const model = await choose(await listGatewayModels(root, key, { signal }))
+      const model = await chooseModel(await listGatewayModels(root, key, { signal }))
       if (model === null) return cancel()
       console.log(`将为 ${CLIENTS[client][0]} 配置模型：${model}`)
-      const merge = client === 'workbuddy'
-      console.log(merge ? '请完全退出 WorkBuddy。备份后将合并模型配置，保留已有模型。'
-        : '请完全退出客户端。备份后将覆盖原配置文件；原有设置可用备份恢复。')
       const sharedCredentials = ['pi', 'dsh'].includes(client) ? paths[1] : undefined
       for (const path of paths) {
         const operation = merge ? '合并模型' : path === sharedCredentials ? '仅更新凭据条目' : '整份覆盖'
         console.log(`  ${operation}：${path}`)
       }
-      if ((await question(`确认备份并${merge ? '合并' : '覆盖'}？[y/N]：`)).trim().toLowerCase() !== 'y') return cancel()
+      console.log('请选择模型支持的推理等级；不确定时可选「不指定推理等级」。')
+      const effort = await chooseReasoning()
+      if (effort === null) return cancel()
+      signal.throwIfAborted()
+      console.log(`推理等级：${effort || '不指定'}`)
       const before = new Map(paths.map((path) => [path, readConfig(path)]))
-      applyChanges(directory, before, configuredFiles(client, paths, before, root, key, model), 'apply')
+      applyChanges(directory, before, configuredFiles(client, paths, before, root, key, model, effort), 'apply')
       if (client === 'codex') console.log('直接运行 codex 即可使用新配置。')
       if (client === 'dsh') console.log(`重启后在模型选择器中选择 Tasksetly 的 ${model}。`)
       if (client === 'workbuddy') console.log(`重启后在 WorkBuddy 中选择带 (tasksetly) 标记的模型（ID：${model}）。`)

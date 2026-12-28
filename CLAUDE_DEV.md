@@ -237,6 +237,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | 日期 | 功能 | 说明 | 主要文件 | Commit |
 |------|------|------|----------|--------|
+| 2026-12-28 | 配置向导选择推理等级并自动备份 | 五个客户端选完模型后可选推理等级，默认 `medium`，可不指定；确认等级后先自动备份再写入，不再询问，恢复和删除仍需确认。WorkBuddy 兼容模型数组和对象格式，保留已有模型。已补回归用例，通过 Node 语法及差异检查，未运行测试、构建或发布 | `frontend/public/docs/client-setup/client-setup.mjs`<br>`frontend/public/docs/quickstart.html`<br>`docs/client-setup.md`<br>`tools/client-setup.test.mjs` | 见本次提交 |
 | 2026-12-28 | WorkBuddy 模型显示 Tasksetly 后缀 | 新增或重选 Tasksetly 模型时为显示名补 ` (tasksetly)`，保留自定义名称主体和实际请求 ID，重复配置不重复加后缀，不覆盖其他供应商同 ID 的条目。已补命名与幂等用例，通过 Node 语法及差异检查，未运行测试或发布 | `frontend/public/docs/client-setup/client-setup.mjs`<br>`docs/client-setup.md`<br>`tools/client-setup.test.mjs` | 见本次提交 |
 | 2026-12-28 | WorkBuddy 向导保留已有模型 | 写入前备份并合并 `models.json`，追加新模型，保留现有条目、启用状态和其他字段。同 ID 的 Tasksetly 模型只更新地址和 Key；其他供应商同 ID、重复条目或无法解析的配置不写入。已补回归用例，通过 Node 语法和差异检查，未运行测试或发布 | `frontend/public/docs/client-setup/client-setup.mjs`<br>`docs/client-setup.md`<br>`tools/client-setup.test.mjs` | 见本次提交 |
 | 2026-12-28 | 配置向导直接覆盖与备份删除 | 新增 Shell 启动入口；确认后先备份，再覆盖五个客户端的主配置，Codex 直接写 `config.toml`，不创建命名 profile，保留 Pi 其他登录项和 dsh 其他环境变量。可查看、按编号恢复及二次确认删除单条备份，旧 profile 备份仍可按编号恢复。已更新覆盖与删除用例，通过 Shell、Node 和差异静态检查，未运行测试或发布 | `frontend/public/docs/client-setup/{client-setup.sh,client-setup.mjs,package.json}`<br>`docs/client-setup.md`<br>`tools/client-setup.test.mjs` | 见本次提交 |

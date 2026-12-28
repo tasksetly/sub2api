@@ -26,9 +26,9 @@ function temp(t) {
   return folder
 }
 
-function prepare(client, initial) {
+function prepare(client, initial, effort) {
   const before = new Map(Object.entries(initial).map(([path, text]) => [path, config(text)]))
-  return configuredFiles(client, [...before.keys()], before, ROOT, KEY, MODEL)
+  return configuredFiles(client, [...before.keys()], before, ROOT, KEY, MODEL, effort)
 }
 
 test('gateway variants keep the prefix and normalize a versioned endpoint only once', () => {
@@ -139,6 +139,40 @@ test('escaping the model picker cancels without selecting a model', async () => 
   assert.equal(input.isRaw, false)
 })
 
+test('after choosing the model, Enter accepts the preselected medium reasoning level', async (t) => {
+  const { input, output, screen } = fakeTerminal()
+  const prompts = createPrompts({ input, output })
+  t.after(prompts.close)
+  const model = prompts.models(['first', MODEL])
+  input.write('\x1b[B\r')
+  assert.equal(await model, MODEL)
+
+  const effort = prompts.reasoning()
+  assert.ok(screen.some((frame) => frame.includes('> medium（默认）')))
+  input.write('\r')
+  assert.equal(await effort, 'medium')
+  assert.equal(input.isRaw, false)
+  assert.equal(input.listenerCount('keypress'), 0)
+})
+
+test('reasoning picker supports changing the level, omitting it, and cancelling', async (t) => {
+  const { input, output } = fakeTerminal()
+  const prompts = createPrompts({ input, output })
+  t.after(prompts.close)
+  const changed = prompts.reasoning()
+  input.write('\x1b[B\x1b[B\r')
+  assert.equal(await changed, 'xhigh')
+
+  const omitted = prompts.reasoning()
+  input.write('\x1b[F\r')
+  assert.equal(await omitted, '')
+
+  const cancelled = prompts.reasoning()
+  input.emit('keypress', undefined, { name: 'escape' })
+  assert.equal(await cancelled, null)
+  assert.equal(input.isRaw, false)
+})
+
 test('Codex backs up and overwrites config.toml without creating a profile or touching its login', (t) => {
   const folder = temp(t)
   const backupDir = join(folder, 'backups')
@@ -157,13 +191,17 @@ test('Codex backs up and overwrites config.toml without creating a profile or to
   writeConfig(original, old)
   writeConfig(login, loginData)
   const before = new Map([[original, old]])
-  const desired = configuredFiles('codex', paths, before, ROOT, KEY, MODEL)
+  const desired = configuredFiles('codex', paths, before, ROOT, KEY, MODEL, 'medium')
   const text = desired.get(original).data.toString()
   assert.match(text, /^model_provider = "tasksetly"/)
-  assert.match(text, /\[model_providers\.tasksetly\]/)
+  assert.match(text, /model_reasoning_effort = "medium"\n\n\[model_providers\.tasksetly\]/)
   assert.ok(text.includes(`base_url = "${ROOT}/v1"`))
   assert.ok(!text.includes('original'))
-  applyChanges(backupDir, before, desired, 'apply')
+  applyChanges(backupDir, before, desired, 'apply', (path, value) => {
+    const [backup] = backupsFor(backupDir)
+    assert.deepEqual(restoreFiles(backup, paths).get(path), old)
+    writeConfig(path, value)
+  })
   assert.deepEqual(readConfig(original), desired.get(original))
   assert.equal(readConfig(join(folder, 'tasksetly.config.toml')), null)
   assert.deepEqual(readConfig(login), loginData)
@@ -206,6 +244,38 @@ test('dsh replaces the patch and keeps unrelated .env variables', () => {
   assert.throws(() => dshEnv(`${keyRef}=existing\n`, KEY), /同名/)
 })
 
+test('reasoning selections are persisted in the client-specific settings', () => {
+  const claude = prepare('claude', { 'settings.json': '{}' }, 'max')
+  assert.equal(parsed(claude.get('settings.json')).env.CLAUDE_CODE_EFFORT_LEVEL, 'max')
+
+  const pi = prepare('pi', { 'models.json': '{}', 'auth.json': '{}', 'settings.json': '{}' }, 'xhigh')
+  assert.equal(parsed(pi.get('settings.json')).defaultThinkingLevel, 'xhigh')
+  const [piModel] = parsed(pi.get('models.json')).providers[PROVIDER].models
+  assert.equal(piModel.reasoning, true)
+  assert.equal(piModel.thinkingLevelMap.xhigh, 'xhigh')
+  assert.equal(piModel.compat.supportsReasoningEffort, true)
+
+  const dsh = prepare('dsh', { 'cordis.patch.yml': '', '.env': '' }, 'high')
+  const patch = dsh.get('cordis.patch.yml').data.toString()
+  assert.match(patch, /^        reasoning: "high"$/m)
+  assert.match(patch, /^          thinkingFormat: openai$/m)
+  assert.match(patch, /reasoningEfforts:\n +low: low\n +medium: medium\n +high: high/)
+
+  const workbuddy = prepare('workbuddy', { 'models.json': '{}' }, 'medium')
+  const [entry] = parsed(workbuddy.get('models.json')).models
+  assert.equal(entry.supportsReasoning, true)
+  assert.equal(entry.reasoning.defaultEffort, 'medium')
+  assert.ok(entry.reasoning.supportedEfforts.includes('medium'))
+})
+
+test('omitting the effort does not generate new overrides, and unsafe values are rejected', () => {
+  const codex = prepare('codex', { 'config.toml': '' }, '')
+  assert.doesNotMatch(codex.get('config.toml').data.toString(), /model_reasoning_effort/)
+  const dsh = prepare('dsh', { 'cordis.patch.yml': '', '.env': '' }, '')
+  assert.doesNotMatch(dsh.get('cordis.patch.yml').data.toString(), /reasoning/)
+  assert.throws(() => prepare('dsh', { 'cordis.patch.yml': '', '.env': '' }, 'high\nextra: value'), /无效的推理等级/)
+})
+
 test('WorkBuddy appends a model without removing, modifying or enabling previous models', () => {
   const original = {
     models: [{ id: 'old-model', name: MODEL, vendor: 'Other', apiKey: 'existing-key' }, { id: 'disabled-model', custom: true }],
@@ -242,6 +312,22 @@ test('WorkBuddy updates the selected Tasksetly model and tags custom names just 
     availableModels: [MODEL]
   })
   assert.deepEqual(configuredFiles('workbuddy', [path], after, ROOT, KEY, MODEL).get(path), after.get(path))
+})
+
+test('WorkBuddy updates the reasoning default in an existing model array without changing its format or other models', () => {
+  const path = 'models.json'
+  const other = { id: 'other-model', vendor: 'Other', disabled: true }
+  const reasoning = { defaultEffort: 'low', supportedEfforts: ['low', 'medium'], canDisableThinking: false }
+  const old = { id: MODEL, vendor: 'Tasksetly', name: MODEL, supportsReasoning: true, reasoning }
+  const initial = { [path]: JSON.stringify([other, old]) }
+  const omitted = parsed(prepare('workbuddy', initial, '').get(path))
+  assert.deepEqual(omitted[1].reasoning, reasoning)
+  const after = prepare('workbuddy', initial, 'high')
+  assert.deepEqual(parsed(after.get(path)), [other, {
+    ...old, name: `${MODEL} (tasksetly)`, apiKey: KEY, url: ROOT + '/v1/chat/completions',
+    reasoning: { ...reasoning, defaultEffort: 'high', supportedEfforts: ['low', 'medium', 'high'] }
+  }])
+  assert.deepEqual(configuredFiles('workbuddy', [path], after, ROOT, KEY, MODEL, 'high').get(path), after.get(path))
 })
 
 test('WorkBuddy refuses to overwrite other vendors, duplicate IDs or unsupported config formats', () => {
@@ -307,6 +393,17 @@ test('deleting a backup removes only the selected snapshot, not client files or 
   assert.deepEqual(backupsFor(directory), remaining)
   assert.deepEqual(readConfig(target), afterSecond)
   assert.throws(() => deleteBackup(directory, basename(first)), /找不到/)
+})
+
+test('configuration is unchanged when the automatic backup cannot be created', (t) => {
+  const root = temp(t)
+  const target = join(root, 'config.toml')
+  const backups = join(root, 'backups')
+  const old = config('original')
+  writeConfig(target, old)
+  writeConfig(backups, config('not a directory'))
+  assert.throws(() => applyChanges(backups, new Map([[target, old]]), new Map([[target, config('new')]]), 'apply'))
+  assert.deepEqual(readConfig(target), old)
 })
 
 test('partial write is rolled back and retains the backup', (t) => {
