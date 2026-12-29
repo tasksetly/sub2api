@@ -71,6 +71,8 @@ export default {
   keys: {
     title: 'API Keys',
     description: 'Manage your API keys and access tokens',
+    usageGuideHint: 'Not sure how to use a key after creating it?',
+    usageGuideLink: 'View the setup guide',
     searchPlaceholder: 'Search name or key...',
     endpoints: {
       title: 'API Endpoints',

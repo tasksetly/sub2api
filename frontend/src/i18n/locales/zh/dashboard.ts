@@ -71,6 +71,8 @@ export default {
   keys: {
     title: 'API 密钥',
     description: '管理您的 API 密钥和访问令牌',
+    usageGuideHint: '创建密钥后不知道怎么接入？',
+    usageGuideLink: '查看使用教程',
     searchPlaceholder: '搜索名称或Key...',
     endpoints: {
       title: 'API 端点',

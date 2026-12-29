@@ -28,6 +28,15 @@
             :api-base-url="publicSettings?.api_base_url || ''"
             :custom-endpoints="publicSettings?.custom_endpoints || []"
           />
+          <p class="text-sm text-gray-600 dark:text-gray-300">
+            {{ t('keys.usageGuideHint') }}
+            <a
+              href="/docs/quickstart.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="font-medium text-primary-600 underline underline-offset-2 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
+            >{{ t('keys.usageGuideLink') }}</a>
+          </p>
           <div v-if="selectedIds.length" class="flex flex-wrap items-center gap-3 text-sm">
             <span class="text-gray-600 dark:text-gray-300">
               {{ t('keys.bulkEdit.selectedCount', { count: selectedIds.length }) }}
