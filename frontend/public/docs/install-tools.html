@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="安装 Node.js、npm、npx 和 WorkBuddy、Codex、Claude Code、Pi、DeepSeek Harness，然后使用 Tasksetly 客户端配置向导。" />
+    <title>安装 npx 和客户端 | Tasksetly</title>
+    <link rel="canonical" href="https://tasksetly.com/docs/install-tools.html" />
+    <style>
+      :root { color-scheme: light dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+      body { margin: 0; background: #f8fafc; color: #0f172a; line-height: 1.7; }
+      main { width: min(860px, calc(100% - 32px)); margin: 40px auto; }
+      .hero, section { background: #fff; border: 1px solid #e2e8f0; border-radius: 18px; padding: 28px; margin-bottom: 20px; }
+      h1 { margin: 0 0 8px; font-size: clamp(30px, 5vw, 46px); }
+      h2 { margin-top: 0; }
+      .muted { color: #64748b; }
+      .steps { display: grid; gap: 12px; padding: 0; list-style: none; counter-reset: step; }
+      .steps li { counter-increment: step; padding: 16px 18px 16px 54px; border-radius: 12px; background: #f1f5f9; position: relative; }
+      .steps li::before { content: counter(step); position: absolute; left: 16px; top: 15px; width: 26px; height: 26px; border-radius: 50%; background: #0d9488; color: #fff; display: grid; place-items: center; font-weight: 700; }
+      pre { overflow-x: auto; padding: 18px; border-radius: 12px; background: #0f172a; color: #d1fae5; }
+      code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      a.button { display: inline-block; padding: 10px 18px; border-radius: 10px; color: #fff; background: #0d9488; text-decoration: none; font-weight: 700; }
+      .note { border-left: 4px solid #0d9488; padding-left: 14px; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #020617; color: #e2e8f0; }
+        .hero, section { background: #0f172a; border-color: #334155; }
+        .muted { color: #94a3b8; }
+        .steps li { background: #1e293b; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="hero">
+        <p class="muted">Tasksetly 准备教程</p>
+        <h1>先安装 npx 和你要用的客户端</h1>
+        <p>这页只负责安装准备。安装好后，再去<a href="/docs/quickstart.html">客户端配置教程</a>，复制一条命令接入 Tasksetly。</p>
+      </div>
+
+      <section>
+        <h2>第一步：安装 Node.js（里面自带 npm 和 npx）</h2>
+        <p><strong>不用单独安装 npm 或 npx。</strong>安装 Node.js 时会一起安装 npm 和 npx。配置向导要求 Node.js 22 或更新版本。</p>
+        <ol class="steps">
+          <li>打开 <a href="https://nodejs.org/en/download" target="_blank" rel="noopener noreferrer">Node.js 官方下载页</a>，下载适合你电脑系统的安装包。Windows 下载 Windows Installer；macOS 下载 macOS Installer；Linux 按页面说明安装。</li>
+          <li>运行安装程序，使用默认选项一路继续完成安装。Windows/macOS 安装后，关闭并重新打开 PowerShell 或终端。</li>
+          <li>在终端输入下面两行，每行按一次回车：
+            <pre><code>node --version
+npm --version</code></pre>
+            第一行应显示 <code>v22</code> 或更高版本；第二行应显示 npm 版本号。再输入 <code>npx --version</code>，能显示版本号就可以继续。</li>
+        </ol>
+        <p class="note"><strong>如果提示找不到 node、npm 或 npx：</strong>先重新打开终端；仍不行就重启电脑。还不行的话，重新运行 Node.js 安装程序并确保 PATH/环境变量选项开启。</p>
+        <p class="muted">Windows 打开 PowerShell：开始菜单搜索「PowerShell」。macOS 打开终端：按 Command + 空格，搜索「终端」。Linux 打开系统自带终端。</p>
+      </section>
+
+      <section>
+        <h2>第二步：安装你准备配置的客户端</h2>
+        <p>配置向导只负责把客户端连到 Tasksetly，<strong>不会替你安装客户端本身</strong>。只需要安装你打算使用的那一个，不需要全部安装。</p>
+        <ul>
+          <li><strong>WorkBuddy：</strong>从 <a href="https://www.workbuddy.cn/" target="_blank" rel="noopener noreferrer">WorkBuddy 官方网站</a>下载并安装。网站下载入口如果有变化，请以 WorkBuddy 官网为准。</li>
+          <li><strong>Codex：</strong>阅读 <a href="https://developers.openai.com/codex/cli/" target="_blank" rel="noopener noreferrer">OpenAI Codex CLI 官方安装文档</a>，按你的系统选择安装方式。</li>
+          <li><strong>Claude Code：</strong>阅读 <a href="https://docs.anthropic.com/en/docs/claude-code/overview" target="_blank" rel="noopener noreferrer">Claude Code 官方文档</a>中的安装步骤。安装后需要能在终端运行 <code>claude</code>。</li>
+          <li><strong>Pi：</strong>阅读 <a href="https://github.com/badlogic/pi-mono" target="_blank" rel="noopener noreferrer">Pi 官方项目及安装说明</a>，按项目当前文档安装。</li>
+          <li><strong>DeepSeek Harness（dsh）：</strong>按你获取 dsh 的项目或组织提供的安装说明安装；它不是 Node.js，也不会随 npm 一起安装。</li>
+        </ul>
+        <p>如果你只想配置 WorkBuddy，装好 WorkBuddy 和 Node.js 就够了。</p>
+      </section>
+
+      <section>
+        <h2>第三步：运行 Tasksetly 配置向导</h2>
+        <p>确认 Node.js、npm、npx 和客户端都已安装后，打开终端，复制下面的命令并按回车。以 WorkBuddy 为例：</p>
+        <pre><code>npx @tasksetly/client-setup apply workbuddy</code></pre>
+        <p>第一次运行若看到 <code>Ok to proceed? (y)</code>，输入 <code>y</code> 并回车。这是在确认运行配置向导，不是安装 WorkBuddy。</p>
+        <p>其他客户端只需替换最后一个词：</p>
+        <ul>
+          <li>Codex：<code>npx @tasksetly/client-setup apply codex</code></li>
+          <li>Pi：<code>npx @tasksetly/client-setup apply pi</code></li>
+          <li>Claude Code：<code>npx @tasksetly/client-setup apply claude</code></li>
+          <li>DeepSeek Harness：<code>npx @tasksetly/client-setup apply dsh</code></li>
+        </ul>
+        <p><a class="button" href="/docs/quickstart.html">打开一步一步的配置教程</a></p>
+      </section>
+    </main>
+  </body>
+</html>

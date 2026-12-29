@@ -237,6 +237,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | 日期 | 功能 | 说明 | 主要文件 | Commit |
 |------|------|------|----------|--------|
+| 2026-12-29 | 新增 npx 与客户端安装教程并重写快速开始页 | 新增独立安装准备页面，说明 Node.js 同时提供 npm/npx，链接 WorkBuddy、Codex、Claude Code、Pi 官方安装资料，并给出 dsh 安装来源提示；快速开始页与仓库指南互相链接，补充 npx 命令和 WorkBuddy 原生 Chat 配置说明。仅做差异及静态链接/文案检查，未构建或部署 | `frontend/public/docs/install-tools.html`<br>`frontend/public/docs/quickstart.html`<br>`docs/client-setup.md` | 待提交 |
 | 2026-12-29 | WorkBuddy 配置向导固定使用原生 Chat Completions | WorkBuddy 使用默认网关 `https://z.tasksetly.com`，固定请求 `/v1/chat/completions`，关闭自定义协议与 OpenAI Responses API 选项，并移除协议选择参数；撤销此前针对 WorkBuddy Responses 流式回复的兼容补丁。已做差异和 Node 语法静态检查，未运行测试、构建或部署 | `frontend/public/docs/client-setup/client-setup.mjs`<br>`docs/client-setup.md`<br>`tools/client-setup.test.mjs`<br>`backend/internal/service/openai_workbuddy_responses_compat.go`（删除） | f927bb976 |
 | 2026-12-29 | 发布 WorkBuddy 原生 Chat 配置向导 npm 2.0.2 | npm 的 `2.0.1` 已处于不可覆盖的 staged 状态，改发 `2.0.2`；npm 已接受发布并处理中，registry 查询尚未可见。发布后可用 `npx @tasksetly/client-setup@2.0.2 apply workbuddy` | `frontend/public/docs/client-setup/package.json`<br>`docs/client-setup.md` | 已发布，等待 registry 生效 |
 | 2026-12-29 | 修复配置向导推理等级选择的终端输入切换 | 模型和推理等级共用一次原始输入会话，避免两步之间恢复终端回显；确认或取消后才恢复终端。不改默认档位和配置写入规则。已补方向键和输入模式回归用例，通过 Node 语法和差异检查，未运行测试或终端联调 | `frontend/public/docs/client-setup/client-setup.mjs`<br>`tools/client-setup.test.mjs` | 见本次提交 |

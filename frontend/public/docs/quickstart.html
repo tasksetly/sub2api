@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Tasksetly 五分钟快速开始：创建 API Key、配置客户端并完成首次调用。" />
-    <title>Tasksetly 五分钟快速开始</title>
+    <meta name="description" content="Tasksetly 客户端配置傻瓜教程：使用 npx 配置 WorkBuddy、Codex、Pi、Claude Code 和 DeepSeek Harness。" />
+    <title>Tasksetly 客户端配置：一步一步照着做</title>
     <link rel="canonical" href="https://tasksetly.com/docs/quickstart.html" />
     <style>
       :root { color-scheme: light dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
@@ -13,6 +13,7 @@
       .hero, section { background: #fff; border: 1px solid #e2e8f0; border-radius: 18px; padding: 28px; margin-bottom: 20px; }
       h1 { margin: 0 0 8px; font-size: clamp(30px, 5vw, 46px); }
       h2 { margin-top: 0; }
+      h3 { margin-bottom: 6px; }
       .muted { color: #64748b; }
       .steps { display: grid; gap: 12px; padding: 0; list-style: none; counter-reset: step; }
       .steps li { counter-increment: step; padding: 16px 18px 16px 54px; border-radius: 12px; background: #f1f5f9; position: relative; }
@@ -21,6 +22,7 @@
       code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
       a.button { display: inline-block; padding: 10px 18px; border-radius: 10px; color: #fff; background: #0d9488; text-decoration: none; font-weight: 700; }
       .warning { border-left: 4px solid #f59e0b; padding-left: 14px; }
+      .success { border-left: 4px solid #10b981; padding-left: 14px; }
       @media (prefers-color-scheme: dark) {
         body { background: #020617; color: #e2e8f0; }
         .hero, section { background: #0f172a; border-color: #334155; }
@@ -32,75 +34,81 @@
   <body>
     <main>
       <div class="hero">
-        <p class="muted">Tasksetly Quickstart</p>
-        <h1>五分钟完成第一次 API 调用</h1>
-        <p>一个 API Key 接入已开放的 AI 模型，并在控制台集中查看调用、费用和配额。</p>
-        <a class="button" href="/register">注册并创建 API Key</a>
+        <p class="muted">Tasksetly 客户端配置教程</p>
+        <h1>照着做，把客户端连上 Tasksetly</h1>
+        <p>不需要自己找模型 ID，也不需要手动改配置文件。下面以 WorkBuddy 为例，其他客户端的操作方式也一样。</p>
+        <a class="button" href="/register">还没有 API Key？先去注册</a>
       </div>
 
       <section>
-        <h2>第一步：创建 API Key</h2>
+        <h2>开始前：确认你有这三样东西</h2>
         <ol class="steps">
-          <li>注册并完成邮箱验证。</li>
-          <li>进入控制台的 API Key 页面，创建一个新 Key。</li>
-          <li>按用途分别创建开发、测试和生产 Key，不要在前端代码或公开仓库中暴露密钥。</li>
+          <li><strong>Tasksetly API Key。</strong>登录网站，打开控制台的「API Key」页面创建。等会儿要粘贴进终端，别发给别人，也别贴到聊天或截图里。</li>
+          <li><strong>Node.js 22 或更新版本，以及 npm/npx。</strong>npm 和 npx 通常随 Node.js 一起安装，不用单独装。还没安装？先看<a href="/docs/install-tools.html">安装 Node.js、npm/npx 和客户端的教程</a>。</li>
+          <li><strong>你要配置的客户端已经安装。</strong>向导只配置客户端，不会安装 WorkBuddy、Codex 等软件。还没装？查看<a href="/docs/install-tools.html">客户端安装说明和官方链接</a>。</li>
         </ol>
+        <p class="muted">不会打开终端？Windows：开始菜单搜索「PowerShell」。macOS：按 Command + 空格，搜索「终端」。Linux：打开系统自带的终端。</p>
       </section>
 
       <section>
-        <h2>第二步：配置客户端</h2>
-        <p>本地配置向导支持 Codex、Pi、Claude Code、DeepSeek Harness（dsh）和 WorkBuddy，适用于 Windows、macOS 和 Linux。需要 Node.js 22 或更新版本，无需安装其他包。</p>
-        <p><a class="button" href="/docs/client-setup/client-setup.mjs" download="client-setup.mjs">下载客户端配置向导</a> · <a href="/docs/client-setup/client-setup.sh" download="client-setup.sh">Shell 启动脚本</a></p>
-        <ol class="steps">
-          <li>先完全退出要配置的客户端。在下载目录打开终端，运行 <code>node client-setup.mjs</code>，或把两个文件放在同一目录后运行 <code>sh client-setup.sh</code>。</li>
-          <li>选择客户端和“配置”。默认网关是 <code>https://z.tasksetly.com</code>，可改为自己的地址。WorkBuddy 默认用 <code>/v1/responses</code>，也可输入 <code>/v1/chat/completions</code>。然后输入 API Key（仅显示掩码），向导会从所选网关读取模型列表。</li>
-          <li>用 <kbd>↑</kbd> / <kbd>↓</kbd> 选择模型，再选择推理等级（默认 <code>medium</code>；不确定模型是否支持时可选“不指定”）。<kbd>Enter</kbd> 确认，<kbd>Esc</kbd> 取消。</li>
-          <li>确认推理等级后，向导自动备份再写入，无需额外确认。WorkBuddy 会保留其他模型，并将所选模型设为「仅思考模式」（不显示关闭思考的开关），请选支持思考的模型；其他客户端会覆盖各自的主配置。</li>
-          <li>要恢复或删除备份，重新运行向导，选择同一客户端和对应操作。按编号删除只影响该备份，不会修改当前配置。</li>
-        </ol>
-        <p>Codex 配置完成后直接运行 <code>codex</code>，不需要指定 profile。重启 dsh 后，在模型选择器中选用刚配置的模型。重启 WorkBuddy 后，新建任务并选择显示名带 <code>(tasksetly)</code> 的模型。</p>
-        <p class="warning">向导只向所选网关请求模型列表，不会发起推理请求。请只对可信网关输入 Key；客户端配置和备份可能包含明文密钥，请勿分享。</p>
-        <p>如果不想运行脚本，仍可在 API Key 列表点“使用”，按平台和客户端复制手动配置。</p>
+        <h2>如果上面的准备都好了：复制命令运行</h2>
+        <p>先完全退出 WorkBuddy。然后在终端里复制下面这一整行，粘贴并按回车：</p>
+        <pre><code>npx @tasksetly/client-setup apply workbuddy</code></pre>
+        <p>第一次运行时，npx 可能会问是否临时下载并运行配置向导。看到类似 <code>Ok to proceed? (y)</code> 时输入 <code>y</code> 并回车。这只是在运行 Tasksetly 配置向导，不是在安装 WorkBuddy。</p>
+        <p>不想直接配置 WorkBuddy，也可以运行 <code>npx @tasksetly/client-setup</code>，然后照着菜单选客户端和「配置」。想明确固定使用某一版时，可运行 <code>npx @tasksetly/client-setup@2.0.2 apply workbuddy</code>。不写版本号时会使用 npm 的 <code>latest</code> 版本。</p>
       </section>
 
       <section>
-        <h2>第三步：发送最小测试请求</h2>
-        <p>以下命令适用于 Bash / zsh。先在本地终端设置环境变量 <code>TASKSETLY_API_KEY</code> 为你在控制台创建的 Key；不要将真实 Key 写入文档或提交到仓库。</p>
-        <p>将每个示例中的 <code>MODEL_ID_FROM_CONSOLE</code> 替换为从控制台或<a href="/model-plaza">模型广场</a>复制的实时模型 ID，并确认所选模型与 Key 分组支持对应接口。</p>
-        <p>Anthropic Messages 兼容接口：</p>
-        <pre><code>curl https://ai.tasksetly.com/v1/messages \
-  -H "content-type: application/json" \
-  -H "x-api-key: ${TASKSETLY_API_KEY:?Set TASKSETLY_API_KEY in your local shell}" \
-  -H "anthropic-version: 2023-06-01" \
-  -d '{
-    "model": "MODEL_ID_FROM_CONSOLE",
-    "max_tokens": 64,
-    "messages": [{"role": "user", "content": "Reply with OK"}]
-  }'</code></pre>
-        <p>OpenAI Chat Completions 兼容接口：</p>
+        <h2>接下来按提示一步一步输入</h2>
+        <ol class="steps">
+          <li><strong>Base URL：</strong>看到 <code>Base URL [https://z.tasksetly.com]</code> 时，直接按回车即可。方括号里的地址就是默认值，不用输入。只有管理员明确给了你另一个网关地址时才修改。</li>
+          <li><strong>API Key：</strong>按提示粘贴刚创建的 Key，再按回车。输入时不会显示完整 Key，这是为了避免旁人看到；粘贴没有反应也可能是终端不显示字符，粘贴后直接按回车即可。</li>
+          <li><strong>选择模型：</strong>用键盘 <kbd>↑</kbd> / <kbd>↓</kbd> 移动到需要的模型，按 <kbd>Enter</kbd> 确认。这里列出的是你的 Key 当前能用的模型，不要凭记忆手打模型名。按 <kbd>Esc</kbd> 可以取消，取消不会改配置。</li>
+          <li><strong>选择推理等级：</strong>默认选中 <code>medium</code>，一般直接按 <kbd>Enter</kbd>。不确定模型支持什么等级时，选「不指定推理等级」。</li>
+          <li><strong>等配置完成：</strong>看到配置完成提示后，重新打开 WorkBuddy，新建一个任务，在模型列表里选择名字带 <code>(tasksetly)</code> 的模型，然后发送一条简单消息试试。</li>
+        </ol>
+        <p class="success"><strong>WorkBuddy 重要说明：</strong>向导会把地址设为 <code>https://z.tasksetly.com/v1/chat/completions</code>，使用 WorkBuddy 原生 Chat Completions。不要勾选「自定义协议」，也不要勾选「使用 OpenAI Responses API」。向导会自动保留其他已有模型，并将刚配置的模型设为仅思考模式。</p>
+      </section>
+
+      <section>
+        <h2>我用的不是 WorkBuddy</h2>
+        <p>把命令最后的 <code>workbuddy</code> 换成对应名称即可：</p>
+        <ul>
+          <li>Codex：<code>npx @tasksetly/client-setup apply codex</code></li>
+          <li>Pi：<code>npx @tasksetly/client-setup apply pi</code></li>
+          <li>Claude Code：<code>npx @tasksetly/client-setup apply claude</code></li>
+          <li>DeepSeek Harness：<code>npx @tasksetly/client-setup apply dsh</code></li>
+        </ul>
+        <p>每次配置前先退出对应客户端。向导会自动备份原配置；Codex、Pi、Claude Code 和 dsh 会写入各自的网关配置，按提示选择模型和推理等级即可。</p>
+      </section>
+
+      <section>
+        <h2>如果报错，先看这里</h2>
+        <ul>
+          <li><strong>提示找不到 <code>npx</code> 或 <code>node</code>：</strong>安装 Node.js 22 或更新版本，然后关闭并重新打开终端，再运行 <code>node --version</code> 检查。</li>
+          <li><strong>提示 Key 无效、401 或 403：</strong>确认粘贴的是 Tasksetly API Key，而不是上游厂商的 Key；检查 Key 是否过期，以及它是否有对应模型的使用权限。</li>
+          <li><strong>模型列表为空：</strong>确认这个 API Key 已分配可用分组，且分组里有可用模型。</li>
+          <li><strong>运行时网络失败：</strong>确认电脑能访问 <code>https://z.tasksetly.com</code>；公司网络、代理或防火墙可能会拦截请求。</li>
+          <li><strong>不小心配错了：</strong>重新运行 <code>npx @tasksetly/client-setup</code>，在菜单里选同一个客户端，再选「恢复」，按提示选备份。恢复前也会先备份当前配置。</li>
+        </ul>
+        <p>配置和备份里可能保存有 API Key。不要把配置文件或备份发给别人。也不要用管理员身份或 <code>sudo</code> 运行向导。</p>
+      </section>
+
+      <section>
+        <h2>不想用 npx？也可以下载脚本</h2>
+        <p>不管用哪种方式，都需要先安装 Node.js 22 或更新版本。不会安装？请看<a href="/docs/install-tools.html">安装教程</a>。
+        <p>先安装 Node.js 22 或更新版本，再下载脚本。下载后在文件所在目录打开终端，运行 <code>node client-setup.mjs</code>。</p>
+        <p><a class="button" href="/docs/client-setup/client-setup.mjs" download="client-setup.mjs">下载配置向导</a> · <a href="/docs/client-setup/client-setup.sh" download="client-setup.sh">下载 Shell 启动脚本</a></p>
+      </section>
+
+      <section>
+        <h2>测试 API（可选）</h2>
+        <p>客户端配置完成后不需要做这一步。只有你想手动检查 API 时才用：在终端先把 <code>TASKSETLY_API_KEY</code> 设置为自己的 Key，并把模型名换成控制台里看到的实际模型 ID。</p>
+        <p>OpenAI Chat Completions：</p>
         <pre><code>curl https://ai.tasksetly.com/v1/chat/completions \
   -H "content-type: application/json" \
-  -H "authorization: Bearer ${TASKSETLY_API_KEY:?Set TASKSETLY_API_KEY in your local shell}" \
-  -d '{
-    "model": "MODEL_ID_FROM_CONSOLE",
-    "messages": [{"role": "user", "content": "Reply with OK"}]
-  }'</code></pre>
-      </section>
-
-      <section>
-        <h2>常见错误</h2>
-        <ul>
-          <li><strong>401：</strong>确认 API Key 完整、请求头格式正确。</li>
-          <li><strong>403：</strong>确认 Key、分组或模型访问范围允许本次调用。</li>
-          <li><strong>429：</strong>检查余额、配额、并发和速率限制。</li>
-          <li><strong>模型不可用：</strong>回到控制台复制实时模型 ID，不要凭记忆填写。</li>
-          <li><strong>流式请求中断：</strong>先关闭流式输出完成最小请求，再检查本地代理和网络。</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2>完成标准</h2>
-        <p>收到成功响应后，返回控制台查看调用明细和费用记录。能同时看到成功响应与用量记录，才算完成首次接入。</p>
+  -H "authorization: Bearer ${TASKSETLY_API_KEY}" \
+  -d '{"model":"MODEL_ID_FROM_CONSOLE","messages":[{"role":"user","content":"Reply with OK"}]}'</code></pre>
         <p><a href="/login">返回登录</a> · <a href="/home">返回首页</a></p>
       </section>
     </main>

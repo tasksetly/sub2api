@@ -54,13 +54,27 @@ node client-setup.mjs restore workbuddy --workbuddy-config "/path/to/models.json
 
 旧版备份仍可恢复。Codex 默认选择 `config.toml` 对应的最近一次备份；旧的 `tasksetly.config.toml` 不会被新版配置操作改动，如需恢复该命名 profile，请用 `backups codex` 找到对应记录，再明确指定备份编号。
 
-## npm 分发
+## 给用户：用 npx 配置
 
-[CLI 源码与包配置](../frontend/public/docs/client-setup/) 位于同一目录，没有第三方依赖。已发布的 `1.0.0` 仍是手填模型的旧流程；`2.0.2` 自动拉取模型，并为 WorkBuddy 固定使用原生 Chat Completions。可直接运行：
+先安装 Node.js 22 或更新版本（npm 和 npx 随 Node.js 提供），并安装、完全退出要配置的客户端。不会安装？先看网站的[Node.js/npm 和客户端安装教程](https://tasksetly.com/docs/install-tools.html)。然后在 PowerShell、macOS/Linux 终端中复制并运行：
 
 ```sh
-npx @tasksetly/client-setup@2.0.2
-npx @tasksetly/client-setup@2.0.2 apply workbuddy
+npx @tasksetly/client-setup apply workbuddy
 ```
 
-维护者可从仓库根目录执行 `npm publish ./frontend/public/docs/client-setup`（需要相应 npm scope 的发布权限）。离线回归用例位于 `tools/client-setup.test.mjs`，可用 `node --test tools/client-setup.test.mjs` 运行。
+第一次运行如果询问是否安装，输入 `y` 并回车。向导里：
+
+1. Base URL 直接按回车，使用 `https://z.tasksetly.com`。
+2. 粘贴 Tasksetly API Key 并回车。输入时不显示 Key 是正常的。
+3. 用方向键选择模型并按 Enter；用方向键选推理等级，默认 `medium`，再按 Enter。
+4. 配置完成后重启 WorkBuddy，新建任务，选择名称带 `(tasksetly)` 的模型。
+
+WorkBuddy 会固定使用 `https://z.tasksetly.com/v1/chat/completions`（原生 Chat Completions）；不要启用「自定义协议」或「使用 OpenAI Responses API」。向导会合并并保留已有模型，同时自动备份原配置。
+
+不想指定客户端时，运行 `npx @tasksetly/client-setup`，再按菜单选择客户端和「配置」。其他客户端的命令分别是 `npx @tasksetly/client-setup apply codex`、`... apply pi`、`... apply claude` 和 `... apply dsh`。不写版本号时使用 npm 的 `latest`；要固定版本可写 `npx @tasksetly/client-setup@2.0.2 apply workbuddy`。
+
+如果配置错了，运行 `npx @tasksetly/client-setup`，选择同一客户端及「恢复」，再按提示选择备份。详细用户教程见网站[客户端配置教程](https://tasksetly.com/docs/quickstart.html)；Node.js/npm 与客户端的安装步骤见[安装准备教程](https://tasksetly.com/docs/install-tools.html)。
+
+## 维护者说明
+
+[CLI 源码与包配置](../frontend/public/docs/client-setup/) 位于同一目录，没有第三方依赖。回归用例位于 `tools/client-setup.test.mjs`，可用 `node --test tools/client-setup.test.mjs` 运行。
