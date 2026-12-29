@@ -51,11 +51,15 @@
       </section>
 
       <section>
-        <h2>如果上面的准备都好了：复制命令运行</h2>
-        <p>先完全退出 WorkBuddy。然后在终端里复制下面这一整行，粘贴并按回车：</p>
-        <pre><code>npx @tasksetly/client-setup apply workbuddy</code></pre>
-        <p>第一次运行时，npx 可能会问是否临时下载并运行配置向导。看到类似 <code>Ok to proceed? (y)</code> 时输入 <code>y</code> 并回车。这只是在运行 Tasksetly 配置向导，不是在安装 WorkBuddy。</p>
-        <p>不想直接配置 WorkBuddy，也可以运行 <code>npx @tasksetly/client-setup</code>，然后照着菜单选客户端和「配置」。想明确固定使用某一版时，可运行 <code>npx @tasksetly/client-setup@2.0.2 apply workbuddy</code>。不写版本号时会使用 npm 的 <code>latest</code> 版本。</p>
+        <h2>运行配置向导，然后在菜单里选择</h2>
+        <p>先完全退出要配置的客户端。在终端复制下面这一整行，粘贴并按回车：</p>
+        <pre><code>npx @tasksetly/client-setup</code></pre>
+        <p>第一次运行时，npx 可能会问是否临时下载并运行配置向导。看到类似 <code>Ok to proceed? (y)</code> 时输入 <code>y</code> 并回车。这只是在运行 Tasksetly 配置向导，不是在安装 WorkBuddy 或其他客户端。</p>
+        <ol class="steps">
+          <li>在「客户端编号」后输入你要配置的客户端名称前面的数字，按 <kbd>Enter</kbd>。</li>
+          <li>看到「1. 配置（默认）」时，直接按 <kbd>Enter</kbd>。</li>
+          <li>然后照下一节的提示输入 API Key、选择模型和推理等级。</li>
+        </ol>
       </section>
 
       <section>
@@ -71,15 +75,8 @@
       </section>
 
       <section>
-        <h2>我用的不是 WorkBuddy</h2>
-        <p>把命令最后的 <code>workbuddy</code> 换成对应名称即可：</p>
-        <ul>
-          <li>Codex：<code>npx @tasksetly/client-setup apply codex</code></li>
-          <li>Pi：<code>npx @tasksetly/client-setup apply pi</code></li>
-          <li>Claude Code：<code>npx @tasksetly/client-setup apply claude</code></li>
-          <li>DeepSeek Harness：<code>npx @tasksetly/client-setup apply dsh</code></li>
-        </ul>
-        <p>每次配置前先退出对应客户端。向导会自动备份原配置；Codex、Pi、Claude Code 和 dsh 会写入各自的网关配置，按提示选择模型和推理等级即可。</p>
+        <h2>配置其他客户端</h2>
+        <p>命令不用改，仍然运行 <code>npx @tasksetly/client-setup</code>。在第一个菜单里选你已经安装的客户端（Codex、Pi、Claude Code 或 DeepSeek Harness），再选「配置」。每次配置前先退出对应客户端，之后按提示选择模型和推理等级。向导会自动备份原配置。</p>
       </section>
 
       <section>
@@ -89,14 +86,14 @@
           <li><strong>提示 Key 无效、401 或 403：</strong>确认粘贴的是 Tasksetly API Key，而不是上游厂商的 Key；检查 Key 是否过期，以及它是否有对应模型的使用权限。</li>
           <li><strong>模型列表为空：</strong>确认这个 API Key 已分配可用分组，且分组里有可用模型。</li>
           <li><strong>运行时网络失败：</strong>确认电脑能访问 <code>https://z.tasksetly.com</code>；公司网络、代理或防火墙可能会拦截请求。</li>
-          <li><strong>不小心配错了：</strong>重新运行 <code>npx @tasksetly/client-setup</code>，在菜单里选同一个客户端，再选「恢复」，按提示选备份。恢复前也会先备份当前配置。</li>
+          <li><strong>不小心配错了：</strong>重新运行 <code>npx @tasksetly/client-setup</code>，输入同一个客户端的编号并回车，再输入 <code>2</code> 并回车，按提示选择备份并确认恢复。恢复前也会先备份当前配置。</li>
         </ul>
         <p>配置和备份里可能保存有 API Key。不要把配置文件或备份发给别人。也不要用管理员身份或 <code>sudo</code> 运行向导。</p>
       </section>
 
       <section>
         <h2>不想用 npx？也可以下载脚本</h2>
-        <p>不管用哪种方式，都需要先安装 Node.js 22 或更新版本。不会安装？请看<a href="/docs/install-tools.html">安装教程</a>。
+        <p>不管用哪种方式，都需要先安装 Node.js 22 或更新版本。不会安装？请看<a href="/docs/install-tools.html">安装教程</a>。</p>
         <p>先安装 Node.js 22 或更新版本，再下载脚本。下载后在文件所在目录打开终端，运行 <code>node client-setup.mjs</code>。</p>
         <p><a class="button" href="/docs/client-setup/client-setup.mjs" download="client-setup.mjs">下载配置向导</a> · <a href="/docs/client-setup/client-setup.sh" download="client-setup.sh">下载 Shell 启动脚本</a></p>
       </section>

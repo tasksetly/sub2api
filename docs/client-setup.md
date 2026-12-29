@@ -59,10 +59,10 @@ node client-setup.mjs restore workbuddy --workbuddy-config "/path/to/models.json
 先安装 Node.js 22 或更新版本（npm 和 npx 随 Node.js 提供），并安装、完全退出要配置的客户端。不会安装？先看网站的[Node.js/npm 和客户端安装教程](https://tasksetly.com/docs/install-tools.html)。然后在 PowerShell、macOS/Linux 终端中复制并运行：
 
 ```sh
-npx @tasksetly/client-setup apply workbuddy
+npx @tasksetly/client-setup
 ```
 
-第一次运行如果询问是否安装，输入 `y` 并回车。向导里：
+第一次运行如果询问是否临时下载并运行，输入 `y` 并回车。输入客户端编号并回车，再直接按一次回车选择默认的「配置」。之后：
 
 1. Base URL 直接按回车，使用 `https://z.tasksetly.com`。
 2. 粘贴 Tasksetly API Key 并回车。输入时不显示 Key 是正常的。
@@ -71,7 +71,7 @@ npx @tasksetly/client-setup apply workbuddy
 
 WorkBuddy 会固定使用 `https://z.tasksetly.com/v1/chat/completions`（原生 Chat Completions）；不要启用「自定义协议」或「使用 OpenAI Responses API」。向导会合并并保留已有模型，同时自动备份原配置。
 
-不想指定客户端时，运行 `npx @tasksetly/client-setup`，再按菜单选择客户端和「配置」。其他客户端的命令分别是 `npx @tasksetly/client-setup apply codex`、`... apply pi`、`... apply claude` 和 `... apply dsh`。不写版本号时使用 npm 的 `latest`；要固定版本可写 `npx @tasksetly/client-setup@2.0.2 apply workbuddy`。
+所有客户端共用同一条启动命令。进阶用法：如需跳过客户端和操作菜单，可运行 `npx @tasksetly/client-setup apply workbuddy`。
 
 如果配置错了，运行 `npx @tasksetly/client-setup`，选择同一客户端及「恢复」，再按提示选择备份。详细用户教程见网站[客户端配置教程](https://tasksetly.com/docs/quickstart.html)；Node.js/npm 与客户端的安装步骤见[安装准备教程](https://tasksetly.com/docs/install-tools.html)。
 

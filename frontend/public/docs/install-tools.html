@@ -67,16 +67,14 @@ npm --version</code></pre>
 
       <section>
         <h2>第三步：运行 Tasksetly 配置向导</h2>
-        <p>确认 Node.js、npm、npx 和客户端都已安装后，打开终端，复制下面的命令并按回车。以 WorkBuddy 为例：</p>
-        <pre><code>npx @tasksetly/client-setup apply workbuddy</code></pre>
-        <p>第一次运行若看到 <code>Ok to proceed? (y)</code>，输入 <code>y</code> 并回车。这是在确认运行配置向导，不是安装 WorkBuddy。</p>
-        <p>其他客户端只需替换最后一个词：</p>
-        <ul>
-          <li>Codex：<code>npx @tasksetly/client-setup apply codex</code></li>
-          <li>Pi：<code>npx @tasksetly/client-setup apply pi</code></li>
-          <li>Claude Code：<code>npx @tasksetly/client-setup apply claude</code></li>
-          <li>DeepSeek Harness：<code>npx @tasksetly/client-setup apply dsh</code></li>
-        </ul>
+        <p>确认 Node.js、npm、npx 和你要配置的客户端都已安装后，完全退出该客户端，打开终端，复制下面的命令并按回车：</p>
+        <pre><code>npx @tasksetly/client-setup</code></pre>
+        <p>第一次运行若看到 <code>Ok to proceed? (y)</code>，输入 <code>y</code> 并回车。这是在确认临时下载并运行 Tasksetly 配置向导，不是安装 WorkBuddy 或其他客户端。</p>
+        <ol class="steps">
+          <li>向导显示客户端列表后，输入对应的客户端编号，按 Enter。</li>
+          <li>显示操作菜单后，直接按 Enter，使用默认的「配置」。</li>
+          <li>之后照<a href="/docs/quickstart.html">配置教程</a>输入 API Key、选模型和推理等级。</li>
+        </ol>
         <p><a class="button" href="/docs/quickstart.html">打开一步一步的配置教程</a></p>
       </section>
     </main>
