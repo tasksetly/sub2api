@@ -39,45 +39,25 @@
         <p class="font-medium">{{ t('intelligenceTest.empty') }}</p>
         <p class="mt-2 text-sm text-gray-500">{{ t('intelligenceTest.emptyHint') }}</p>
       </div>
-      <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="candy-groups">
-        <button
-          v-for="group in visibleGroups"
-          :key="group.key"
-          type="button"
-          class="min-w-0 rounded-xl border border-gray-200 bg-white p-4 text-left transition hover:border-primary-400 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 dark:border-dark-700 dark:bg-dark-900 dark:hover:border-primary-500"
-          :aria-label="`${group.name} · ${t('intelligenceTest.history')}`"
-          @click="selectedHistoryGroup = group"
-        >
-          <div class="flex items-start justify-between gap-3">
+      <ul v-else class="divide-y divide-gray-200 dark:divide-dark-700">
+        <li v-for="group in visibleGroups" :key="group.key" class="min-w-0 py-4 first:pt-0 last:pb-0">
+          <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0">
               <h3 class="break-words font-semibold">{{ group.name }}</h3>
               <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('intelligenceTest.total') }} {{ group.items.length }} · {{ t('intelligenceTest.passRate') }} {{ summary(group.items).rate }}</p>
             </div>
-            <span v-if="group.items[0]" class="shrink-0 rounded-full px-2 py-1 text-xs" :class="candyStatusColor(group.items[0].status)">{{ t('intelligenceTest.latest') }}: {{ statusLabel(group.items[0].status) }}</span>
-            <span v-else class="shrink-0 text-xs text-gray-400">{{ t('intelligenceTest.noData') }}</span>
+            <button v-if="group.items[0]" type="button" class="text-sm underline underline-offset-4" @click="selected = group.items[0]">
+              {{ t('intelligenceTest.latest') }}: {{ statusLabel(group.items[0].status) }}
+            </button>
+            <span v-else class="text-sm text-gray-400">{{ t('intelligenceTest.noData') }}</span>
           </div>
-          <div class="mt-4 flex items-center justify-between gap-2 text-xs text-gray-400">
-            <time v-if="group.items[0]">{{ formatDate(group.items[0]) }}</time>
-            <span v-else>{{ t('intelligenceTest.noData') }}</span>
-            <span class="font-medium text-primary-600 dark:text-primary-400">{{ t('intelligenceTest.history') }} →</span>
+          <CandyHistoryStrip :items="group.items" @select="selected = $event" />
+          <div v-if="group.items.length" class="mt-2 flex flex-wrap justify-between gap-x-2 text-xs text-gray-400">
+            <time>{{ formatDate(group.items[group.items.length - 1]) }}</time><time>{{ formatDate(group.items[0]) }}</time>
           </div>
-        </button>
-      </div>
+        </li>
+      </ul>
     </template>
-
-    <BaseDialog :show="!!selectedHistoryGroup && !selected" :title="selectedHistoryGroup?.name || t('intelligenceTest.history')" width="wide" @close="selectedHistoryGroup = null">
-      <template v-if="selectedHistoryGroup">
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm text-gray-500">
-          <span>{{ t('intelligenceTest.total') }} {{ selectedHistoryGroup.items.length }} · {{ t('intelligenceTest.passRate') }} {{ summary(selectedHistoryGroup.items).rate }}</span>
-          <span v-if="selectedHistoryGroup.items[0]">{{ t('intelligenceTest.latest') }}: {{ statusLabel(selectedHistoryGroup.items[0].status) }}</span>
-        </div>
-        <p v-if="!selectedHistoryGroup.items.length" class="py-8 text-center text-sm text-gray-500">{{ t('intelligenceTest.noData') }}</p>
-        <CandyHistoryStrip v-else :items="selectedHistoryGroup.items" @select="selected = $event" />
-        <div v-if="selectedHistoryGroup.items.length" class="mt-2 flex flex-wrap justify-between gap-x-2 text-xs text-gray-400">
-          <time>{{ formatDate(selectedHistoryGroup.items[selectedHistoryGroup.items.length - 1]) }}</time><time>{{ formatDate(selectedHistoryGroup.items[0]) }}</time>
-        </div>
-      </template>
-    </BaseDialog>
 
     <BaseDialog :show="!!selected" :title="t('intelligenceTest.detail')" width="wide" @close="selected = null">
       <template v-if="selected">
@@ -110,7 +90,6 @@ defineEmits<{ refresh: [] }>()
 const { t, locale } = useI18n()
 const selectedGroup = ref(props.initialGroupId ?? '')
 const selected = ref<IntelligenceTestItem | null>(null)
-const selectedHistoryGroup = ref<{ key: string; name: string; items: IntelligenceTestItem[] } | null>(null)
 
 const groups = computed(() => {
   const result = new Map<string, { key: string; name: string; items: IntelligenceTestItem[] }>()

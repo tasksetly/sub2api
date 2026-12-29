@@ -29,8 +29,6 @@ describe('candy results', () => {
     try {
       await wrapper.setProps({ response: { items: [...items, { ...items[0], id: 4, group_id: 2, group_name: 'Group B' }] }, loading: false })
       expect(wrapper.get<HTMLSelectElement>('select').element.value).toBe('1')
-      expect(wrapper.findAll('[data-testid="candy-groups"] > button')).toHaveLength(1)
-      await wrapper.get('[data-testid="candy-groups"] > button').trigger('click')
       expect(wrapper.findAll('[data-testid="candy-run"]')).toHaveLength(3)
     } finally { wrapper.unmount() }
   })
@@ -39,12 +37,6 @@ describe('candy results', () => {
     const wrapper = render()
     try {
       expect(wrapper.get('[data-testid="candy-summary"]').text()).toContain('50.0%')
-      const groupCards = wrapper.findAll('[data-testid="candy-groups"] > button')
-      expect(groupCards).toHaveLength(2)
-      expect(groupCards[0].text()).toContain('Group A')
-      expect(groupCards[1].text()).toContain('Group B')
-      expect(wrapper.findAll('[data-testid="candy-run"]')).toHaveLength(0)
-      await groupCards[0].trigger('click')
       const runs = wrapper.findAll('[data-testid="candy-run"]')
       expect(runs).toHaveLength(3)
       expect(runs[0].attributes('aria-label')).toContain('Passed')
@@ -65,7 +57,7 @@ describe('candy results', () => {
       { id: 4, answer_mode: 'svg', status: 'validated', svg_content: '<svg/>' },
     ])
     try {
-      expect(wrapper.findAll('[data-testid="candy-groups"] > button')).toHaveLength(2)
+      expect(wrapper.findAll('[data-testid="candy-run"]')).toHaveLength(1)
       expect(wrapper.get('[data-testid="candy-summary"]').text()).toContain('—')
       expect(wrapper.get('[data-testid="candy-summary"]').text()).not.toContain('0.0%')
     } finally { wrapper.unmount() }

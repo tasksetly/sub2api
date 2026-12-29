@@ -69,6 +69,64 @@ describe('Intelligence results loading', () => {
     }
   })
 
+  it('shows the latest SVG per group and opens that group’s history and sandboxed preview', async () => {
+    const oldSvg = '<svg><title>Older work</title></svg>'
+    vi.mocked(getIntelligenceTest).mockImplementation(async query => query?.answer_mode === 'svg' ? {
+      groups: [{ id: 10, name: 'Group A' }, { id: 20, name: 'Group B' }, { id: 30, name: 'Empty group' }],
+      items: [
+        { id: 1, group_id: 10, model_name: 'Older A', svg_content: oldSvg, created_at: '2026-12-29T01:00:00Z', status: 'validated' },
+        { id: 2, group_id: 20, model_name: 'Only B', svg_content: '<svg/>', created_at: '2026-12-29T02:00:00Z', check: true },
+        { id: 3, group_id: 10, model_name: 'Newer A', svg_content: '<svg/>', created_at: '2026-12-29T03:00:00Z' },
+      ],
+    } : { items: [] })
+    const wrapper = mount(IntelligenceTestView, {
+      props: { inApp: true },
+      global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en } })], stubs: { Icon: true, RouterLink: true, Teleport: true } },
+    })
+    try {
+      await flushPromises()
+      const cards = wrapper.get('[data-testid="svg-groups"]').findAll('article')
+      expect(cards).toHaveLength(3)
+      expect(cards[0].text()).toContain('Newer A')
+      expect(cards[0].text()).not.toContain('Older A')
+      expect(cards[1].text()).toContain('Only B')
+      expect(cards[2].find('button[aria-haspopup="dialog"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="svg-history"]').exists()).toBe(false)
+
+      const openHistory = () => cards[0].get('button[aria-haspopup="dialog"]').trigger('click')
+      const historyButtons = () => wrapper.get('[data-testid="svg-history"]').findAll('button')
+      await openHistory()
+      expect(historyButtons().map(button => button.text())).toEqual([
+        expect.stringContaining('Newer A'), expect.stringContaining('Older A'),
+      ])
+      expect(wrapper.find('iframe').exists()).toBe(false)
+      await historyButtons()[1].trigger('click')
+      expect(wrapper.get('iframe').attributes('sandbox')).toBe('')
+      const previewTabs = wrapper.findAll('.preview-tab')
+      expect(previewTabs[1].text()).toBe('SVG source')
+      await previewTabs[1].trigger('click')
+      expect(wrapper.get('.preview-source code').text()).toBe(oldSvg)
+
+      const escape = async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+        await flushPromises()
+      }
+      await escape()
+      expect(wrapper.find('.preview-source').exists()).toBe(false)
+      expect(historyButtons()).toHaveLength(2)
+      await escape()
+      expect(wrapper.find('[data-testid="svg-history"]').exists()).toBe(false)
+
+      await wrapper.get<HTMLSelectElement>('#test-results-svg select').setValue('ok')
+      await openHistory()
+      expect(historyButtons()).toHaveLength(1)
+      expect(historyButtons()[0].text()).toContain('Older A')
+    } finally {
+      wrapper.unmount()
+      vi.clearAllMocks()
+    }
+  })
+
   it('reveals only the prompts belonging to the selected SVG group button', async () => {
     vi.mocked(getIntelligenceTest).mockImplementation(async query => query?.answer_mode === 'svg' ? {
       config: { prompt_text: 'Global prompt' },
