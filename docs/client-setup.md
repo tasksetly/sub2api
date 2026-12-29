@@ -56,11 +56,11 @@ node client-setup.mjs restore workbuddy --workbuddy-config "/path/to/models.json
 
 ## npm 分发
 
-[CLI 源码与包配置](../frontend/public/docs/client-setup/) 位于同一目录，没有第三方依赖。已发布的 `1.0.0` 仍是手填模型的旧流程；自动拉取模型的 `2.0.0` 去掉了 `--model` 参数，**发布前请使用上面的脚本运行方式**。新版发布后可直接运行：
+[CLI 源码与包配置](../frontend/public/docs/client-setup/) 位于同一目录，没有第三方依赖。已发布的 `1.0.0` 仍是手填模型的旧流程；`2.0.1` 自动拉取模型，并为 WorkBuddy 固定使用原生 Chat Completions。可直接运行：
 
 ```sh
-npx @tasksetly/client-setup@2.0.0
-npx @tasksetly/client-setup@2.0.0 apply workbuddy
+npx @tasksetly/client-setup@2.0.1
+npx @tasksetly/client-setup@2.0.1 apply workbuddy
 ```
 
 维护者可从仓库根目录执行 `npm publish ./frontend/public/docs/client-setup`（需要相应 npm scope 的发布权限）。离线回归用例位于 `tools/client-setup.test.mjs`，可用 `node --test tools/client-setup.test.mjs` 运行。
