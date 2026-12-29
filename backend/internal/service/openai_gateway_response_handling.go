@@ -55,7 +55,6 @@ func (s *OpenAIGatewayService) handleStreamingResponse(ctx context.Context, resp
 }
 
 func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, startTime time.Time, originalModel, mappedModel, reasoningEffort string) (*openaiStreamingResult, error) {
-	workBuddyClient := isWorkBuddyResponsesClient(c)
 	observer := upstreamResponseModelObserverFromContext(c)
 	if observer == nil {
 		observer = beginUpstreamResponseModelObservation(c)
@@ -752,12 +751,6 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 				dataBytes = stampedData
 				data = string(stampedData)
 				line = "data: " + data
-			}
-			// Rewrite only the downstream line; usage below is parsed from dataBytes.
-			if workBuddyClient {
-				if clientData, stripped := stripWorkBuddyResponsesCacheWriteDetails(dataBytes); stripped {
-					line = "data: " + string(clientData)
-				}
 			}
 			// Replace model in response if needed.
 			if needModelReplace {

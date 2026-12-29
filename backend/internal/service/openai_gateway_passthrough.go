@@ -2282,7 +2282,6 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 	originalModel string,
 	mappedModel string,
 ) (*openaiStreamingResultPassthrough, error) {
-	workBuddyClient := isWorkBuddyResponsesClient(c)
 	observer := upstreamResponseModelObserverFromContext(c)
 	if observer == nil {
 		observer = beginUpstreamResponseModelObservation(c)
@@ -2632,11 +2631,6 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 				firstTokenMs = &ms
 			}
 			s.parseSSEUsageBytesWithType(dataBytes, eventType, usage)
-			if workBuddyClient {
-				if clientData, stripped := stripWorkBuddyResponsesCacheWriteDetails(dataBytes); stripped {
-					line = "data: " + string(clientData)
-				}
-			}
 		}
 		if line == "" {
 			pendingSSEEventType = ""

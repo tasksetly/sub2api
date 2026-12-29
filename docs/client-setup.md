@@ -10,7 +10,7 @@
 sh frontend/public/docs/client-setup/client-setup.sh apply codex
 ```
 
-选择 Codex、Pi、Claude Code、DeepSeek Harness（dsh）或 WorkBuddy，再选择「配置」。Base URL 默认 `https://z.tasksetly.com`，可以改成自己的网关；如果输入的地址已带 `/v1`，不会重复追加。WorkBuddy 还会询问接口协议：直接回车用 `/v1/responses`，也可以输入 `/v1/chat/completions`。自定义的网关路径前缀填在 Base URL 中。
+选择 Codex、Pi、Claude Code、DeepSeek Harness（dsh）或 WorkBuddy，再选择「配置」。Base URL 默认 `https://z.tasksetly.com`，可以改成自己的网关；如果输入的地址已带 `/v1`，不会重复追加。WorkBuddy 固定使用原生 Chat Completions（`/v1/chat/completions`），不启用「自定义协议」或「使用 OpenAI Responses API」。
 
 1. 在终端输入或粘贴 API Key。输入时显示星号和已输入位数；按回车后，较长的 Key 只显示首尾，中间用 `*` 隐藏，短 Key 则完全掩码。不能通过命令行传入 Key。向导只会把 Key 用于向你选择的网关请求 `GET /v1/models`，不会跟随重定向，也不会调用生成接口。仅对可信网关输入 Key；使用明文 HTTP 时，发送前需要额外确认。
 2. 用 **↑ / ↓** 选择模型，按 **Enter** 确认，按 **Esc** 取消。可用 **Page Up / Page Down** 翻页。不需要输入模型 ID；列出的模型取自当前 Key 的目录，请选择支持对应客户端协议的模型。
@@ -27,9 +27,9 @@ sh frontend/public/docs/client-setup/client-setup.sh apply codex
 | Pi / `pi` | `~/.pi/agent/{models,auth,settings}.json`（支持 `PI_CODING_AGENT_DIR`） | Chat Completions；覆盖 `models.json` 和 `settings.json` 并设置默认模型；`auth.json` 只更新 Tasksetly 凭据。 |
 | Claude Code / `claude` | `~/.claude/settings.json`（支持 `CLAUDE_CONFIG_DIR`） | Anthropic Messages；覆盖用户设置为新的网关、模型和 Bearer Token，不会注销登录。打开 `/status` 检查网关与凭据来源。 |
 | DeepSeek Harness / `dsh` | `~/.dsh/cordis.patch.yml`、`~/.dsh/.env`（支持 `DSH_HOME`） | Chat Completions；覆盖 home patch；`.env` 只更新 Tasksetly 的变量。重启 dsh，例如用 `dsh web`，然后选择 Tasksetly 模型。 |
-| WorkBuddy / `workbuddy` | `~/.workbuddy-ai/models.json`（实际路径以 WorkBuddy 模型设置为准，可用 `--workbuddy-config` 指定） | 默认 Responses，可改选 Chat Completions。兼容模型数组和对象格式；追加模型时保留原格式、已有模型和启用状态。显示名加 ` (tasksetly)`，实际请求的模型 ID 不变。重选同 ID 的 Tasksetly 模型会更新接口协议、地址、Key 和选定的默认推理等级；遇到其他供应商占用同一 ID 或重复条目则不写入。 |
+| WorkBuddy / `workbuddy` | `~/.workbuddy-ai/models.json`（实际路径以 WorkBuddy 模型设置为准，可用 `--workbuddy-config` 指定） | 固定使用原生 Chat Completions：URL 为 Base URL 加 `/v1/chat/completions`，不启用「自定义协议」或「使用 OpenAI Responses API」。兼容模型数组和对象格式；追加模型时保留原格式、已有模型和启用状态。显示名加 ` (tasksetly)`，实际请求的模型 ID 不变。重选同 ID 的 Tasksetly 模型会更新地址、Key 和选定的默认推理等级；遇到其他供应商占用同一 ID 或重复条目则不写入。 |
 
-WorkBuddy 的「自定义协议」只控制 URL 是否原样使用，不等于切换请求格式，参见[官方模型配置文档](https://www.workbuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Model.html)。Responses 还需客户端支持「使用 OpenAI Responses API」（向导会写入 `api: "openai-responses"`，已核对 5.13.4 的配置格式）。若客户端没有此选项，或网关、模型不支持 Responses，请选 Chat Completions。向导通过 `supportsReasoning: true` 和 `onlyReasoning: true` 开启所选模型的思考模式；此时模型选择器不显示关闭思考的开关，推理档位仍可调整（取决于模型支持的档位）。向导不修改 WorkBuddy 的全局或会话设置；更新后请完全退出并重启 WorkBuddy，再新建任务重选该模型。若想在会话中手动开关思考，可在模型设置中取消「仅思考模式」。
+WorkBuddy 的「自定义协议」和「使用 OpenAI Responses API」均保持关闭，由客户端按原生 Chat Completions 格式请求。向导通过 `supportsReasoning: true` 和 `onlyReasoning: true` 开启所选模型的思考模式；此时模型选择器不显示关闭思考的开关，推理档位仍可调整（取决于模型支持的档位）。向导不修改 WorkBuddy 的全局或会话设置；更新后请完全退出并重启 WorkBuddy，再新建任务重选该模型。若想在会话中手动开关思考，可在模型设置中取消「仅思考模式」。
 
 整份覆盖主配置不要求旧文件可解析。对于需要合并的文件，如果 WorkBuddy 的 `models.json` 或 Pi 的 `auth.json` 无法安全解析，或 dsh 的 `.env` 已手工设置同名变量，向导会退出，不覆盖任何文件。若启动后未切到新模型，检查项目级设置、启动参数或外部环境变量。dsh 中同名 `TASKSETLY_QUICK_SETUP_API_KEY` 的客户端凭据、进程变量或项目 `.env` 会优先于脚本写入的用户级 `.env`。
 
@@ -46,9 +46,6 @@ node client-setup.mjs backups codex
 node client-setup.mjs restore codex
 node client-setup.mjs restore codex --backup BACKUP_ID
 node client-setup.mjs delete-backup codex --backup BACKUP_ID
-
-# WorkBuddy 可从命令行指定协议（省略时仍会询问）
-node client-setup.mjs apply workbuddy --workbuddy-protocol chat-completions
 
 # WorkBuddy 配置不在默认位置时，配置和恢复请使用相同路径
 node client-setup.mjs apply workbuddy --workbuddy-config "/path/to/models.json"

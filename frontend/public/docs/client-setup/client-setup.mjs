@@ -18,7 +18,6 @@ const MODEL_LIST_TIMEOUT_MS = 15000
 const MODEL_LIST_MAX_BYTES = 2 * 1024 * 1024
 const REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 const DEFAULT_REASONING_EFFORT = 'medium'
-const WORKBUDDY_RESPONSES_PATH = '/v1/responses'
 const WORKBUDDY_CHAT_PATH = '/v1/chat/completions'
 const PROVIDER = 'tasksetly-quick-setup'
 const CODEX_PROVIDER = 'tasksetly'
@@ -373,14 +372,7 @@ export function dshEnv(text, key) {
   return appendBlock(original, block)
 }
 
-function workbuddyEndpointPath(input = '') {
-  const protocol = input.trim().toLowerCase()
-  if (!protocol || protocol === 'responses' || protocol === WORKBUDDY_RESPONSES_PATH) return WORKBUDDY_RESPONSES_PATH
-  if (['chat-completions', 'chat/completions', WORKBUDDY_CHAT_PATH].includes(protocol)) return WORKBUDDY_CHAT_PATH
-  throw new SetupError(`WorkBuddy 接口协议无效，请输入 ${WORKBUDDY_RESPONSES_PATH} 或 ${WORKBUDDY_CHAT_PATH}。自定义网关前缀请填在 Base URL 中。`)
-}
-
-function workbuddyModels(settings, root, key, model, effort, endpoint) {
+function workbuddyModels(settings, root, key, model, effort) {
   // WorkBuddy accepts a plain model array as well as the object produced by workbuddyImport.ts.
   // Both formats use a single model ID regardless of vendor.
   const isArray = Array.isArray(settings)
@@ -401,14 +393,12 @@ function workbuddyModels(settings, root, key, model, effort, endpoint) {
   const label = typeof existing?.name === 'string' ? existing.name.trimEnd() || model : model
   const name = label.toLowerCase().endsWith(' (tasksetly)') ? label : `${label} (tasksetly)`
   const entry = existing ?? { id: model, vendor: 'Tasksetly', supportsToolCall: true }
-  const responses = endpoint === WORKBUDDY_RESPONSES_PATH
+  // Leave both WorkBuddy protocol switches disabled and use its native Chat Completions format.
   // supportsReasoning exposes the capability; onlyReasoning selects thinking mode even without an effort override.
   Object.assign(entry, {
-    name, apiKey: key, url: `${root}${endpoint}`, useCustomProtocol: responses, supportsReasoning: true, onlyReasoning: true
+    name, apiKey: key, url: `${root}${WORKBUDDY_CHAT_PATH}`, useCustomProtocol: false, supportsReasoning: true, onlyReasoning: true
   })
-  // `api` selects the request format; `useCustomProtocol` only preserves the URL.
-  if (responses) entry.api = 'openai-responses'
-  else delete entry.api
+  delete entry.api
   if (effort) {
     const reasoning = entry.reasoning == null ? {} : asObject(entry.reasoning)
     const supported = Object.hasOwn(reasoning, 'supportedEfforts') ? reasoning.supportedEfforts : REASONING_EFFORTS
@@ -431,7 +421,7 @@ function workbuddyModels(settings, root, key, model, effort, endpoint) {
   return { ...settings, models, availableModels }
 }
 
-export function configuredFiles(client, paths, before, root, key, model, effort = '', { workbuddyProtocol } = {}) {
+export function configuredFiles(client, paths, before, root, key, model, effort = '') {
   if (effort !== '' && !REASONING_EFFORTS.includes(effort)) throw new SetupError('无效的推理等级。')
   const apiBase = `${root}/v1`
   const [path, second, third] = paths
@@ -481,8 +471,7 @@ export function configuredFiles(client, paths, before, root, key, model, effort 
         [path, file(dshPatch(apiBase, model, effort))]
       ])
     case 'workbuddy': {
-      const endpoint = workbuddyEndpointPath(workbuddyProtocol)
-      return new Map([updateExisting(path, (settings) => workbuddyModels(settings, root, key, model, effort, endpoint))])
+      return new Map([updateExisting(path, (settings) => workbuddyModels(settings, root, key, model, effort))])
     }
     default:
       throw new SetupError('不支持的客户端。')
@@ -714,7 +703,7 @@ const HELP = `Tasksetly 客户端配置向导
   tasksetly-client-setup delete-backup <客户端> [--backup ID]
 客户端：codex | pi | claude | dsh | workbuddy
 配置时先输入 API Key，再用 ↑/↓ 选择模型和推理等级（默认 ${DEFAULT_REASONING_EFFORT}）。确认等级后自动备份并写入配置。
-WorkBuddy 可额外指定 --workbuddy-config PATH；配置时可用 --workbuddy-protocol responses|chat-completions，默认 ${WORKBUDDY_RESPONSES_PATH}。
+WorkBuddy 使用原生 Chat Completions（${WORKBUDDY_CHAT_PATH}），并关闭「自定义协议」和「OpenAI Responses API」；可额外指定 --workbuddy-config PATH。
 默认网关：${DEFAULT_URL}`
 
 function parseCommand(argv) {
@@ -722,7 +711,7 @@ function parseCommand(argv) {
   try {
     command = parseArgs({ args: argv, allowPositionals: true, options: {
       'base-url': { type: 'string' }, backup: { type: 'string' },
-      'workbuddy-config': { type: 'string' }, 'workbuddy-protocol': { type: 'string' }, help: { type: 'boolean', short: 'h' }
+      'workbuddy-config': { type: 'string' }, help: { type: 'boolean', short: 'h' }
     } })
   } catch {
     // Don't echo unrecognized arguments: a user may have inadvertently passed a key.
@@ -732,7 +721,6 @@ function parseCommand(argv) {
   if (values.help) return null
   if (rest.length || !ACTIONS.includes(action) || !Object.hasOwn(CLIENTS, client) ||
       (client !== 'workbuddy' && values['workbuddy-config'] !== undefined) ||
-      ((client !== 'workbuddy' || action !== 'apply') && values['workbuddy-protocol'] !== undefined) ||
       (action !== 'apply' && values['base-url'] !== undefined) ||
       (!['restore', 'delete-backup'].includes(action) && values.backup !== undefined)) {
     throw new SetupError('参数有误，请使用 --help 查看用法。')
@@ -758,9 +746,7 @@ async function main(argv) {
       const root = gatewayRoot(values['base-url'] ?? ((await question(`Base URL [${DEFAULT_URL}]：`)).trim() || DEFAULT_URL))
       const cancel = () => console.log('已取消，未修改配置。')
       const merge = client === 'workbuddy'
-      const workbuddyProtocol = merge ? workbuddyEndpointPath(values['workbuddy-protocol'] ??
-        await question(`WorkBuddy 接口协议 [${WORKBUDDY_RESPONSES_PATH}]（可输入 ${WORKBUDDY_CHAT_PATH}）：`)) : undefined
-      if (workbuddyProtocol) console.log(`WorkBuddy 接口地址：${root}${workbuddyProtocol}`)
+      if (merge) console.log(`WorkBuddy 接口地址：${root}${WORKBUDDY_CHAT_PATH}（原生 Chat Completions）`)
       console.log(merge ? '请先完全退出 WorkBuddy，并选择支持思考的模型。确认推理等级后将自动备份，并将该模型设为「仅思考模式」。'
         : '请先完全退出客户端。选定推理等级后将自动备份并覆盖原配置。')
       console.log(`将使用 API Key 从网关 ${root} 读取模型列表。`)
@@ -783,7 +769,7 @@ async function main(argv) {
       const { model, effort } = selection
       console.log(`推理等级：${effort || '不指定'}`)
       const before = new Map(paths.map((path) => [path, readConfig(path)]))
-      const desired = configuredFiles(client, paths, before, root, key, model, effort, { workbuddyProtocol })
+      const desired = configuredFiles(client, paths, before, root, key, model, effort)
       applyChanges(directory, before, desired, 'apply')
       if (client === 'codex') console.log('直接运行 codex 即可使用新配置。')
       if (client === 'dsh') console.log(`重启后在模型选择器中选择 Tasksetly 的 ${model}。`)

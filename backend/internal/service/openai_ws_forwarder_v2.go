@@ -472,16 +472,12 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 		pendingFlushEvents = 0
 		lastFlushAt = time.Now()
 	}
-	workBuddyClient := reqStream && isWorkBuddyResponsesClient(c)
 	emitStreamMessage := func(message []byte, forceFlush bool) {
 		if clientDisconnected {
 			return
 		}
 		if stripped, ok := stripOpenAISafetyReviewDetailsForClient(message); ok {
 			message = stripped
-		}
-		if workBuddyClient {
-			message, _ = stripWorkBuddyResponsesCacheWriteDetails(message)
 		}
 		frame := make([]byte, 0, len(message)+8)
 		frame = append(frame, "data: "...)
