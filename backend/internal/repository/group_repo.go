@@ -76,46 +76,70 @@ func newGroupRepositoryWithSQL(client *dbent.Client, sqlq sqlExecutor) *groupRep
 	return &groupRepository{client: client, sql: sqlq}
 }
 
-func persistGroupModelMapping(ctx context.Context, exec sqlExecutor, groupID int64, mapping map[string]string) error {
-	if exec == nil || groupID <= 0 {
+func persistGroupRoutingSettings(ctx context.Context, exec sqlExecutor, g *service.Group) error {
+	if exec == nil || g.ID <= 0 {
 		return nil
 	}
-	data, err := json.Marshal(service.NormalizeGroupModelMapping(mapping))
+	mapping, err := json.Marshal(service.NormalizeGroupModelMapping(g.ModelMapping))
 	if err != nil {
 		return fmt.Errorf("marshal group model mapping: %w", err)
 	}
-	if _, err := exec.ExecContext(ctx, `UPDATE groups SET model_mapping = $1::jsonb WHERE id = $2`, string(data), groupID); err != nil {
-		return fmt.Errorf("persist group model mapping: %w", err)
+	var keyRouting any
+	if g.APIKeyAccountRouting != nil {
+		data, err := json.Marshal(g.APIKeyAccountRouting)
+		if err != nil {
+			return fmt.Errorf("marshal group API key account routing: %w", err)
+		}
+		keyRouting = string(data)
+	}
+	if _, err := exec.ExecContext(ctx, `UPDATE groups SET model_mapping = $1::jsonb,
+		api_key_account_routing = COALESCE($3::jsonb, api_key_account_routing) WHERE id = $2`, string(mapping), g.ID, keyRouting); err != nil {
+		return fmt.Errorf("persist group routing settings: %w", err)
 	}
 	return nil
 }
 
-func loadGroupModelMapping(ctx context.Context, exec sqlExecutor, groupID int64) (map[string]string, error) {
-	if exec == nil || groupID <= 0 {
-		return map[string]string{}, nil
+// Load the full rules only for a group read. Authentication projects just the
+// current key's entry in the same SQL read already used for model mapping.
+func loadGroupRoutingSettings(ctx context.Context, exec sqlExecutor, g *service.Group, key *service.APIKey) error {
+	if exec == nil || g.ID <= 0 {
+		g.ModelMapping = map[string]string{}
+		return nil
 	}
-	rows, err := exec.QueryContext(ctx, `SELECT model_mapping FROM groups WHERE id = $1`, groupID)
+	var keyID *int64
+	if key != nil {
+		keyID = &key.ID
+	}
+	rows, err := exec.QueryContext(ctx, `SELECT model_mapping,
+		CASE WHEN $2::text IS NULL THEN api_key_account_routing
+			ELSE api_key_account_routing -> ($2::text) END
+		FROM groups WHERE id = $1`, g.ID, keyID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = rows.Close() }()
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return nil, err
+	var mapping, keyRouting []byte
+	if rows.Next() {
+		if err := rows.Scan(&mapping, &keyRouting); err != nil {
+			return err
 		}
-		return map[string]string{}, nil
+	} else if err := rows.Err(); err != nil {
+		return err
 	}
-	var raw []byte
-	if err := rows.Scan(&raw); err != nil {
-		return nil, err
-	}
-	mapping := map[string]string{}
-	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &mapping); err != nil {
-			return nil, err
+	var modelMapping map[string]string
+	if len(mapping) != 0 {
+		if err := json.Unmarshal(mapping, &modelMapping); err != nil {
+			return err
 		}
 	}
-	return service.NormalizeGroupModelMapping(mapping), nil
+	g.ModelMapping = service.NormalizeGroupModelMapping(modelMapping)
+	if len(keyRouting) == 0 {
+		return nil
+	}
+	if key != nil {
+		return json.Unmarshal(keyRouting, &key.PreferredAccountID)
+	}
+	return json.Unmarshal(keyRouting, &g.APIKeyAccountRouting)
 }
 
 func (r *groupRepository) groupEntityToService(ctx context.Context, entity *dbent.Group) (*service.Group, error) {
@@ -123,11 +147,9 @@ func (r *groupRepository) groupEntityToService(ctx context.Context, entity *dben
 	if out == nil {
 		return nil, nil
 	}
-	mapping, err := loadGroupModelMapping(ctx, r.sql, out.ID)
-	if err != nil {
-		return nil, fmt.Errorf("load group model mapping: %w", err)
+	if err := loadGroupRoutingSettings(ctx, r.sql, out, nil); err != nil {
+		return nil, fmt.Errorf("load group routing settings: %w", err)
 	}
-	out.ModelMapping = mapping
 	return out, nil
 }
 
@@ -135,7 +157,7 @@ func (r *groupRepository) Create(ctx context.Context, groupIn *service.Group) er
 	if err := createGroupRecord(ctx, r.client, groupIn); err != nil {
 		return err
 	}
-	if err := persistGroupModelMapping(ctx, r.sql, groupIn.ID, groupIn.ModelMapping); err != nil {
+	if err := persistGroupRoutingSettings(ctx, r.sql, groupIn); err != nil {
 		return err
 	}
 	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventGroupChanged, nil, &groupIn.ID, nil); err != nil {
@@ -283,7 +305,7 @@ func (r *groupRepository) CreateFromSource(ctx context.Context, groupIn *service
 	if err := createGroupRecord(ctx, txClient, groupIn); err != nil {
 		return err
 	}
-	if err := persistGroupModelMapping(ctx, txClient, groupIn.ID, groupIn.ModelMapping); err != nil {
+	if err := persistGroupRoutingSettings(ctx, txClient, groupIn); err != nil {
 		return err
 	}
 	result, err := txClient.ExecContext(
@@ -521,7 +543,7 @@ func (r *groupRepository) Update(ctx context.Context, groupIn *service.Group) er
 	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventGroupChanged, nil, &groupIn.ID, nil); err != nil {
 		logger.LegacyPrintf("repository.group", "[SchedulerOutbox] enqueue group update failed: group=%d err=%v", groupIn.ID, err)
 	}
-	if err := persistGroupModelMapping(ctx, r.sql, groupIn.ID, groupIn.ModelMapping); err != nil {
+	if err := persistGroupRoutingSettings(ctx, r.sql, groupIn); err != nil {
 		return err
 	}
 	return nil

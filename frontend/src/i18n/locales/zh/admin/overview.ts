@@ -1347,6 +1347,15 @@ export default {
         hint: '可选多个分组，账号会自动去重',
         hintEdit: '⚠️ 注意：这会替换当前分组的所有账号绑定'
       },
+      apiKeyAccountRouting: {
+        title: '按 API Key 指定首选上游',
+        hint: '填写此分组内的 API Key 数字 ID（不是密钥内容）和上游账号 ID。首选账号限流、满并发或不支持当前模型时，改用组内其他可用账号。',
+        keyId: 'API Key ID',
+        accountId: '上游账号 ID',
+        add: '添加规则',
+        remove: '删除规则',
+        invalid: 'API Key ID 和上游账号 ID 必须是正整数，同一个 Key 只能配置一次。'
+      },
       modelRouting: {
         title: '模型路由配置',
         tooltip:

@@ -252,11 +252,9 @@ func (r *apiKeyRepository) apiKeyEntityToServiceWithMapping(ctx context.Context,
 	if out == nil || out.Group == nil {
 		return out, nil
 	}
-	mapping, err := loadGroupModelMapping(ctx, r.sql, out.Group.ID)
-	if err != nil {
-		return nil, fmt.Errorf("load api key group model mapping: %w", err)
+	if err := loadGroupRoutingSettings(ctx, r.sql, out.Group, out); err != nil {
+		return nil, fmt.Errorf("load api key group routing settings: %w", err)
 	}
-	out.Group.ModelMapping = mapping
 	return out, nil
 }
 

@@ -503,7 +503,7 @@ func (s *IntelligenceTestService) runConfig(ctx context.Context, c *Intelligence
 // Keep group load-aware selection, then probe the account's native protocol.
 func (s *IntelligenceTestService) runThroughGateway(ctx context.Context, key *APIKey, c *IntelligenceTestConfig) (*ScheduledTestResult, error) {
 	if s.accountTest == nil { return nil, fmt.Errorf("account test service unavailable") }
-	selection, err := s.gateway.SelectAccountWithLoadAwareness(ctx, key.GroupID, "", c.ModelID, nil, "", key.UserID)
+	selection, err := s.gateway.SelectAccountWithLoadAwareness(WithAPIKeyAccountPreference(ctx, key), key.GroupID, "", c.ModelID, nil, "", key.UserID)
 	if err != nil { return nil, err }
 	if selection == nil || selection.Account == nil { return nil, fmt.Errorf("no schedulable account in the API key group") }
 	if selection.ReleaseFunc != nil { defer selection.ReleaseFunc() }

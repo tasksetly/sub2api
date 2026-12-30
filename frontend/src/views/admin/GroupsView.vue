@@ -3521,6 +3521,43 @@
           </p>
         </div>
 
+        <fieldset class="space-y-3 border-t pt-4">
+          <div>
+            <p class="input-label">{{ t('admin.groups.apiKeyAccountRouting.title') }}</p>
+            <p class="input-hint">{{ t('admin.groups.apiKeyAccountRouting.hint') }}</p>
+          </div>
+          <div
+            v-for="(rule, index) in editKeyAccountRules"
+            :key="resolveKeyAccountRuleKey(rule)"
+            class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2"
+          >
+            <label>
+              <span class="input-label">{{ t('admin.groups.apiKeyAccountRouting.keyId') }}</span>
+              <input v-model.number="rule.keyID" type="number" min="1" step="1" required class="input" />
+            </label>
+            <label>
+              <span class="input-label">{{ t('admin.groups.apiKeyAccountRouting.accountId') }}</span>
+              <input v-model.number="rule.accountID" type="number" min="1" step="1" required class="input" />
+            </label>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              :aria-label="t('admin.groups.apiKeyAccountRouting.remove')"
+              @click="editKeyAccountRules.splice(index, 1)"
+            >
+              <Icon name="trash" size="sm" />
+            </button>
+          </div>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="editKeyAccountRules.length >= 100"
+            @click="editKeyAccountRules.push({ keyID: '', accountID: '' })"
+          >
+            {{ t('admin.groups.apiKeyAccountRouting.add') }}
+          </button>
+        </fieldset>
+
         <!-- 模型路由配置（仅 anthropic 平台） -->
         <div v-if="editForm.platform === 'anthropic'" class="border-t pt-4">
           <div class="mb-1.5 flex items-center gap-1">
@@ -5032,6 +5069,25 @@ const createModelRoutingRules = ref<ModelRoutingRule[]>([]);
 // 编辑表单的模型路由规则
 const editModelRoutingRules = ref<ModelRoutingRule[]>([]);
 
+interface KeyAccountRoutingRule {
+  keyID: number | '';
+  accountID: number | '';
+}
+const editKeyAccountRules = ref<KeyAccountRoutingRule[]>([]);
+const resolveKeyAccountRuleKey = createStableObjectKeyResolver<KeyAccountRoutingRule>('key-account-rule');
+
+const keyAccountRoutingPayload = (): Record<string, number> | null => {
+  const routing: Record<string, number> = {};
+  for (const { keyID, accountID } of editKeyAccountRules.value) {
+    if (keyID === '' || accountID === '' || !Number.isSafeInteger(keyID) || !Number.isSafeInteger(accountID) ||
+        keyID <= 0 || accountID <= 0 || routing[keyID] !== undefined) {
+      return null;
+    }
+    routing[keyID] = accountID;
+  }
+  return routing;
+};
+
 // 规则对象稳定 key（避免使用 index 导致状态错位）
 const resolveCreateRuleKey =
   createStableObjectKeyResolver<ModelRoutingRule>("create-rule");
@@ -6100,6 +6156,10 @@ const handleCreateGroup = async () => {
 
 const handleEdit = async (group: AdminGroup) => {
   editingGroup.value = group;
+  editKeyAccountRules.value = Object.entries(group.api_key_account_routing ?? {}).map(([keyID, accountID]) => ({
+    keyID: Number(keyID),
+    accountID,
+  }));
   editForm.name = group.name;
   editForm.description = group.description || "";
   editForm.i18n = Object.fromEntries(
@@ -6291,6 +6351,11 @@ const handleUpdateGroup = async () => {
     return;
   }
   if (!validateGroupReasoningMultipliers(editForm.model_pricing)) return;
+  const keyAccountRouting = keyAccountRoutingPayload();
+  if (!keyAccountRouting) {
+    appStore.showError(t('admin.groups.apiKeyAccountRouting.invalid'));
+    return;
+  }
   // 模型白名单：开启且没有任何条目时阻止提交，与后端 400 对齐。
   if (
     editModelAllowlistState.enabled &&
@@ -6315,6 +6380,10 @@ const handleUpdateGroup = async () => {
     // 转换 fallback_group_id: null -> 0 (后端使用 0 表示清除)
     const payload = {
       ...editForm,
+      api_key_account_routing:
+        JSON.stringify(keyAccountRouting) === JSON.stringify(editingGroup.value.api_key_account_routing ?? {})
+          ? undefined
+          : keyAccountRouting,
       force_openai_fast: normalizeGroupOpenAIFast(
         editForm.platform,
         editForm.force_openai_fast,

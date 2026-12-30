@@ -1495,6 +1495,16 @@ func (s *defaultOpenAIAccountScheduler) selectByLoadBalance(
 	ctx context.Context,
 	req OpenAIAccountScheduleRequest,
 ) (*AccountSelectionResult, int, int, float64, error) {
+	return s.selectByLoadBalanceForAccount(ctx, req, 0)
+}
+
+// A nonzero preferredID uses the ordinary load-balance eligibility checks but
+// only tries to acquire that account immediately: no scoring or wait plan.
+func (s *defaultOpenAIAccountScheduler) selectByLoadBalanceForAccount(
+	ctx context.Context,
+	req OpenAIAccountScheduleRequest,
+	preferredID int64,
+) (*AccountSelectionResult, int, int, float64, error) {
 	budget := newOpenAISelectionProbeBudget()
 	accounts, err := s.service.listSchedulableAccounts(ctx, req.GroupID, req.Platform)
 	if err != nil {
@@ -1531,6 +1541,9 @@ func (s *defaultOpenAIAccountScheduler) selectByLoadBalance(
 	loadReq := make([]AccountWithConcurrency, 0, len(accounts))
 	for i := range accounts {
 		account := &accounts[i]
+		if preferredID != 0 && (account.ID != preferredID || !account.matchesSchedulingGroup(req.GroupID)) {
+			continue
+		}
 		if req.ExcludedIDs != nil {
 			if _, excluded := req.ExcludedIDs[account.ID]; excluded {
 				filterStats.exclude("excluded")
@@ -1573,6 +1586,17 @@ func (s *defaultOpenAIAccountScheduler) selectByLoadBalance(
 	}
 	if len(filtered) == 0 {
 		return nil, 0, 0, 0, noAvailableOpenAISelectionError(req.RequestedModel, false, filterStats.summary(""))
+	}
+
+	if preferredID != 0 {
+		result, _, err := s.tryAcquireOpenAISelectionOrder(ctx, req, []openAIAccountCandidateScore{{account: filtered[0]}})
+		if result != nil && !result.Account.matchesSchedulingGroup(req.GroupID) {
+			if result.ReleaseFunc != nil {
+				result.ReleaseFunc()
+			}
+			result = nil
+		}
+		return result, len(filtered), 1, 0, err
 	}
 
 	loadMap := map[int64]*AccountLoadInfo{}
@@ -2500,6 +2524,32 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerOnce(
 	guardianParentAccountID := int64(0)
 	if strings.TrimSpace(previousResponseID) == "" {
 		guardianParentAccountID = s.resolveOpenAIGuardianParentAccountID(ctx, groupID)
+		// Continuation owners and guardian-parent routes must retain their own precedence.
+		if id := preferredAPIKeyAccount(ctx, groupID, excludedIDs); id > 0 && guardianParentAccountID == 0 && !s.checkChannelPricingRestriction(ctx, groupID, requestedModel) {
+			preferredScheduler := defaultOpenAIAccountScheduler{service: s}
+			if !smartRoutingForGroup(groupID).isAbnormal(id, time.Now()) {
+				selection, _, _, _, err := preferredScheduler.selectByLoadBalanceForAccount(ctx, OpenAIAccountScheduleRequest{
+					GroupID:                 groupID,
+					Platform:                platform,
+					RequestedModel:          requestedModel,
+					RequiredTransport:       requiredTransport,
+					RequiredCapability:      requiredCapability,
+					RequiredImageCapability: requiredImageCapability,
+					RequireCompact:          requireCompact,
+					RequirePrivacySet:       s.openAIGroupRequiresPrivacySet(ctx, groupID),
+					ExcludedIDs:             excludedIDs,
+				}, id)
+				if err == nil && selection != nil {
+					if sessionHash != "" && !preserveStickyBinding {
+						_ = s.bindOpenAIStickySessionDuringSelection(ctx, groupID, sessionHash, selection.Account.ID)
+					}
+					decision.Layer = openAIAccountScheduleLayerLoadBalance
+					applyLegacySelectionDecision(&decision, selection)
+					return selection, decision, nil
+				}
+			}
+			excludedIDs = excludePreferredAPIKeyAccount(excludedIDs, id)
+		}
 	}
 	scheduler := s.getOpenAIAccountScheduler(ctx)
 	if scheduler == nil && smartRoutingForGroup(groupID) != nil {

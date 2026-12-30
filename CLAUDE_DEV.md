@@ -237,6 +237,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | 日期 | 功能 | 说明 | 主要文件 | Commit |
 |------|------|------|----------|--------|
+| 2026-12-30 | 分组按 API Key 指定首选上游账号 | 管理员在分组编辑中填写组内 API Key ID 和上游账号 ID；账号不可选或抢不到并发槽时回到组内调度，保留模型、配额和续接归属等限制。认证缓存只保存当前 Key 的首选账号，命中不新增查询。新增迁移 276 和回归用例，通过 Go 格式/语法、Vue/TypeScript 语法、中英文文案键及差异检查，未构建、运行测试或执行迁移 | `frontend/src/views/admin/GroupsView.vue`<br>`backend/internal/service/{group_api_key_account_routing,gateway_scheduling,openai_account_scheduler}.go`<br>`backend/migrations/276_group_api_key_account_routing.sql` | 见本次提交 |
 | 2026-12-29 | SVG 智商测试分组卡片与历史弹窗 | 恢复上方糖果测试的逐组历史色条；下方 SVG 按分组并排展示最新作品，点击卡片查看该组历史，再选一张查看大图或源码。保留筛选、分组提示词及快捷入口 | `frontend/src/views/IntelligenceTestView.vue`<br>`frontend/src/components/intelligenceTest/CandyTestResults.vue` | 见本次提交 |
 | 2026-12-29 | 统一配置向导启动命令 | 网站只推荐 `npx @tasksetly/client-setup`，按编号选择客户端，回车确认配置；快捷参数仅保留在仓库说明中 | `frontend/public/docs/quickstart.html`、`frontend/public/docs/install-tools.html`、`docs/client-setup.md` | 本次提交 |
 | 2026-12-29 | 新增 npx 与客户端安装教程并重写快速开始页 | 新增独立安装准备页面，说明 Node.js 同时提供 npm/npx，链接 WorkBuddy、Codex、Claude Code、Pi 官方安装资料，并给出 dsh 安装来源提示；快速开始页与仓库指南互相链接，补充 npx 命令和 WorkBuddy 原生 Chat 配置说明。仅做差异及静态链接/文案检查，未构建或部署 | `frontend/public/docs/install-tools.html`<br>`frontend/public/docs/quickstart.html`<br>`docs/client-setup.md` | 2bb656430 |

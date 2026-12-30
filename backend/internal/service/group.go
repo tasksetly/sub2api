@@ -84,6 +84,9 @@ type Group struct {
 	// 无效请求兜底分组（仅 anthropic 平台使用）
 	FallbackGroupIDOnInvalidRequest *int64
 
+	// API Key ID -> preferred upstream account ID, admin only.
+	APIKeyAccountRouting map[int64]int64 `json:"-"`
+
 	// 模型路由配置
 	// key: 模型匹配模式（支持 * 通配符，如 "claude-opus-*"）
 	// value: 优先账号 ID 列表

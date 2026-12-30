@@ -1123,6 +1123,12 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 		}
 	}
 
+	if input.APIKeyAccountRouting != nil {
+		if err := s.validateGroupAPIKeyAccountRouting(ctx, group, input.APIKeyAccountRouting); err != nil {
+			return nil, err
+		}
+	}
+
 	// 分组倍率降低后，先移除所有倍率更高的账号，避免留下无效绑定。
 	if input.RateMultiplier != nil && group.RateMultiplier != 0 {
 		if err := s.removeAccountsExceedingGroupRate(ctx, id, group.RateMultiplier); err != nil {
@@ -1130,8 +1136,15 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 		}
 	}
 
+	// Only persist these rules on explicit edits; a concurrent update to an
+	// unrelated group field must not write back an older set of rules.
+	previousRules := group.APIKeyAccountRouting
+	group.APIKeyAccountRouting = input.APIKeyAccountRouting
 	if err := s.groupRepo.Update(ctx, group); err != nil {
 		return nil, err
+	}
+	if input.APIKeyAccountRouting == nil {
+		group.APIKeyAccountRouting = previousRules
 	}
 
 	if s.authCacheInvalidator != nil {

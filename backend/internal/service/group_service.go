@@ -235,9 +235,12 @@ func (s *GroupService) Update(ctx context.Context, id int64, req UpdateGroupRequ
 		group.ImageRateMultiplier = *req.ImageRateMultiplier
 	}
 
+	routingRules := group.APIKeyAccountRouting
+	group.APIKeyAccountRouting = nil // This update path does not edit admin routing rules.
 	if err := s.groupRepo.Update(ctx, group); err != nil {
 		return nil, fmt.Errorf("update group: %w", err)
 	}
+	group.APIKeyAccountRouting = routingRules
 	if s.authCacheInvalidator != nil {
 		s.authCacheInvalidator.InvalidateAuthCacheByGroupID(ctx, id)
 	}

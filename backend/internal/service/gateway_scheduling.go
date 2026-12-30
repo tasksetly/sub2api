@@ -91,6 +91,14 @@ func (s *GatewayService) SelectAccountForModelWithExclusions(ctx context.Context
 		return nil, fmt.Errorf("%w supporting model: %s (channel pricing restriction)", ErrNoAvailableAccounts, requestedModel)
 	}
 
+	if id := preferredAPIKeyAccount(ctx, groupID, excludedIDs); id > 0 {
+		if account := s.findPreferredGatewayAccount(ctx, groupID, platform, hasForcePlatform && forcePlatform != "", requestedModel, id); account != nil {
+			_ = s.bindGatewayStickySessionDuringSelection(ctx, groupID, sessionHash, account.ID)
+			return account, nil
+		}
+		excludedIDs = excludePreferredAPIKeyAccount(excludedIDs, id)
+	}
+
 	// anthropic/gemini 分组支持混合调度（包含启用了 mixed_scheduling 的 antigravity 账户）
 	// 注意：强制平台模式不走混合调度
 	if (platform == PlatformAnthropic || platform == PlatformGemini) && !hasForcePlatform {
@@ -198,6 +206,21 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 		}
 		logger.LegacyPrintf("service.gateway", "[ModelRoutingDebug] select entry: group_id=%v group_platform=%s model=%s session=%s sticky_account=%d load_batch=%v concurrency=%v",
 			derefGroupID(groupID), groupPlatform, requestedModel, shortSessionHash(sessionHash), stickyAccountID, cfg.LoadBatchEnabled, s.concurrencyService != nil)
+	}
+
+	if id := preferredAPIKeyAccount(ctx, groupID, excludedIDs); id > 0 {
+		prefCtx := s.withCompositePoolQuotaAutoPauseContext(ctx)
+		if account := s.findPreferredGatewayAccount(prefCtx, groupID, platform, hasForcePlatform, requestedModel, id); account != nil {
+			if slot, err := s.tryAcquireAccountSlot(prefCtx, account.ID, account.Concurrency); err == nil && slot != nil && slot.Acquired {
+				if s.checkAndRegisterSession(prefCtx, account, sessionHash) {
+					_ = s.bindGatewayStickySessionDuringSelection(prefCtx, groupID, sessionHash, account.ID)
+					return gatewaySelectionResult(prefCtx, account, true, slot.ReleaseFunc, nil), nil
+				}
+				slot.ReleaseFunc()
+			}
+		}
+		// Do not wait for the preferred account or let ordinary stickiness select it again.
+		excludedIDs = excludePreferredAPIKeyAccount(excludedIDs, id)
 	}
 
 	// 智能路由：探测异常的账号在各层候选过滤之后再排除；排除后无候选时用异常账号兜底。
@@ -1817,6 +1840,10 @@ func (s *GatewayService) newSelectionResult(ctx context.Context, groupID *int64,
 		}
 		return nil, err
 	}
+	return gatewaySelectionResult(ctx, hydrated, acquired, release, waitPlan), nil
+}
+
+func gatewaySelectionResult(ctx context.Context, account *Account, acquired bool, release func(), waitPlan *AccountWaitPlan) *AccountSelectionResult {
 	var effectiveGroup *Group
 	if ctx != nil {
 		if g, ok := ctx.Value(ctxkey.Group).(*Group); ok && g != nil {
@@ -1824,7 +1851,7 @@ func (s *GatewayService) newSelectionResult(ctx context.Context, groupID *int64,
 		}
 	}
 	selection := &AccountSelectionResult{
-		Account:        hydrated,
+		Account:        account,
 		Acquired:       acquired,
 		ReleaseFunc:    release,
 		WaitPlan:       waitPlan,
@@ -1837,7 +1864,7 @@ func (s *GatewayService) newSelectionResult(ctx context.Context, groupID *int64,
 		selection.stickySessionCleared = tracker.cleared
 		selection.stickySessionBound = tracker.bound
 	}
-	return attachSelectionProfitGate(ctx, selection), nil
+	return attachSelectionProfitGate(ctx, selection)
 }
 
 // filterByMinPriority 过滤出优先级最小的账号集合

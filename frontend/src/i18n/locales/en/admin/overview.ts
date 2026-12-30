@@ -1349,6 +1349,15 @@ export default {
         hint: 'Multiple groups can be selected, accounts will be deduplicated',
         hintEdit: '⚠️ Warning: This will replace all existing account bindings'
       },
+      apiKeyAccountRouting: {
+        title: 'Preferred upstream by API Key',
+        hint: 'Enter the numeric API Key ID (not the secret) and upstream account ID from this group. If the preferred account is rate-limited, at capacity, or does not support the model, another available account in the group is used.',
+        keyId: 'API Key ID',
+        accountId: 'Upstream account ID',
+        add: 'Add rule',
+        remove: 'Remove rule',
+        invalid: 'Both IDs must be positive integers, and each API Key can have only one rule.'
+      },
       modelRouting: {
         title: 'Model Routing',
         tooltip: 'Configure specific model requests to be routed to designated accounts. Supports wildcard matching, e.g., claude-opus-* matches all opus models.',

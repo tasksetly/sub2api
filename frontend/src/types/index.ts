@@ -677,6 +677,7 @@ export interface AdminGroup extends Group {
   // 模型路由配置（仅管理员可见，内部信息）
   model_routing: Record<string, number[]> | null
   model_routing_enabled: boolean
+  api_key_account_routing?: Record<string, number>
   model_mapping?: Record<string, string>
 
   // MCP XML 协议注入（仅 antigravity 平台使用）
@@ -903,6 +904,7 @@ export interface CreateGroupRequest {
 }
 
 export interface UpdateGroupRequest {
+  api_key_account_routing?: Record<string, number>
   name?: string
   description?: string | null
   i18n?: GroupI18n

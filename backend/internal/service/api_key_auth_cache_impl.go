@@ -14,7 +14,7 @@ import (
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 30 // v30: preserve custom group model mapping and group image_price_8k
+const apiKeyAuthSnapshotVersion = 31 // v31: per-key preferred account ID
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -336,6 +336,8 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 		return nil
 	}
 	snapshot := &APIKeyAuthSnapshot{
+		PreferredAccountID: apiKey.PreferredAccountID,
+
 		Version:     apiKeyAuthSnapshotVersion,
 		APIKeyID:    apiKey.ID,
 		UserID:      apiKey.UserID,
@@ -451,6 +453,8 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 		return nil
 	}
 	apiKey := &APIKey{
+		PreferredAccountID: snapshot.PreferredAccountID,
+
 		ID:          snapshot.APIKeyID,
 		UserID:      snapshot.UserID,
 		GroupID:     snapshot.GroupID,

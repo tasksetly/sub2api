@@ -125,6 +125,41 @@ func (s *APIKeyRepoSuite) TestGetByKeyForAuth_PreservesMessagesDispatchModelConf
 	s.Require().Equal("gpt-5.4-nano", got.Group.MessagesDispatchModelConfig.ExactModelMappings["claude-sonnet-4.5"])
 }
 
+func (s *APIKeyRepoSuite) TestGetByKeyForAuth_OnlyLoadsCurrentKeyAccountRule() {
+	user := s.mustCreateUser("key-account-routing@test.com")
+	entGroup := s.mustCreateGroup("key-account-routing")
+	groups := newGroupRepositoryWithSQL(s.client, s.repo.sql)
+	group, err := groups.GetByIDLite(s.ctx, entGroup.ID)
+	s.Require().NoError(err)
+	bound := &service.APIKey{UserID: user.ID, GroupID: &group.ID, Key: "sk-preferred-account", Name: "bound", Status: service.StatusActive}
+	unbound := &service.APIKey{UserID: user.ID, GroupID: &group.ID, Key: "sk-no-preferred-account", Name: "unbound", Status: service.StatusActive}
+	s.Require().NoError(s.repo.Create(s.ctx, bound))
+	s.Require().NoError(s.repo.Create(s.ctx, unbound))
+	group.ModelMapping = map[string]string{"alias": "model"}
+	group.APIKeyAccountRouting = map[int64]int64{bound.ID: 700}
+	s.Require().NoError(groups.Update(s.ctx, group))
+
+	stored, err := groups.GetByID(s.ctx, group.ID)
+	s.Require().NoError(err)
+	s.Require().Equal(group.APIKeyAccountRouting, stored.APIKeyAccountRouting)
+	for _, tc := range []struct {
+		key     string
+		account int64
+	}{{bound.Key, 700}, {unbound.Key, 0}} {
+		got, err := s.repo.GetByKeyForAuth(s.ctx, tc.key)
+		s.Require().NoError(err)
+		s.Require().Equal(tc.account, got.PreferredAccountID)
+		s.Require().Empty(got.Group.APIKeyAccountRouting)
+		s.Require().Equal(group.ModelMapping, got.Group.ModelMapping)
+	}
+
+	stored.APIKeyAccountRouting = map[int64]int64{}
+	s.Require().NoError(groups.Update(s.ctx, stored))
+	got, err := s.repo.GetByKeyForAuth(s.ctx, bound.Key)
+	s.Require().NoError(err)
+	s.Require().Zero(got.PreferredAccountID)
+}
+
 // --- Update ---
 
 func (s *APIKeyRepoSuite) TestUpdate() {
