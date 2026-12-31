@@ -118,8 +118,9 @@ func (h *TicketHandler) Attachment(c *gin.Context) {
 	defer func() { _ = reader.Close() }()
 	disposition := mime.FormatMediaType("inline", map[string]string{"filename": attachment.Name})
 	c.DataFromReader(200, attachment.Size, attachment.ContentType, reader, map[string]string{
-		"Content-Disposition": disposition,
-		"Cache-Control":       "private, max-age=300",
+		"Content-Disposition":    disposition,
+		"Cache-Control":          "private, max-age=300",
+		"X-Content-Type-Options": "nosniff",
 	})
 }
 

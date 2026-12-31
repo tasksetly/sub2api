@@ -15,7 +15,7 @@ export default {
     submitTicket: 'Submit Ticket',
     sendReply: 'Send Reply',
     sendShortcut: 'Ctrl+Enter to send, or ⌘+Enter on Mac; Enter for a new line',
-    addImages: 'Add Images',
+    addImages: 'Add Images (paste supported)',
     removeImage: 'Remove image',
     previewImage: 'Preview image {name}',
     viewOriginal: 'View full image',

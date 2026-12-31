@@ -8,11 +8,12 @@
       :disabled="disabled || submitting"
       :aria-keyshortcuts="hideSubmit ? undefined : 'Control+Enter Meta+Enter'"
       @keydown="onKeydown"
+      @paste="onPaste"
     />
     <p v-if="!hideSubmit" class="text-xs text-gray-500 dark:text-gray-400">{{ t('tickets.sendShortcut') }}</p>
 
     <div v-if="files.length" class="grid grid-cols-3 gap-2 sm:grid-cols-5">
-      <div v-for="(file, index) in files" :key="`${file.name}-${file.lastModified}`" class="relative aspect-square overflow-hidden rounded-md border border-gray-200 dark:border-dark-600">
+      <div v-for="(file, index) in files" :key="`${file.name}-${file.lastModified}-${index}`" class="relative aspect-square overflow-hidden rounded-md border border-gray-200 dark:border-dark-600">
         <img :src="previews[index]" :alt="file.name" class="h-full w-full object-cover" />
         <button
           type="button"
@@ -76,12 +77,29 @@ watch([content, files], () => emit('change', { content: content.value.trim(), im
 
 function selectFiles(event: Event) {
   const input = event.target as HTMLInputElement
-  const selected = Array.from(input.files || []).filter((file) => file.type.startsWith('image/'))
-  const available = Math.max(0, props.maxFiles - files.value.length)
-  const accepted = selected.slice(0, available)
+  addFiles(Array.from(input.files || []))
+  input.value = ''
+}
+
+function onPaste(event: ClipboardEvent) {
+  const images = Array.from(event.clipboardData?.items || [])
+    .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
+    .map((item) => item.getAsFile())
+    .filter((file): file is File => file !== null)
+  if (images.length) {
+    event.preventDefault()
+    addFiles(images)
+  }
+}
+
+function addFiles(selected: File[]) {
+  const supportedTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+  const accepted = selected
+    .filter((file) => supportedTypes.has(file.type))
+    .slice(0, Math.max(0, props.maxFiles - files.value.length))
+    .map((file) => file.name ? file : new File([file], 'pasted-image.png', { type: file.type }))
   files.value.push(...accepted)
   previews.value.push(...accepted.map((file) => URL.createObjectURL(file)))
-  input.value = ''
 }
 
 function removeFile(index: number) {

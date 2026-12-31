@@ -12,6 +12,8 @@ import (
 )
 
 const ticketMultipartLimit int64 = 256 << 20
+const ticketMaxMultipartFiles = 10
+const ticketMaxMultipartFileSize = (50 << 20) + 1
 
 type TicketAttachment struct {
 	Name        string `json:"name"`
@@ -98,17 +100,24 @@ func ParseTicketMultipart(c *gin.Context) (subject, category, content string, up
 	if form == nil {
 		return subject, category, content, []service.TicketUpload{}, nil
 	}
+	defer func() { _ = form.RemoveAll() }()
 	files := form.File["images"]
+	if len(files) > ticketMaxMultipartFiles {
+		return "", "", "", nil, fmt.Errorf("too many ticket images")
+	}
 	uploads = make([]service.TicketUpload, 0, len(files))
 	for _, header := range files {
 		file, openErr := header.Open()
 		if openErr != nil {
 			return "", "", "", nil, fmt.Errorf("open image: %w", openErr)
 		}
-		data, readErr := io.ReadAll(io.LimitReader(file, 51<<20))
+		data, readErr := io.ReadAll(io.LimitReader(file, ticketMaxMultipartFileSize))
 		_ = file.Close()
 		if readErr != nil {
 			return "", "", "", nil, fmt.Errorf("read image: %w", readErr)
+		}
+		if len(data) >= ticketMaxMultipartFileSize {
+			return "", "", "", nil, fmt.Errorf("ticket image exceeds maximum upload size")
 		}
 		uploads = append(uploads, service.TicketUpload{Name: header.Filename, Data: data})
 	}

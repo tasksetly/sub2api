@@ -15,7 +15,7 @@ export default {
     submitTicket: '提交工单',
     sendReply: '发送回复',
     sendShortcut: 'Ctrl+Enter 发送，Mac 可用 ⌘+Enter；Enter 换行',
-    addImages: '添加图片',
+    addImages: '添加图片（可直接粘贴）',
     removeImage: '移除图片',
     previewImage: '查看图片 {name}',
     viewOriginal: '查看大图',
